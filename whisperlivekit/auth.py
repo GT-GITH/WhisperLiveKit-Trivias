@@ -316,6 +316,22 @@ def audit(action: str, user: Optional[dict] = None, ip: Optional[str] = None, **
             os.fsync(f.fileno())
 
 
+def find_audit_entries(action: str, **match) -> list[dict]:
+    """Alle logboekregels met deze actie waarvan de opgegeven velden overeenkomen."""
+    path = auth_dir() / "audit.jsonl"
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        if e.get("action") == action and all(e.get(k) == v for k, v in match.items()):
+            out.append(e)
+    return out
+
+
 def verify_audit() -> tuple[int, list[str]]:
     """-> (aantal regels, problemen). Regels van vóór de hash-keten (zonder "prev")
     worden overgeslagen; vanaf de eerste regel met "prev" moet de keten sluiten."""

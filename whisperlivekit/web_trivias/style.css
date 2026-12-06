@@ -960,6 +960,10 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .corr-history .meta { font-size: 12px; color: var(--text-soft); }
 .corr-old { text-decoration: line-through; color: var(--text-soft); }
 .integrity-ok { color: #1d5c2e; font-weight: 600; }
+.integrity-fingerprint { margin: 10px 0 12px; padding: 8px 10px; background: var(--bg, #f3f5f8);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-control); }
+.integrity-fingerprint code { font-size: 12px; word-break: break-all; color: var(--text); }
+.trivias-modal-body code { font-family: Consolas, "Courier New", monospace; }
 .integrity-bad { color: var(--danger); font-weight: 600; }
 
 .seg-translate {

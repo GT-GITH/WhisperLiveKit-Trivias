@@ -283,7 +283,10 @@ def verify_version(session_id: str, version: int, wav_lookup) -> Dict[str, Any]:
     m = json.loads(path.read_text(encoding="utf-8"))
     stored = m.get("manifest_sha256")
     body = {k: v for k, v in m.items() if k != "manifest_sha256"}
-    result = {"version": version, "manifest_ok": canonical_hash(body) == stored, "audio": {}}
+    result = {"version": version, "manifest_ok": canonical_hash(body) == stored, "audio": {},
+              "manifest_sha256": stored, "vastgesteld_at": m.get("vastgesteld_at"),
+              "vastgesteld_by": m.get("vastgesteld_by"),
+              "audio_sha256": {ch: a.get("sha256") for ch, a in (m.get("audio") or {}).items()}}
     for ch, a in (m.get("audio") or {}).items():
         p = wav_lookup(ch)
         if p is None or not p.exists():

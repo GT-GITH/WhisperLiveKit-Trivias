@@ -1971,6 +1971,18 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
         return JSONResponse({"error": "geen vastgestelde versie"}, status_code=404)
     result = await asyncio.to_thread(corrections.verify_version, session_id, version,
                                      lambda ch: _find_wav_path(session_id, ch))
+    # Kruiscontrole met het logboek: bij vaststellen is de manifest-hash in het (hash-
+    # geketende) logboek gezet. Wie het versiebestand vervalst en de hash erin opnieuw
+    # berekent, valt hier door de mand -- tenzij ook de hele logboekketen herschreven is
+    # (dat laat --verify / audit_chain_ok zien; externe verankering = later).
+    entries = await asyncio.to_thread(auth.find_audit_entries, "vastgesteld",
+                                      session_id=session_id, version=version)
+    n_lines, chain_problems = await asyncio.to_thread(auth.verify_audit)
+    logged = entries[-1].get("manifest_sha256") if entries else None
+    result["audit_entry_found"] = bool(entries)
+    result["audit_hash_ok"] = bool(logged) and logged == result.get("manifest_sha256")
+    result["audit_chain_ok"] = not chain_problems
+    result["ok"] = result["ok"] and result["audit_hash_ok"] and result["audit_chain_ok"]
     auth.audit("integriteit_gecontroleerd", current_user(request), ip=_client_ip(request),
                session_id=session_id, version=version, ok=result["ok"])
     return result

@@ -3576,11 +3576,25 @@ async function verifyClicked() {
   const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/verify`);
   const r = await res.json().catch(() => ({}));
   if (!res.ok) { alert(r.error || "Controle mislukt"); return; }
-  const rows = Object.entries(r.audio || {}).map(([ch, st]) =>
-    `<li>${escapeHtml(getRoleLabel(channelIdToRoleId(ch)))}: <span class="${st === "ok" ? "integrity-ok" : "integrity-bad"}">${st === "ok" ? "audio ongewijzigd" : escapeHtml(st)}</span></li>`).join("");
+  const okSpan = (ok, yes, no) => `<span class="${ok ? "integrity-ok" : "integrity-bad"}">${ok ? yes : no}</span>`;
+  const short = h => h ? `${h.slice(0, 8)}…${h.slice(-4)}` : "–";
+  const audioRows = Object.entries(r.audio || {}).map(([ch, st]) =>
+    `<li>Audio ${escapeHtml(getRoleLabel(channelIdToRoleId(ch)))}: ${okSpan(st === "ok", "ongewijzigd", escapeHtml(st))}
+       <div class="meta">vingerafdruk <code title="${escapeHtml(r.audio_sha256?.[ch] || "")}">${short(r.audio_sha256?.[ch])}</code></div></li>`).join("");
+  const by = r.vastgesteld_by || {};
   showModal(`Integriteit versie ${r.version}`,
-    `<p class="${r.ok ? "integrity-ok" : "integrity-bad"}">${r.ok ? "In orde: audio en vastgestelde versie zijn ongewijzigd." : "LET OP: er wijkt iets af van de vastgestelde versie."}</p>
-     <ul class="corr-history"><li>Vastgestelde versie (manifest): <span class="${r.manifest_ok ? "integrity-ok" : "integrity-bad"}">${r.manifest_ok ? "ongewijzigd" : "GEWIJZIGD"}</span></li>${rows}</ul>`,
+    `<p>${okSpan(r.ok, "In orde: audio en vastgestelde versie zijn ongewijzigd.", "LET OP: er wijkt iets af van de vastgestelde versie.")}</p>
+     <p class="meta">Vastgesteld ${escapeHtml(formatIso(r.vastgesteld_at))} door ${escapeHtml(by.full_name || by.username || "")}</p>
+     <div class="integrity-fingerprint">
+       <div class="meta">Vingerafdruk vastgestelde versie (SHA-256)</div>
+       <code title="${escapeHtml(r.manifest_sha256 || "")}">${escapeHtml(r.manifest_sha256 || "")}</code>
+     </div>
+     <ul class="corr-history">
+       <li>Vastgestelde versie: ${okSpan(r.manifest_ok, "ongewijzigd", "GEWIJZIGD")}</li>
+       <li>Vingerafdruk komt overeen met het logboek: ${okSpan(r.audit_hash_ok, "ja", r.audit_entry_found ? "NEE" : "niet gevonden in logboek")}</li>
+       <li>Logboek zelf: ${okSpan(r.audit_chain_ok, "intact", "KETEN GEBROKEN")}</li>
+       ${audioRows}
+     </ul>`,
     [{ label: "Sluiten" }]);
 }
 
