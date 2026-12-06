@@ -2027,8 +2027,10 @@ async def generate_gehoorverslag(session_id: str, request: Request):
                manifest_sha256=vs.get("manifest_sha256") if vs.get("status") == "vastgesteld" else None,
                corrections=len(correction_rows))
     logger.info(f"[GEHOORVERSLAG] session={session_id} gegenereerd, {len(report_segments)} segmenten ({status_line[:40]})")
-    return StreamingResponse(
-        buf,
+    # Response (niet StreamingResponse, die hier sinds 8bb5156 niet meer geïmporteerd was en
+    # het export liet crashen): buf is toch al compleet; zo ook meteen een Content-Length.
+    return Response(
+        content=buf.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": 'attachment; filename="gehoorverslag_{}_{}.docx"'.format(
             session_id, f"v{vs['version']}" if vs.get("status") == "vastgesteld" else "CONCEPT")},
