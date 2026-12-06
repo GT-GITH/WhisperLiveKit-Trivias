@@ -74,6 +74,7 @@ Homepage = "https://github.com/GT-GITH/WhisperLiveKit-Trivias.git"
 [project.scripts]
 whisperlivekit-server = "whisperlivekit.TriviasServer:main"
 wlk = "whisperlivekit.TriviasServer:main"
+wlk-user = "whisperlivekit.auth:main"
 
 [tool.setuptools]
 packages = [

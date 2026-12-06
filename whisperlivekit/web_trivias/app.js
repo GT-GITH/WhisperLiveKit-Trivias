@@ -1,5 +1,30 @@
 // Trivias STT Multi-channel UI
 
+// === Inloggen ===
+// Alles achter inloggen (whisperlivekit/auth.py). Verlopen of uitgelogd in een
+// ander tabblad: elke API-aanroep krijgt dan 401 -> terug naar de inlogpagina.
+const _origFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const res = await _origFetch(...args);
+  if (res.status === 401) window.location.href = "/login";
+  return res;
+};
+
+const ROLE_LABELS_AUTH = { hoormedewerker: "Hoormedewerker", beheerder: "Beheerder" };
+(async () => {
+  try {
+    const res = await fetch("/me");
+    if (!res.ok) return;
+    const me = await res.json();
+    if (!me) return;
+    document.getElementById("appUserName").textContent = me.full_name || me.username;
+    document.getElementById("appUserRole").textContent = ROLE_LABELS_AUTH[me.role] || me.role || "";
+    document.getElementById("appUser").classList.remove("hidden");
+  } catch (err) {
+    console.warn("[auth] /me ophalen mislukt:", err);
+  }
+})();
+
 // === Rol- en taaldefinities ===
 
 // Kleuren wijzen naar de --role-*-variabelen in style.css (:root) i.p.v. hier

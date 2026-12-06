@@ -139,3 +139,4 @@ test/*
 nllb-200-distilled-600M-ctranslate2/*
 *.mp3
 stable_webm_baseline_v1.bundle
+/auth/

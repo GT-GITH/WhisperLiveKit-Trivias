@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -94,10 +95,40 @@ COUNT_REGRESSION = 0  # missed/spurious/live_fallback: elke toename telt
 TS_REGRESSION_MS = 300
 
 
+# Inloggen zoals de browser (de server zet alles achter inloggen, zie whisperlivekit/auth.py):
+# één cookie-jar voor alle HTTP-aanroepen; de WebSockets krijgen dezelfde cookie mee.
+# Account: TRIVIAS_E2E_USER / TRIVIAS_E2E_PASSWORD (aanmaken: wlk-user add e2e --role hoormedewerker).
+import http.cookiejar  # noqa: E402
+import urllib.error  # noqa: E402
+import urllib.parse  # noqa: E402
+
+_COOKIES = http.cookiejar.CookieJar()
+_OPENER = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(_COOKIES))
+
+
 def http_json(method: str, url: str, timeout: float = 600) -> dict:
     req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _OPENER.open(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def login(server: str) -> None:
+    user, pw = os.environ.get("TRIVIAS_E2E_USER"), os.environ.get("TRIVIAS_E2E_PASSWORD")
+    if not user or not pw:
+        raise SystemExit("Zet TRIVIAS_E2E_USER en TRIVIAS_E2E_PASSWORD (account voor de testrunner).")
+    data = urllib.parse.urlencode({"username": user, "password": pw}).encode()
+    req = urllib.request.Request(f"{server}/login", data=data, method="POST",
+                                 headers={"Content-Type": "application/x-www-form-urlencoded"})
+    try:
+        _OPENER.open(req, timeout=30).read()
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"Inloggen mislukt voor {user}: HTTP {e.code}")
+    if not any(c.name == "trivias_session" for c in _COOKIES):
+        raise SystemExit(f"Inloggen mislukt voor {user}: geen sessiecookie ontvangen")
+
+
+def ws_headers() -> dict:
+    return {"Cookie": "; ".join(f"{c.name}={c.value}" for c in _COOKIES)}
 
 
 # Nabootsing van de client-gate in web_trivias/pcm_worklet.js: per AudioWorklet-frame
@@ -178,7 +209,7 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
 
     async def connect(resume: bool):
         u = url + ("&resume=1" if resume else "") + ("&resume_restart=1" if resume and drop_restart else "")
-        ws = await websockets.connect(u, max_size=None, open_timeout=30)
+        ws = await websockets.connect(u, max_size=None, open_timeout=30, additional_headers=ws_headers())
         first = json.loads(await ws.recv())  # config-bericht
         state["ws"], state["connected"] = ws, True
         state["closed_by_server"] = asyncio.Event()
@@ -540,6 +571,7 @@ def main() -> int:
     except Exception as e:
         print(f"Server niet bereikbaar op {args.server}: {e}")
         return 2
+    login(args.server)
 
     names = args.scenarios or sorted(p.name for p in SCENARIOS.iterdir() if (p / "reference.json").exists())
     if not names:

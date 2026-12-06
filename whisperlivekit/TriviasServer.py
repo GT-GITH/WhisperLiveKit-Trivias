@@ -16,9 +16,12 @@ from typing import Dict, Any, Optional, Iterable
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
+import html as _html
+from urllib.parse import parse_qs
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.responses import JSONResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from whisperlivekit import AudioProcessor, TranscriptionEngine, parse_args
@@ -27,6 +30,7 @@ from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unrel
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
 from whisperlivekit.cross_channel_gate import compute_cross_channel_gate_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
+from whisperlivekit import auth
 from whisperlivekit.llm_backend import LLMBackend, build_llm_backend
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
@@ -482,10 +486,115 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],   # dev-friendly; later strakker maken per domein
-    allow_credentials=True,
+    # Geen credentials cross-origin: de inlogcookie mag alleen vanaf de eigen
+    # pagina meegestuurd worden (de UI is same-origin en heeft CORS niet nodig).
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ====== Inloggen (zie whisperlivekit/auth.py) ======
+# Alles achter inloggen, behalve de inlogpagina zelf en de healthcheck.
+_PUBLIC_PATHS = {"/login", "/health"}
+_LOGIN_HTML = (Path(__file__).parent / "web_trivias" / "login.html").read_text(encoding="utf-8")
+
+
+def _client_ip(request) -> Optional[str]:
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else None
+
+
+def _is_https(request) -> bool:
+    return (request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https")
+
+
+def current_user(request: Request) -> Optional[dict]:
+    return getattr(request.state, "user", None)
+
+
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    if request.url.path in _PUBLIC_PATHS:
+        return await call_next(request)
+    user = auth.user_from_token(request.cookies.get(auth.COOKIE_NAME))
+    if user is None:
+        if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
+            return RedirectResponse("/login", status_code=303)
+        return JSONResponse({"error": "niet ingelogd"}, status_code=401)
+    request.state.user = user
+    return await call_next(request)
+
+
+def _login_page(error: str = "", username: str = "", status_code: int = 200) -> HTMLResponse:
+    err_html = ""
+    if error:
+        err_html = ('<div class="error" role="alert"><svg viewBox="0 0 24 24" fill="none" '
+                    'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+                    '<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>'
+                    f"{_html.escape(error)}</div>")
+    page = _LOGIN_HTML.replace("{{ERROR}}", err_html).replace("{{USERNAME}}", _html.escape(username))
+    return HTMLResponse(page, status_code=status_code, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    if auth.user_from_token(request.cookies.get(auth.COOKIE_NAME)):
+        return RedirectResponse("/", status_code=303)
+    if not auth.has_users():
+        return _login_page("Er zijn nog geen accounts. De beheerder maakt er een aan met: "
+                           "wlk-user add <naam> --role beheerder")
+    return _login_page()
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    # Formulier zelf parsen: python-multipart staat niet in de server-venv.
+    form = parse_qs((await request.body()).decode("utf-8", errors="replace"))
+    username = (form.get("username") or [""])[0].strip().lower()
+    password = (form.get("password") or [""])[0]
+    ip = _client_ip(request)
+    user, reason = auth.check_login(username, password)
+    if user is None:
+        auth.audit("inloggen_mislukt", {"username": username or None}, ip=ip, reason=reason)
+        msg = ("Te veel mislukte pogingen. Probeer het over een minuut opnieuw."
+               if auth.is_locked_out(username) else "Gebruikersnaam of wachtwoord klopt niet.")
+        return _login_page(msg, username, status_code=401)
+    auth.audit("ingelogd", user, ip=ip)
+    resp = RedirectResponse("/", status_code=303)
+    resp.set_cookie(auth.COOKIE_NAME, auth.make_token(user["username"]), max_age=auth.SESSION_TTL_S,
+                    httponly=True, samesite="strict", secure=_is_https(request), path="/")
+    return resp
+
+
+@app.post("/logout")
+async def logout(request: Request):
+    auth.audit("uitgelogd", current_user(request), ip=_client_ip(request))
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.COOKIE_NAME, path="/")
+    return resp
+
+
+@app.get("/me")
+async def me(request: Request):
+    return current_user(request)
+
+
+def _ws_user(websocket: WebSocket) -> Optional[dict]:
+    """Ingelogde gebruiker van een WebSocket-verbinding, of None. De browser stuurt
+    de cookie mee bij de handshake; daarnaast moet de Origin bij deze server horen
+    (anders kan een andere site met de cookie van de gebruiker een opname openen)."""
+    origin = websocket.headers.get("origin")
+    host = websocket.headers.get("host")
+    if origin and host and origin.split("://", 1)[-1] != host:
+        return None
+    return auth.user_from_token(websocket.cookies.get(auth.COOKIE_NAME))
+
+
+# Sessie-openen niet bij elke poll loggen: hooguit eens per 10 min per gebruiker/sessie.
+_session_open_logged: Dict[tuple, float] = {}
 
 # ====== Basic endpoints ======
 
@@ -800,7 +909,7 @@ _SESSION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 
 
 @app.delete("/sessions/{session_id}")
-async def delete_session(session_id: str):
+async def delete_session(session_id: str, request: Request):
     """Verwijdert een sessie permanent: alle WAV/JSON-bestanden per kanaal en
     de meta.json. Definitief, geen prullenbak -- gebruiker kiest hier bewust
     voor via de bevestiging in de UI (createSessionItemEl() in app.js), vooral
@@ -813,6 +922,11 @@ async def delete_session(session_id: str):
     wildcard in glob() breder matcht dan bedoeld."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    # Opnames wissen = bewijs vernietigen: alleen de beheerder (rollen, 2026-12-06).
+    user = current_user(request)
+    if not user or user.get("role") != "beheerder":
+        auth.audit("sessie_verwijderen_geweigerd", user, ip=_client_ip(request), session_id=session_id)
+        return JSONResponse({"error": "alleen een beheerder mag sessies verwijderen"}, status_code=403)
 
     recordings_dir = Path("recordings")
     matches = list(recordings_dir.glob(f"session_{session_id}_*"))
@@ -842,6 +956,8 @@ async def delete_session(session_id: str):
         f"[DELETE] session={session_id} verwijderd: {len(deleted)} bestand(en)"
         + (f", fouten: {errors}" if errors else "")
     )
+    auth.audit("sessie_verwijderd", user, ip=_client_ip(request), session_id=session_id,
+               files=len(deleted), errors=len(errors) or None)
     if errors and not deleted:
         return JSONResponse({"error": "verwijderen mislukt", "details": errors}, status_code=500)
     return JSONResponse({"deleted": deleted, "errors": errors})
@@ -955,7 +1071,7 @@ def _find_session_foreign_language(session_id: str) -> Optional[str]:
 
 
 @app.get("/sessions/{session_id}/transcript")
-async def get_session_transcript(session_id: str, channel_id: str = Query(default="default"),
+async def get_session_transcript(request: Request, session_id: str, channel_id: str = Query(default="default"),
                                  version: str = Query(default="final")):
     """Haal het opgeslagen transcript op voor een sessie.
 
@@ -967,6 +1083,11 @@ async def get_session_transcript(session_id: str, channel_id: str = Query(defaul
     chronologisch gesorteerd en elk segment getagd met channel_id, zodat de
     frontend kan tonen wie wat zei (en achteraf per kanaal kan filteren) --
     net zoals de live-weergave kanalen al door elkaar toont."""
+    _key = ((current_user(request) or {}).get("username"), session_id)
+    if time.time() - _session_open_logged.get(_key, 0) > 600:
+        _session_open_logged[_key] = time.time()
+        auth.audit("sessie_geopend", current_user(request), ip=_client_ip(request),
+                   session_id=session_id, version=version)
     recordings_dir = Path("recordings")
 
     if channel_id == "all":
@@ -1148,7 +1269,7 @@ async def _close_detached_after_grace(key: tuple) -> None:
 
 
 @app.post("/sessions/{session_id}/refresh_transcript")
-async def refresh_transcript(session_id: str):
+async def refresh_transcript(session_id: str, request: Request):
     """"Ververs Transcriptie": vervang het transcript van elk kanaal in deze sessie
     door een verse batch-herbouw vanaf de tot-nu-toe opgenomen WAV.
 
@@ -1159,6 +1280,7 @@ async def refresh_transcript(session_id: str):
 
     Loopt er al een Ververs voor deze sessie (bv. de automatische na Stop), dan 409
     met status "running": de client pollt dan /refresh_status."""
+    auth.audit("ververs_gestart", current_user(request), ip=_client_ip(request), session_id=session_id)
     lock = _refresh_locks.setdefault(session_id, asyncio.Lock())
     if lock.locked():
         return JSONResponse({"status": "running"}, status_code=409)
@@ -1371,7 +1493,6 @@ async def serve_audio_slice(
 
 
 _CHANNEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # ids komen in een glob-patroon
 
 
 def _find_wav_path(session_id: str, channel_id: str) -> Optional[Path]:
@@ -1505,7 +1626,7 @@ async def get_speech_regions(session_id: str, channels: str = Query(...)):
 
 
 @app.get("/sessions/{session_id}/gehoorverslag")
-async def generate_gehoorverslag(session_id: str):
+async def generate_gehoorverslag(session_id: str, request: Request):
     """Genereer het gehoorverslag-export (v1) als .docx-download: een
     letterlijke, chronologische, sprekergelabelde weergave, geen structuur
     of classificatie -- de hoormedewerker plakt dit zelf in het door INDiGO
@@ -1517,6 +1638,8 @@ async def generate_gehoorverslag(session_id: str):
     -- geen aparte databron, dus nooit inconsistent met wat in de UI te zien
     is. Werkt op wat er nu ligt, incrementeel of net ververst -- de
     medewerker kiest zelf wanneer te exporteren."""
+    auth.audit("gehoorverslag_geexporteerd", current_user(request), ip=_client_ip(request),
+               session_id=session_id)
     merged = _load_merged_transcript(session_id)
     if merged is None:
         return JSONResponse({"error": "transcript not found"}, status_code=404)
@@ -1669,6 +1792,14 @@ async def websocket_endpoint(
     of dit fragment naar ASR mag (cross-kanaal anti-lek, alleen gebruikt door web_trivias/app.js).
     De WAV-opname krijgt altijd de volledige audio, ongeacht deze vlag. Zie docs/API.md.
     """
+    ws_user = _ws_user(websocket)
+    if ws_user is None:
+        await websocket.close(code=4401, reason="niet ingelogd")
+        return
+    auth.audit("kanaal_verbonden", ws_user,
+               ip=(websocket.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+               or (websocket.client.host if websocket.client else None),
+               session_id=session_id, channel_id=channel_id, resume=resume or None)
     global transcription_engine
     if transcription_engine is None:
         logger.error("TranscriptionEngine is not initialized.")

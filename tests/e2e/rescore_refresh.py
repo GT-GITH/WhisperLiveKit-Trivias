@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from run_e2e import http_json  # noqa: E402
+from run_e2e import http_json, login  # noqa: E402
 from scoring import score_channel  # noqa: E402
 
 
@@ -29,6 +29,7 @@ def main() -> None:
     ap.add_argument("--show", type=int, default=0, help="toon de eerste N segmenten per kanaal")
     args = ap.parse_args()
 
+    login(args.server)
     ref = json.loads((HERE / "scenarios" / args.scenario / "reference.json").read_text(encoding="utf-8"))
     t = time.monotonic()
     data = http_json("POST", f"{args.server}/sessions/{args.session_id}/refresh_transcript")

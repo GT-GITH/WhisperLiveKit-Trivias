@@ -136,6 +136,16 @@
             <span class="tag tag-model">model: large-v3</span>
             <span class="tag tag-lang">taal: NL</span>
           </div>
+          <!-- Ingelogde gebruiker (zie /me en whisperlivekit/auth.py). -->
+          <div id="appUser" class="app-user hidden">
+            <span class="app-user-text">
+              <span id="appUserName" class="app-user-name"></span>
+              <span id="appUserRole" class="app-user-role"></span>
+            </span>
+            <form method="post" action="/logout" class="app-user-logout-form">
+              <button type="submit" class="app-user-logout">Uitloggen</button>
+            </form>
+          </div>
         </div>
       </header>
 
