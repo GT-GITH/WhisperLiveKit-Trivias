@@ -1370,6 +1370,90 @@ async def serve_audio_slice(
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
+_CHANNEL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")  # ids komen in een glob-patroon
+
+
+def _find_wav_path(session_id: str, channel_id: str) -> Optional[Path]:
+    """Zelfde opzoeklogica als serve_audio_slice(): eerst het register van lopende
+    sessies, anders de nieuwste WAV van dit kanaal op schijf."""
+    wav_path = get_wav_path(session_id, channel_id)
+    if wav_path and Path(wav_path).exists():
+        return Path(wav_path)
+    matches = list(Path("recordings").glob(f"session_{session_id}_{channel_id}_*.wav"))
+    if not matches:
+        return None
+    return sorted(matches, key=lambda f: f.stat().st_mtime)[-1]
+
+
+@app.get("/audio-mix/{session_id}")
+async def serve_audio_mix(
+    session_id: str,
+    channels: str = Query(..., description="kommagescheiden channel_ids"),
+    start_ms: int = Query(default=0),
+    end_ms: int = Query(default=0),
+):
+    """Terugluisteren met alle (gekozen) kanalen tegelijk: per kanaal dezelfde
+    slice [start_ms, end_ms) uit de eigen WAV, opgeteld tot één mono-spoor.
+
+    Elke rol heeft een eigen WAV (eigen microfoon); één kanaal afspelen gaf stilte
+    zodra die spreker zweeg (user 2026-12-06). De mix wordt alleen bij het
+    afspelen gemaakt en nergens opgeslagen -- de WAV's per kanaal blijven de
+    bron (CLAUDE.md: audio is authoritative). Uitlijning op stream-relatieve ms,
+    dezelfde aanname als de tijdlijn en het transcript in de UI."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    ids = [c for c in (channels or "").split(",") if c]
+    if not ids or any(not _CHANNEL_ID_RE.match(c) for c in ids):
+        return JSONResponse({"error": "invalid channels"}, status_code=400)
+
+    def _mix() -> tuple[bytes, int]:
+        tracks = []
+        sample_rate = None
+        for ch in ids:
+            path = _find_wav_path(session_id, ch)
+            if path is None:
+                continue
+            with wave.open(str(path), "rb") as wf:
+                if wf.getnchannels() != 1 or wf.getsampwidth() != 2:
+                    raise ValueError(f"{ch}: verwacht mono 16-bit WAV")
+                sr = wf.getframerate()
+                if sample_rate is None:
+                    sample_rate = sr
+                elif sr != sample_rate:
+                    raise ValueError(f"{ch}: samplerate {sr} != {sample_rate}")
+                total = wf.getnframes()
+                a = min(total, int(start_ms / 1000.0 * sr))
+                b = min(total, int(end_ms / 1000.0 * sr)) if end_ms > 0 else total
+                wf.setpos(a)
+                tracks.append(np.frombuffer(wf.readframes(max(0, b - a)), dtype=np.int16))
+        if not tracks:
+            raise FileNotFoundError("geen WAV gevonden voor de gekozen kanalen")
+        n = max(len(t) for t in tracks)
+        acc = np.zeros(n, dtype=np.int32)
+        for t in tracks:
+            acc[: len(t)] += t
+        return np.clip(acc, -32768, 32767).astype(np.int16).tobytes(), sample_rate
+
+    try:
+        raw, sample_rate = await asyncio.to_thread(_mix)
+    except FileNotFoundError as e:
+        return JSONResponse({"error": str(e)}, status_code=404)
+    except Exception as e:
+        logger.warning(f"[AUDIO MIX] error: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(sample_rate)
+        out.writeframes(raw)
+    # Response (niet Streaming): Content-Length meteen bekend, zie serve_audio_slice().
+    return Response(content=buf.getvalue(), media_type="audio/wav",
+                    headers={"Content-Disposition": "inline"})
+
+
 @app.get("/sessions/{session_id}/gehoorverslag")
 async def generate_gehoorverslag(session_id: str):
     """Genereer het gehoorverslag-export (v1) als .docx-download: een

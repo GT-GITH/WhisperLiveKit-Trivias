@@ -455,11 +455,13 @@ let playbackChannels = [];        // alle channel_id's aanwezig in deze sessie
 let playbackActiveChannels = new Set(); // welke channel_id's momenteel getoond worden
 
 // Voor de playback-tijdlijn: totale sessieduur (van de server, of anders
-// afgeleid uit het laatste segment) + welk kanaal/vanaf-welk-tijdstip er nu
-// in de ingebouwde <audio>-speler geladen is (nodig om currentTime terug te
-// rekenen naar sessie-absolute tijd, zie highlightSegmentAt()).
+// afgeleid uit het laatste segment) + of er een mix geladen is en vanaf welk
+// tijdstip (nodig om currentTime terug te rekenen naar sessie-absolute tijd,
+// zie highlightSegmentAt()). De speler speelt altijd de mix van de getoonde
+// kanalen (/audio-mix), niet één kanaal: elke rol heeft een eigen WAV, en één
+// kanaal afspelen gaf stilte zodra die spreker zweeg.
 let playbackDurationMs = 0;
-let playbackAudioChannel = null;
+let playbackAudioLoaded = false;
 let playbackAudioSliceStartMs = 0;
 let playbackSessionDate = null; // leesbare datum uit de server, voor de "Sessie terugluisteren"-subtitel
 
@@ -2395,6 +2397,12 @@ function renderPlaybackChannelFilter() {
       if (cb.checked) playbackActiveChannels.add(ch);
       else playbackActiveChannels.delete(ch);
       renderPlaybackFiltered();
+      // Wat je hoort volgt wat je toont: mix opnieuw laden vanaf dezelfde plek.
+      const player = document.getElementById("playbackAudioPlayer");
+      if (playbackAudioLoaded && player) {
+        const posMs = playbackAudioSliceStartMs + (player.currentTime || 0) * 1000;
+        playMixAt(posMs, !player.paused);
+      }
     });
   });
 }
@@ -2486,17 +2494,17 @@ function renderPlaybackTimeline() {
 
   const timeLabelEl = document.getElementById("playbackTimeLabel");
   if (timeLabelEl && !isScrubbingPlayback) {
-    const posMs = playbackAudioChannel ? (playbackAudioSliceStartMs + (player?.currentTime || 0) * 1000) : 0;
+    const posMs = playbackAudioLoaded ? (playbackAudioSliceStartMs + (player?.currentTime || 0) * 1000) : 0;
     timeLabelEl.textContent = `${formatMs(posMs)} / ${formatMs(durationMs)}`;
   }
 
   if (player && player.dataset.wired !== "1") {
     player.dataset.wired = "1";
     player.addEventListener("timeupdate", () => {
-      if (!isPlaybackMode || !playbackAudioChannel) return;
+      if (!isPlaybackMode || !playbackAudioLoaded) return;
       const absMs = playbackAudioSliceStartMs + player.currentTime * 1000;
       movePlayheadTo(absMs);
-      highlightSegmentAt(playbackAudioChannel, absMs);
+      highlightSegmentAt(absMs);
       if (timeLabelEl && !isScrubbingPlayback) {
         timeLabelEl.textContent = `${formatMs(absMs)} / ${formatMs(getPlaybackDurationMs())}`;
       }
@@ -2510,11 +2518,9 @@ function renderPlaybackTimeline() {
       };
       playPauseBtn.addEventListener("click", () => {
         if (!isPlaybackMode) return;
-        if (!playbackAudioChannel) {
-          // Nog geen kanaal geladen (nog niet op een regel/baan geklikt) --
-          // begin gewoon vanaf het begin van het eerste zichtbare kanaal,
-          // zelfde als klikken op tijdstip 0 van die baan.
-          if (playbackChannels.length > 0) playFromChannelAt(playbackChannels[0], 0);
+        if (!playbackAudioLoaded) {
+          // Nog niets geladen (nog niet op een regel/baan geklikt): begin vooraan.
+          playMixAt(0);
           return;
         }
         if (player.paused) player.play().catch(() => {});
@@ -2532,9 +2538,8 @@ function renderPlaybackTimeline() {
       });
       scrubber.addEventListener("change", () => {
         const targetMs = Number(scrubber.value);
-        const channel = playbackAudioChannel || playbackChannels[0];
         isScrubbingPlayback = false;
-        if (channel) playFromChannelAt(channel, targetMs);
+        playMixAt(targetMs);
       });
     }
 
@@ -2556,7 +2561,7 @@ function hidePlaybackTimeline() {
   if (wrap) wrap.classList.add("hidden");
   if (labels) labels.innerHTML = "";
   if (list) list.innerHTML = "";
-  playbackAudioChannel = null;
+  playbackAudioLoaded = false;
   isScrubbingPlayback = false;
   const playPauseBtn = document.getElementById("playbackPlayPause");
   if (playPauseBtn) playPauseBtn.innerHTML = '<svg class="icon"><use href="#icon-play"></use></svg>';
@@ -2567,20 +2572,29 @@ function hidePlaybackTimeline() {
   movePlayheadTo(-1);
 }
 
-// Laadt (een deel van) de WAV van `channelId` vanaf `atMs` in de ingebouwde
-// speler en start afspelen -- geen sleepbaar scrubben over de hele sessie
-// (zie plan: /audio ondersteunt geen HTTP Range, dus vooraf de volledige WAV
-// van elk kanaal laden zou bij lange zittingen te veel data zijn). Klikken
-// vraagt telkens een nieuwe slice op vanaf het gekozen moment tot het einde.
-function playFromChannelAt(channelId, atMs) {
-  if (!currentSessionId || !channelId) return;
+// Laadt de mix van de getoonde kanalen vanaf `atMs` in de ingebouwde speler en
+// start afspelen -- geen sleepbaar scrubben over de hele sessie (/audio-mix
+// ondersteunt geen HTTP Range, dus vooraf alles laden zou bij lange zittingen te
+// veel data zijn). Klikken vraagt telkens een nieuwe slice op vanaf het gekozen
+// moment tot het einde. Eén spreker apart beluisteren: de andere rollen bij
+// "Toon" uitvinken.
+function playMixAt(atMs, autoplay = true) {
+  if (!currentSessionId) return;
   const player = document.getElementById("playbackAudioPlayer");
   if (!player) return;
+  const channels = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
   const ms = Math.max(0, Math.round(atMs));
-  playbackAudioChannel = channelId;
+  if (channels.length === 0) {
+    player.pause();
+    playbackAudioLoaded = false;
+    movePlayheadTo(ms);
+    return;
+  }
+  playbackAudioLoaded = true;
   playbackAudioSliceStartMs = ms;
-  player.src = `/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(channelId)}?start_ms=${ms}`;
-  player.play().catch(() => {});
+  const chParam = channels.map(encodeURIComponent).join(",");
+  player.src = `/audio-mix/${encodeURIComponent(currentSessionId)}?channels=${chParam}&start_ms=${ms}`;
+  if (autoplay) player.play().catch(() => {});
   movePlayheadTo(ms);
 
   // Directe feedback i.p.v. te wachten op de eerste timeupdate-tick van de
@@ -2606,28 +2620,31 @@ function movePlayheadTo(atMs) {
 // dezelfde data-start-ms/data-end-ms/data-channel attributen die
 // renderTranscript() al op elk .seg-clickable-element zet, en de identieke
 // start/end-tijden die renderPlaybackTimeline() op elk tijdlijn-blokje zet.
-function highlightSegmentAt(channelId, absMs) {
+// Met de mix kan elk getoond kanaal op dit moment spreken: in de tekst krijgt de
+// regel die het laatst begon (en nog loopt) de markering -- bij overlap is dat
+// wie er net bij kwam; op de tijdlijn alle lopende blokjes van getoonde kanalen.
+function highlightSegmentAt(absMs) {
   if (liveTranscriptDiv) {
     const prev = liveTranscriptDiv.querySelector(".seg-now-playing");
-    if (prev) prev.classList.remove("seg-now-playing");
+    let best = null, bestStart = -1;
     for (const el of liveTranscriptDiv.querySelectorAll(".seg-clickable")) {
-      if (el.dataset.channel !== channelId) continue;
+      if (!playbackActiveChannels.has(el.dataset.channel)) continue;
       const s  = parseInt(el.dataset.startMs || "0", 10);
       const en = parseInt(el.dataset.endMs || "0", 10) || (s + 1);
-      if (absMs >= s && absMs < en) {
-        el.classList.add("seg-now-playing");
-        el.scrollIntoView({ block: "nearest" });
-        break;
-      }
+      if (absMs >= s && absMs < en && s > bestStart) { best = el; bestStart = s; }
+    }
+    if (prev && prev !== best) prev.classList.remove("seg-now-playing");
+    if (best && best !== prev) {
+      best.classList.add("seg-now-playing");
+      best.scrollIntoView({ block: "nearest" });
     }
   }
 
   const list = document.getElementById("playbackTimelineLanesList");
   if (list) {
-    const prevBlock = list.querySelector(".seg-playing");
-    if (prevBlock) prevBlock.classList.remove("seg-playing");
-    const lane = list.querySelector(`.playback-timeline-lane[data-channel="${CSS.escape(channelId)}"]`);
-    if (lane) {
+    list.querySelectorAll(".seg-playing").forEach(b => b.classList.remove("seg-playing"));
+    for (const lane of list.querySelectorAll(".playback-timeline-lane")) {
+      if (!playbackActiveChannels.has(lane.dataset.channel)) continue;
       for (const block of lane.querySelectorAll(".playback-timeline-segment")) {
         const s  = parseInt(block.dataset.startMs || "0", 10);
         const en = parseInt(block.dataset.endMs || "0", 10) || (s + 1);
@@ -2828,7 +2845,7 @@ if (liveTranscriptDiv) {
     // nieuwe losse popup te spawnen -- zelfde klik-to-listen, maar nu zichtbaar
     // gekoppeld aan de kanaalbanden en met transcript-highlight tijdens afspelen.
     if (isPlaybackMode) {
-      playFromChannelAt(channel, startMs);
+      playMixAt(startMs);
       return;
     }
 
@@ -2839,7 +2856,7 @@ if (liveTranscriptDiv) {
 }
 
 // Klik op de tijdlijn zelf (niet op een transcriptsegment) -- springt naar
-// dat moment op het aangeklikte kanaal.
+// dat moment (mix van de getoonde kanalen, ongeacht op welke baan geklikt).
 const playbackTimelineLanesList = document.getElementById("playbackTimelineLanesList");
 if (playbackTimelineLanesList) {
   playbackTimelineLanesList.addEventListener("click", e => {
@@ -2848,7 +2865,7 @@ if (playbackTimelineLanesList) {
     const rect = lane.getBoundingClientRect();
     const frac = rect.width > 0 ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0;
     const targetMs = Math.round(frac * getPlaybackDurationMs());
-    playFromChannelAt(lane.dataset.channel, targetMs);
+    playMixAt(targetMs);
   });
 }
 
