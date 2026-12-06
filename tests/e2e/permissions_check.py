@@ -60,7 +60,8 @@ class Client:
         except websockets.ConnectionClosed as e:
             return e.rcvd.code if e.rcvd else None
         except Exception as e:
-            return f"fout: {e}"
+            # Sluiten vóór accept() = de server weigert de handshake (HTTP 403).
+            return 4403 if "HTTP 403" in str(e) else f"fout: {e}"
 
 
 def expect(client, label, got, want):
