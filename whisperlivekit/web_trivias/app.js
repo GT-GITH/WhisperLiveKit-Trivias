@@ -3352,6 +3352,15 @@ async function reloadPlaybackCorrections() {
 }
 
 // --- corrigeren ---
+const FRAGMENT_MARGIN_MS = 250;
+let editorFragmentAudio = null;
+let editorFragmentButton = null;
+
+function stopEditorFragment() {
+  if (editorFragmentAudio) { editorFragmentAudio.pause(); editorFragmentAudio = null; }
+  if (editorFragmentButton) { editorFragmentButton.textContent = "Beluister fragment"; editorFragmentButton = null; }
+}
+
 function openSegmentEditor(segEl) {
   if (!segEl || segEl.querySelector(".seg-editor")) return;
   const line = findPlaybackLine(segEl.dataset.id);
@@ -3377,9 +3386,26 @@ function openSegmentEditor(segEl) {
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
   const errEl = textEl.querySelector(".seg-editor-error");
-  const close = () => { textEl.innerHTML = original; };
+  const close = () => { stopEditorFragment(); textEl.innerHTML = original; };
   textEl.querySelector("[data-act=cancel]").addEventListener("click", close);
-  textEl.querySelector("[data-act=listen]").addEventListener("click", () => playMixAt(line.start_ms || 0));
+  // Beluister fragment: alleen DIT stuk, alleen het kanaal van deze spreker (de tekst
+  // wordt tegen diens microfoon getoetst), met wat marge omdat de tijdstempels niet op
+  // de ms kloppen -- en dan stoppen (user 2026-12-06: doorspelen voelde onnatuurlijk).
+  const listenBtn = textEl.querySelector("[data-act=listen]");
+  listenBtn.addEventListener("click", () => {
+    if (editorFragmentAudio && !editorFragmentAudio.paused) { stopEditorFragment(); return; }
+    stopEditorFragment();
+    document.getElementById("playbackAudioPlayer")?.pause();
+    const startMs = Math.max(0, (line.start_ms || 0) - FRAGMENT_MARGIN_MS);
+    const endMs = (line.end_ms || line.start_ms || 0) + FRAGMENT_MARGIN_MS;
+    const audio = new Audio(`/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${startMs}&end_ms=${endMs}`);
+    editorFragmentAudio = audio;
+    editorFragmentButton = listenBtn;
+    listenBtn.textContent = "Stop";
+    audio.addEventListener("ended", stopEditorFragment);
+    audio.addEventListener("error", stopEditorFragment);
+    audio.play().catch(stopEditorFragment);
+  });
   ta.addEventListener("keydown", ev => {
     if (ev.key === "Escape") close();
     if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) textEl.querySelector("[data-act=save]").click();
@@ -3399,6 +3425,7 @@ function openSegmentEditor(segEl) {
       }
       return;
     }
+    stopEditorFragment();
     await reloadPlaybackCorrections();
   });
 }
