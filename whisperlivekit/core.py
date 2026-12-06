@@ -242,6 +242,38 @@ class TranscriptionEngine:
                 translation_params = update_with_kwargs(translation_params, kwargs)
                 self.translation_model = load_model([self.args.lan], **translation_params) #in the future we want to handle different languages for different speakers
 
+    def _batch_model_route(self, channel_id: str):
+        """-> (model_path of None voor het standaardmodel, route). Eén plek voor de
+        routeringskeuze, zodat get_batch_asr_for_channel() en de herkomstregistratie
+        (describe_batch_model_for_channel) nooit uiteen kunnen lopen."""
+        channel_cfg = get_channel_config(channel_id)
+        if channel_cfg.batch_model_path:
+            return channel_cfg.batch_model_path, "kanaal-override"
+        language = resolve_language_for_routing(channel_id)
+        if language and self._language_batch_model_registry.get(language):
+            return self._language_batch_model_registry[language], f"taalregister:{language}"
+        return None, "standaard"
+
+    def describe_batch_model_for_channel(self, channel_id: str) -> dict:
+        """Herkomst van het batch-model voor dit kanaal (ADR-001: welk model en welke
+        configuratie een resultaat maakte moet terug te vinden zijn, incl. waarom)."""
+        asr = self.get_batch_asr_for_channel(channel_id)
+        _path, route = self._batch_model_route(channel_id)
+        try:
+            from importlib.metadata import version as _v
+            fw_version = _v("faster-whisper")
+        except Exception:
+            fw_version = None
+        return {
+            "model": getattr(asr, "model_name", None),
+            "route": route,
+            "engine": "faster-whisper",
+            "engine_version": fw_version,
+            "device": getattr(asr, "device", None),
+            "compute_type": getattr(asr, "compute_type", None),
+            "beam_size": getattr(asr, "beam_size", None),
+        }
+
     def get_batch_asr_for_channel(self, channel_id: str):
         """
         Modelroutering (generiek, per taal -- batch-only). Volgorde:
@@ -259,11 +291,7 @@ class TranscriptionEngine:
         if self.batch_asr is None:
             return None
         channel_cfg = get_channel_config(channel_id)
-        model_path = channel_cfg.batch_model_path
-        if not model_path:
-            language = resolve_language_for_routing(channel_id)
-            if language:
-                model_path = self._language_batch_model_registry.get(language)
+        model_path, _route = self._batch_model_route(channel_id)
         if not model_path:
             return self.batch_asr
         if model_path not in self._batch_asr_registry:

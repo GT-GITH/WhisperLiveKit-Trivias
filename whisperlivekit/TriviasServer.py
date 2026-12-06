@@ -709,8 +709,10 @@ def rebuild_channel_transcript(
     WAV is hier sowieso alleen leesend geopend, dus dit raakt het bronbestand
     nooit -- de mask beïnvloedt alleen wat naar transcribe_full() gaat.
 
-    Vervangt <wav_stem>.json volledig (gebruiker bevestigd: transcript-bestand is
-    altijd vervangbaar, de WAV blijft de enige bron van waarheid)."""
+    Schrijft zelf niets: geeft (entries, herkomst) terug. _run_refresh_inner()
+    vervangt <wav_stem>.json pas als ALLE kanalen gelukt zijn, zodat een mislukte
+    Ververs nooit een mengsel van oud en nieuw achterlaat (gebruiker bevestigd:
+    transcript-bestand is vervangbaar, de WAV blijft de enige bron van waarheid)."""
     if audio_f32 is None:
         audio_f32 = _load_wav_f32(wav_path)
 
@@ -812,15 +814,21 @@ def rebuild_channel_transcript(
     entries.sort(key=lambda e: (e.get("start_ms") or 0,
                                 0 if str(e.get("id", "")).startswith("gap_") else 1))
 
-    json_path = wav_path.with_suffix(".json")
-    _backup_incremental_transcript(json_path)
-    _atomic_write_json(json_path, entries)
+    provenance = {
+        **(engine.describe_batch_model_for_channel(channel_id)
+           if hasattr(engine, "describe_batch_model_for_channel") else {}),
+        "language": lang,
+        "multilingual": multilingual,
+        "wav": wav_path.name,
+        "segments": sum(1 for e in entries if not str(e.get("id", "")).startswith("gap_")),
+        "accepted": n_accepted,
+    }
 
     logger.info(
         f"[REFRESH] session={session_id} channel={channel_id} lang={lang} "
-        f"herbouwd: {len(entries)} segmenten, {n_accepted} bevestigd -> {json_path}"
+        f"herbouwd: {len(entries)} segmenten, {n_accepted} bevestigd"
     )
-    return entries
+    return entries, provenance
 
 
 # Het incrementele transcript (tijdens de opname opgebouwd) wordt vóór de eerste
@@ -828,6 +836,10 @@ def rebuild_channel_transcript(
 # automatisch draait (2026-11-18): voor audit/vergelijking en voor de e2e-suite, die
 # zo beide paden blijft meten. Submap, zodat de session_{id}_*-globs het niet oppikken.
 INCREMENTAL_TRANSCRIPT_DIR = Path("recordings") / "incremental"
+
+# Ververs geeft voor een kanaal 0 segmenten terwijl Silero minstens zoveel spraak in de
+# audio vindt -> als mislukt behandelen (bestaand transcript blijft staan).
+REFRESH_EMPTY_SPEECH_MS = 2000
 
 
 def _backup_incremental_transcript(json_path: Path) -> None:
@@ -1161,7 +1173,7 @@ _refresh_locks: Dict[str, asyncio.Lock] = {}
 # Welke kanalen van een sessie nu een open WebSocket hebben, en of er bewust gestopt
 # is -- voor het automatische Ververs na Stop (pas als het laatste kanaal klaar is).
 _active_ws_channels: Dict[str, set] = {}
-_stop_requested: Dict[str, bool] = {}
+_stop_requested: Dict[str, dict] = {}  # sid -> gebruiker die op Stop drukte
 # Uitschakelaar (bv. voor tests die het incrementele pad zonder refresh willen zien).
 AUTO_REFRESH_AFTER_STOP = os.environ.get("TRIVIAS_AUTO_REFRESH", "1") != "0"
 
@@ -1264,8 +1276,9 @@ async def _close_detached_after_grace(key: tuple) -> None:
     if not active:
         _active_ws_channels.pop(sid, None)
         # Hadden de andere kanalen bewust gestopt, dan nu alsnog het definitieve transcript.
-        if _stop_requested.pop(sid, False) and AUTO_REFRESH_AFTER_STOP:
-            asyncio.create_task(_auto_refresh_after_stop(sid))
+        stopper = _stop_requested.pop(sid, None)
+        if stopper and AUTO_REFRESH_AFTER_STOP:
+            asyncio.create_task(_auto_refresh_after_stop(sid, stopper))
 
 
 @app.post("/sessions/{session_id}/refresh_transcript")
@@ -1280,12 +1293,12 @@ async def refresh_transcript(session_id: str, request: Request):
 
     Loopt er al een Ververs voor deze sessie (bv. de automatische na Stop), dan 409
     met status "running": de client pollt dan /refresh_status."""
-    auth.audit("ververs_gestart", current_user(request), ip=_client_ip(request), session_id=session_id)
     lock = _refresh_locks.setdefault(session_id, asyncio.Lock())
     if lock.locked():
         return JSONResponse({"status": "running"}, status_code=409)
     async with lock:
-        return await _run_refresh(session_id, trigger="manual")
+        return await _run_refresh(session_id, trigger="manual",
+                                  user=current_user(request), ip=_client_ip(request))
 
 
 @app.get("/sessions/{session_id}/refresh_status")
@@ -1299,20 +1312,23 @@ async def refresh_status(session_id: str):
     return JSONResponse(status)
 
 
-async def _auto_refresh_after_stop(session_id: str) -> None:
+async def _auto_refresh_after_stop(session_id: str, user: Optional[dict] = None) -> None:
     """Automatisch Ververs na een bewuste Stop (besluit gebruiker 2026-11-18): het
     opgeslagen, definitieve transcript is altijd dat van het complete pad. Draait op de
     server, dus ook als de browser na Stop dicht gaat."""
     lock = _refresh_locks.setdefault(session_id, asyncio.Lock())
     async with lock:
         logger.info(f"[REFRESH][AUTO] session={session_id} start na Stop")
-        resp = await _run_refresh(session_id, trigger="auto_after_stop")
+        resp = await _run_refresh(session_id, trigger="auto_after_stop", user=user)
         logger.info(f"[REFRESH][AUTO] session={session_id} klaar (http {resp.status_code})")
 
 
-async def _run_refresh(session_id: str, trigger: str) -> JSONResponse:
+async def _run_refresh(session_id: str, trigger: str, user: Optional[dict] = None,
+                       ip: Optional[str] = None) -> JSONResponse:
     """Kern van Ververs (gedeeld door de knop en de automatische trigger). Houdt de
-    status bij in meta.json. Aanroeper houdt de per-sessie lock vast."""
+    status bij in meta.json en het logboek (start + uitkomst; bij de automatische
+    Ververs is `user` wie op Stop drukte). Aanroeper houdt de per-sessie lock vast."""
+    auth.audit("ververs_gestart", user, ip=ip, session_id=session_id, trigger=trigger)
     started = time.monotonic()
     session_manager.set_refresh_status(
         session_id, status="running", trigger=trigger,
@@ -1330,6 +1346,11 @@ async def _run_refresh(session_id: str, trigger: str) -> JSONResponse:
         duration_s=round(time.monotonic() - started, 1),
         error=None if ok else (json.loads(resp.body or b"{}").get("error") or f"http {resp.status_code}"),
     )
+    body = json.loads(resp.body or b"{}")
+    auth.audit("ververs_klaar" if ok else "ververs_mislukt", user, ip=ip, session_id=session_id,
+               trigger=trigger, duration_s=round(time.monotonic() - started, 1),
+               channels=body.get("channels"), error=None if ok else body.get("error"),
+               failed_channels=body.get("failed_channels"))
     return resp
 
 
@@ -1391,25 +1412,56 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
     # incrementele batch-worker verwerkt zijn jobs ook al sequentieel vanuit een
     # queue -- concurrent aanroepen op dezelfde WhisperModel is niet iets waar dit
     # project op vertrouwt.
-    merged_segments = []
-    channels_done = []
+    results: Dict[str, tuple] = {}
+    failed: Dict[str, str] = {}
     for channel_id, wav_file in wav_files.items():
         try:
-            entries = await asyncio.to_thread(
+            entries, prov = await asyncio.to_thread(
                 rebuild_channel_transcript, session_id, channel_id, wav_file, transcription_engine,
                 audio_by_channel.get(channel_id), gate_masks.get(channel_id),
             )
         except Exception as e:
             logger.warning(f"[REFRESH] channel={channel_id} mislukt: {e}")
+            failed[channel_id] = str(e) or type(e).__name__
             continue
+        # Lege uitkomst terwijl de audio wel spraak bevat = mislukt, niet "stil kanaal":
+        # anders zou een haperende decoder een bruikbaar transcript vervangen door niets.
+        # Spraak wordt bepaald uit de AUDIO (Silero, zelfde als terugluisteren), niet uit
+        # het oude transcript (dat kan zelf hallucinaties op stilte bevatten).
+        if prov.get("segments", 0) == 0:
+            try:
+                regions = await asyncio.to_thread(_speech_regions_ms, wav_file)
+                speech_ms = sum(b - a for a, b in regions)
+            except Exception as e:
+                logger.warning(f"[REFRESH] channel={channel_id} spraakcontrole mislukt: {e}")
+                speech_ms = 0
+            if speech_ms >= REFRESH_EMPTY_SPEECH_MS:
+                failed[channel_id] = f"geen segmenten, terwijl de audio {speech_ms / 1000:.1f} s spraak bevat"
+                logger.warning(f"[REFRESH] channel={channel_id} mislukt: {failed[channel_id]}")
+                continue
+        results[channel_id] = (wav_file, entries, prov)
+
+    if failed:
+        # Alles of niets: niets vervangen, het bestaande transcript blijft staan.
+        return JSONResponse({"error": "Ververs mislukt; bestaand transcript ongewijzigd",
+                             "failed_channels": failed}, status_code=500)
+
+    merged_segments = []
+    channels_done = []
+    models: Dict[str, dict] = {}
+    for channel_id, (wav_file, entries, prov) in results.items():
+        json_path = wav_file.with_suffix(".json")
+        _backup_incremental_transcript(json_path)
+        _atomic_write_json(json_path, entries)
+        models[channel_id] = prov
         for entry in entries:
             entry = dict(entry)
             entry["channel_id"] = channel_id
             merged_segments.append(entry)
         channels_done.append(channel_id)
-
-    if not channels_done:
-        return JSONResponse({"error": "refresh failed for all channels"}, status_code=500)
+    # Herkomst per kanaal in meta.json (ADR-001 gat "model per kanaal", sluit bij
+    # modelroutering): welk model, langs welke route, welke taal.
+    session_manager.set_refresh_status(session_id, models=models)
 
     merged_segments.sort(key=lambda s: s.get("start_ms") or 0)
 
@@ -1994,7 +2046,9 @@ async def websocket_endpoint(
         # Uitlezen vóór cleanup(), die is_stopping zelf ook zet.
         deliberate_stop = bool(getattr(audio_processor, "is_stopping", False))
         if deliberate_stop:
-            _stop_requested[sid] = True
+            # Waarde = wie stopte (truthy), voor het logboek van de automatische Ververs.
+            _stop_requested[sid] = ws_user
+            auth.audit("kanaal_gestopt", ws_user, session_id=sid, channel_id=channel_id or "default")
             session_manager.set_channel_connection(sid, key[1], "afgesloten")
         elif RECONNECT_GRACE_S > 0:
             # Storing: NIET opruimen. Processor blijft draaien (WAV-writer open) en wacht
@@ -2006,6 +2060,7 @@ async def websocket_endpoint(
             }
             session_manager.set_channel_connection(
                 sid, key[1], "onderbroken", since=conn_entry.get("last_audio_at"))
+            auth.audit("kanaal_onderbroken", ws_user, session_id=sid, channel_id=key[1])
             logger.warning(
                 f"[SESSION] {sid}/{key[1]}: verbinding verbroken zonder Stop -> onderbroken, "
                 f"wacht max {RECONNECT_GRACE_S:.0f}s op herverbinding (resume=1)"
@@ -2021,9 +2076,10 @@ async def websocket_endpoint(
         active.discard(channel_id or "default")
         if not active:
             _active_ws_channels.pop(sid, None)
-            if _stop_requested.pop(sid, False):
+            stopper = _stop_requested.pop(sid, None)
+            if stopper:
                 if AUTO_REFRESH_AFTER_STOP:
-                    asyncio.create_task(_auto_refresh_after_stop(sid))
+                    asyncio.create_task(_auto_refresh_after_stop(sid, stopper))
             else:
                 logger.warning(
                     f"[SESSION] {sid}: verbinding verbroken zonder Stop -- geen automatisch Ververs"

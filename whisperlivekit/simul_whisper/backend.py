@@ -99,6 +99,7 @@ class BatchFasterWhisperASR:
         self.condition_on_previous_text = condition_on_previous_text
         self.temperature = temperature
         self.initial_prompt = initial_prompt
+        self.model_name = model  # herkomst: welk model maakte een transcript (ADR-001)
         self.device, self.compute_type = resolve_batch_precision()
         self.model = WhisperModel(
             model,

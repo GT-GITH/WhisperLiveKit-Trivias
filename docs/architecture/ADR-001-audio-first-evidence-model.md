@@ -118,7 +118,7 @@ een refactor nu.
 |---|---|---|
 | `event_id` uit `CLAUDE.md`/`FO.md` bestaat niet in code; feitelijk ID is `id`, afgeleid van `start_ms` | ID is niet stabiel onder hertiming | Bij de eerste feature die naar een segment verwijst |
 | "Ververs Transcriptie" overschrijft het kanaal-JSON volledig met nieuwe `refresh_*`-ID's | Elke opgeslagen verwijzing naar een segment breekt | Idem — dan `segment_uid` + `supersedes` |
-| Gepersisteerde segmenten dragen geen model/modelversie/verwerkingspad | Met modelroutering per kanaal niet meer reproduceerbaar welk model welk segment maakte | **Bij merge van modelroutering per kanaal** — minimaal het gekozen model per kanaal opnemen in de sessie-metadata, waar de per-kanaal taal al staat |
+| Gepersisteerde segmenten dragen geen model/modelversie/verwerkingspad | Met modelroutering per kanaal niet meer reproduceerbaar welk model welk segment maakte | **Deels gesloten 2026-12-06:** elke Ververs legt per kanaal model, route (kanaal-override / taalregister / standaard), engine-versie, precisie, beam, taal en multilingual vast in `meta.json` → `refresh.models`. Open: per segment (nodig zodra segmenten van verschillende runs naast elkaar bestaan, bv. bij correcties) en het incrementele pad |
 | Geen gedeeld sessienulpunt met sub-seconde-precisie tussen kanalen; offset wordt uit de audio gemeten | Cross-kanaal-citaat heeft geen geverifieerde gemeenschappelijke klok | Bij cross-kanaal-inconsistentiesignalering |
 | Geen wall-clock-koppeling per segment | Provability-principe is maar half geïmplementeerd | Bij externe koppeling (INDiGO) of juridische export |
 | Afgekeurde/onderdrukte inhoud bestaat alleen in logregels | Niet zichtbaar wat het systeem heeft weggelaten | Bij de eerste feature die dat toont |
