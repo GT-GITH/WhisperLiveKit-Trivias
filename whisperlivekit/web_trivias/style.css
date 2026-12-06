@@ -888,6 +888,15 @@ select:focus-visible,
   font-size: 0.8em; /* klein, secundair statussymbool i.p.v. decoratief accent */
 }
 
+/* === Rechten (body.perm-*, gezet na /me) -- alleen weergave, de server dwingt af === */
+body:not(.perm-session-delete) .session-item-delete { display: none; }
+body:not(.perm-session-record) #newSessionBtn,
+body:not(.perm-session-record) #recordButton,
+body:not(.perm-session-record) #startFromConfigBtn { display: none; }
+body:not(.perm-session-refresh) #refreshPlaybackButton,
+body:not(.perm-session-refresh) #refreshButton { display: none !important; }
+body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorverslagButton { display: none !important; }
+
 /* === Correctielaag + vaststellen === */
 .seg-edit, .seg-corr-badge { cursor: pointer; }
 .seg-edit { color: var(--text-soft); }

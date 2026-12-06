@@ -249,7 +249,7 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
         "session_id": session_id,
         "version": version,
         "vastgesteld_at": _now_iso(),
-        "vastgesteld_by": {k: user.get(k) for k in ("username", "role", "full_name")},
+        "vastgesteld_by": {k: user.get(k) for k in ("username", "roles", "full_name")},
         "reopen_reason": reopen_reason,
         "audio": audio,
         "machine_transcripts": {ch: {"file": p.name, "sha256": sha256_file(p)}

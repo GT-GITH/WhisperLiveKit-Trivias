@@ -535,7 +535,29 @@ async def require_login(request: Request, call_next):
             return RedirectResponse("/login", status_code=303)
         return JSONResponse({"error": "niet ingelogd"}, status_code=401)
     request.state.user = user
+    if not auth.has_perm(user, "session.view"):
+        # Zonder algemeen inzagerecht (extern): alleen de app zelf, uitloggen, de
+        # (gefilterde) sessielijst en GET op sessies die expliciet gedeeld zijn.
+        path = request.url.path
+        allowed = path in _LIMITED_PATHS
+        m = _SESSION_PATH_RE.match(path)
+        if m and request.method == "GET" and auth.has_perm(user, "session.view_shared"):
+            allowed = _shared_with(m.group(1), user)
+        if not allowed:
+            auth.audit("toegang_geweigerd", user, ip=_client_ip(request), path=path, method=request.method)
+            return JSONResponse({"error": "geen toegang"}, status_code=403)
     return await call_next(request)
+
+
+_LIMITED_PATHS = {"/", "/me", "/logout", "/sessions/list"}
+_SESSION_PATH_RE = re.compile(r"^/(?:sessions|audio|audio-mix)/([0-9a-fA-F-]{8,64})(?:/|$)")
+
+
+def _shared_with(session_id: str, user: Optional[dict]) -> bool:
+    """Is deze sessie expliciet met deze (externe) gebruiker gedeeld? (meta.shared_with;
+    het delen zelf komt na de demo.)"""
+    meta = session_manager.get(session_id) or {}
+    return bool(user) and user.get("username") in (meta.get("shared_with") or [])
 
 
 def _login_page(error: str = "", username: str = "", status_code: int = 200) -> HTMLResponse:
@@ -555,7 +577,7 @@ async def login_page(request: Request):
         return RedirectResponse("/", status_code=303)
     if not auth.has_users():
         return _login_page("Er zijn nog geen accounts. De beheerder maakt er een aan met: "
-                           "wlk-user add <naam> --role beheerder")
+                           "wlk-user add <naam> --role admin")
     return _login_page()
 
 
@@ -879,8 +901,8 @@ def _atomic_write_json(path: Path, data: Any) -> None:
 
 
 @app.get("/sessions/list")
-async def list_sessions_from_disk():
-    """Lijst van alle sessies op basis van WAV bestanden op disk."""
+async def list_sessions_from_disk(request: Request):
+    """Lijst van alle sessies op basis van WAV bestanden op disk (externen: alleen gedeelde)."""
     recordings_dir = Path("recordings")
     if not recordings_dir.exists():
         return JSONResponse({"sessions": []})
@@ -924,7 +946,11 @@ async def list_sessions_from_disk():
         entry["user_id"] = meta.get("user_id")
         entry["gehoorverslag_generated_at"] = meta.get("gehoorverslag_generated_at")
 
-    return JSONResponse({"sessions": list(sessions.values())})
+    result = list(sessions.values())
+    user = current_user(request)
+    if not auth.has_perm(user, "session.view"):
+        result = [x for x in result if _shared_with(x.get("session_id", ""), user)]
+    return JSONResponse({"sessions": result})
 
 
 _SESSION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
@@ -944,11 +970,10 @@ async def delete_session(session_id: str, request: Request):
     wildcard in glob() breder matcht dan bedoeld."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    # Opnames wissen = bewijs vernietigen: alleen de beheerder (rollen, 2026-12-06).
-    user = current_user(request)
-    if not user or user.get("role") != "beheerder":
-        auth.audit("sessie_verwijderen_geweigerd", user, ip=_client_ip(request), session_id=session_id)
-        return JSONResponse({"error": "alleen een beheerder mag sessies verwijderen"}, status_code=403)
+    # Opnames wissen = bewijs vernietigen: recht session.delete (alleen admin).
+    user, err = _require_perm(request, "session.delete", "sessie_verwijderen", session_id)
+    if err:
+        return err
 
     recordings_dir = Path("recordings")
     matches = list(recordings_dir.glob(f"session_{session_id}_*"))
@@ -1311,6 +1336,9 @@ async def refresh_transcript(session_id: str, request: Request):
 
     Loopt er al een Ververs voor deze sessie (bv. de automatische na Stop), dan 409
     met status "running": de client pollt dan /refresh_status."""
+    _u, err = _require_perm(request, "session.refresh", "ververs", session_id)
+    if err:
+        return err
     if _is_vastgesteld(session_id):
         return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
     lock = _refresh_locks.setdefault(session_id, asyncio.Lock())
@@ -1714,14 +1742,15 @@ def _is_vastgesteld(session_id: str) -> bool:
     return _vaststelling(session_id).get("status") == "vastgesteld"
 
 
-def _require_hoormedewerker(request: Request, action: str, session_id: str):
-    """-> (user, None) of (None, 403-respons). Geweigerde pogingen komen in het logboek."""
+def _require_perm(request: Request, perm: str, action: str, session_id: Optional[str] = None):
+    """-> (user, None) of (None, 403-respons). Geweigerde pogingen komen in het logboek.
+    Altijd op een RECHT controleren, nooit op een rol (auth.ROLE_PERMISSIONS)."""
     user = current_user(request)
-    if user and user.get("role") == "hoormedewerker":
+    if auth.has_perm(user, perm):
         return user, None
     auth.audit(f"{action}_geweigerd", user, ip=_client_ip(request), session_id=session_id,
-               reason="alleen een hoormedewerker")
-    return None, JSONResponse({"error": "alleen een hoormedewerker mag dit doen"}, status_code=403)
+               missing_permission=perm)
+    return None, JSONResponse({"error": "u heeft geen recht om dit te doen"}, status_code=403)
 
 
 def _session_busy(session_id: str) -> Optional[str]:
@@ -1773,7 +1802,7 @@ async def add_correction(session_id: str, request: Request):
     (andere gebruiker, Ververs), dan 409 -- niemand overschrijft ongemerkt een ander."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    user, err = _require_hoormedewerker(request, "correctie", session_id)
+    user, err = _require_perm(request, "transcript.correct", "correctie", session_id)
     if err:
         return err
     body = await _json_body(request)
@@ -1808,7 +1837,7 @@ async def add_correction(session_id: str, request: Request):
             return JSONResponse({"error": "geen wijziging"}, status_code=400)
         prev = seg.get("correction") or {}
         event = corrections.append_event(session_id, {
-            "type": "correction", "user": user["username"], "role": user["role"],
+            "type": "correction", "user": user["username"], "roles": user.get("roles"),
             "channel_id": channel_id, "start_ms": seg.get("start_ms"), "end_ms": seg.get("end_ms"),
             "segment_id": segment_id, "original_text": corrections.machine_text(seg),
             "new_text": new_text, "reason": reason, "supersedes": prev.get("event_id"),
@@ -1826,7 +1855,7 @@ async def undo_correction(session_id: str, event_id: str, request: Request):
     de machinetekst, geldt dan weer). De correctie zelf blijft in de geschiedenis."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    user, err = _require_hoormedewerker(request, "correctie_ongedaan", session_id)
+    user, err = _require_perm(request, "transcript.correct", "correctie_ongedaan", session_id)
     if err:
         return err
     lock = _corr_locks.setdefault(session_id, asyncio.Lock())
@@ -1838,7 +1867,7 @@ async def undo_correction(session_id: str, event_id: str, request: Request):
         if target is None:
             return JSONResponse({"error": "geen geldende correctie met dit id"}, status_code=409)
         event = corrections.append_event(session_id, {"type": "undo", "target": event_id,
-                                                      "user": user["username"], "role": user["role"]})
+                                                      "user": user["username"], "roles": user.get("roles")})
     auth.audit("correctie_ongedaan", user, ip=_client_ip(request), session_id=session_id,
                target=event_id, channel_id=target.get("channel_id"), start_ms=target.get("start_ms"),
                undone_text=target.get("new_text"))
@@ -1859,7 +1888,7 @@ async def vaststellen(session_id: str, request: Request):
     manifest-hash. Daarna geen correcties of Ververs meer tot iemand heropent."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    user, err = _require_hoormedewerker(request, "vaststellen", session_id)
+    user, err = _require_perm(request, "transcript.vaststellen", "vaststellen", session_id)
     if err:
         return err
     lock = _corr_locks.setdefault(session_id, asyncio.Lock())
@@ -1912,7 +1941,7 @@ async def heropenen(session_id: str, request: Request):
     bewaard; de volgende vaststelling wordt versie N+1."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    user, err = _require_hoormedewerker(request, "heropenen", session_id)
+    user, err = _require_perm(request, "transcript.vaststellen", "heropenen", session_id)
     if err:
         return err
     reason = " ".join(str((await _json_body(request)).get("reason") or "").split())
@@ -1924,7 +1953,7 @@ async def heropenen(session_id: str, request: Request):
         if vs.get("status") != "vastgesteld":
             return JSONResponse({"error": "deze sessie is niet vastgesteld"}, status_code=409)
         vs.update({"status": "heropend", "reopened_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
-                   "reopened_by": {k: user.get(k) for k in ("username", "role", "full_name")},
+                   "reopened_by": {k: user.get(k) for k in ("username", "roles", "full_name")},
                    "reopen_reason": reason})
         session_manager.set_vaststelling(session_id, vs)
     auth.audit("heropend", user, ip=_client_ip(request), session_id=session_id,
@@ -1960,11 +1989,16 @@ async def generate_gehoorverslag(session_id: str, request: Request):
     -- geen aparte databron, dus nooit inconsistent met wat in de UI te zien
     is. Werkt op wat er nu ligt, incrementeel of net ververst -- de
     medewerker kiest zelf wanneer te exporteren."""
+    vs = _vaststelling(session_id)
+    user = current_user(request)
+    if not (auth.has_perm(user, "report.export")
+            or (auth.has_perm(user, "report.export_vastgesteld") and vs.get("status") == "vastgesteld")):
+        auth.audit("gehoorverslag_geweigerd", user, ip=_client_ip(request), session_id=session_id)
+        return JSONResponse({"error": "u heeft geen recht om dit verslag te exporteren"}, status_code=403)
     loaded = await asyncio.to_thread(_corrected_transcript, session_id)
     if loaded is None:
         return JSONResponse({"error": "transcript not found"}, status_code=404)
     merged, segments, _unmatched = loaded
-    vs = _vaststelling(session_id)
     events = corrections.load_events(session_id)
     by_event = {e["event_id"]: e for e in events if e.get("type") == "correction"}
 
@@ -2162,6 +2196,11 @@ async def websocket_endpoint(
     ws_user = _ws_user(websocket)
     if ws_user is None:
         await websocket.close(code=4401, reason="niet ingelogd")
+        return
+    if not auth.has_perm(ws_user, "session.record"):
+        auth.audit("opnemen_geweigerd", ws_user, session_id=session_id, channel_id=channel_id,
+                   missing_permission="session.record")
+        await websocket.close(code=4403, reason="geen recht om op te nemen")
         return
     if session_id and _SESSION_ID_RE.match(session_id) and _is_vastgesteld(session_id):
         # Vastgesteld = bevroren, ook de audio: niet verder opnemen in dezelfde WAV.

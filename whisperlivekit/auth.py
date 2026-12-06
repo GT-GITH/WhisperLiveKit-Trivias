@@ -6,10 +6,18 @@
   gegenereerd). Stateless, dus een serverherstart logt niemand uit. Een nieuw
   wachtwoord of een geblokkeerd account maakt bestaande cookies ongeldig (pwver).
 - Logboek: <auth>/audit.jsonl, alleen toevoegen (wie, wat, wanneer, waarop).
-- Rollen: "hoormedewerker" en "beheerder". Accounts beheren gaat via de
-  commandoregel (user 2026-12-06), niet via de UI:
+- Rollen en rechten (user 2026-12-06): een gebruiker heeft één of meer rollen,
+  de code vraagt altijd naar een RECHT (has_perm), nooit naar een rol. Welke rol
+  welke rechten geeft staat alleen in ROLE_PERMISSIONS hieronder.
+    admin    (beheerder)              -- accounts/logboek, sessies verwijderen, inzien
+    user     (hoormedewerker)         -- opnemen, Ververs, corrigeren, vaststellen, verslag
+    external (advocaat/tolk)          -- alleen expliciet met hem gedeelde sessies
+                                         (meta "shared_with"), alleen lezen + vastgesteld verslag.
+                                         Delen en correcties-en-aanvullingen: na de demo.
+  Accounts beheren gaat via de commandoregel, niet via de UI:
 
-    wlk-user add <naam> --role hoormedewerker|beheerder [--full-name "..."]
+    wlk-user add <naam> --role admin [--role user] [--full-name "..."]
+    wlk-user roles <naam> admin user
     wlk-user passwd <naam>
     wlk-user disable <naam> | enable <naam>
     wlk-user list
@@ -40,7 +48,33 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-ROLES = ("hoormedewerker", "beheerder")
+ROLES = ("admin", "user", "external")
+ROLE_LABELS = {"admin": "Beheerder", "user": "Hoormedewerker", "external": "Extern (advocaat/tolk)"}
+# Oude rolnamen (eerste versie, 2026-12-06) -> nieuwe; users.json wordt bij lezen omgezet.
+_LEGACY_ROLES = {"beheerder": "admin", "hoormedewerker": "user"}
+
+# De enige plek die rollen aan rechten koppelt.
+ROLE_PERMISSIONS = {
+    "admin": {
+        "accounts.manage",        # (via de CLI)
+        "audit.view",
+        "session.view",           # alle sessies inzien/beluisteren
+        "session.delete",         # opnames wissen = bewijs vernietigen
+    },
+    "user": {
+        "session.view",
+        "session.record",         # opnemen (WebSocket)
+        "session.refresh",        # Ververs
+        "transcript.correct",     # correctielaag
+        "transcript.vaststellen",  # vaststellen + heropenen
+        "report.export",          # gehoorverslag, ook als CONCEPT
+    },
+    "external": {
+        "session.view_shared",    # alleen sessies met de gebruiker in meta.shared_with
+        "report.export_vastgesteld",  # alleen het verslag van een vastgestelde versie
+    },
+}
+
 COOKIE_NAME = "trivias_session"
 SESSION_TTL_S = 12 * 3600
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
@@ -98,7 +132,8 @@ def verify_password(password: str, stored: str) -> bool:
 # ---------- gebruikers ----------
 
 def load_users() -> dict:
-    """{naam: {role, pw, active, pwver, full_name, created}}; gecachet op mtime."""
+    """{naam: {roles, pw, active, pwver, full_name, created}}; gecachet op mtime.
+    Oude accounts met één "role" (beheerder/hoormedewerker) worden bij lezen omgezet."""
     path = _users_path()
     try:
         mtime = path.stat().st_mtime
@@ -106,7 +141,12 @@ def load_users() -> dict:
         return {}
     with _lock:
         if _users_cache["mtime"] != mtime:
-            _users_cache["data"] = json.loads(path.read_text(encoding="utf-8")).get("users", {})
+            data = json.loads(path.read_text(encoding="utf-8")).get("users", {})
+            for u in data.values():
+                if "roles" not in u:
+                    u["roles"] = [_LEGACY_ROLES.get(u.get("role"), u.get("role"))] if u.get("role") else []
+                u.pop("role", None)
+            _users_cache["data"] = data
             _users_cache["mtime"] = mtime
         return _users_cache["data"]
 
@@ -127,8 +167,21 @@ def has_users() -> bool:
     return bool(load_users())
 
 
+def permissions_for(roles) -> set:
+    perms = set()
+    for r in roles or []:
+        perms |= ROLE_PERMISSIONS.get(r, set())
+    return perms
+
+
+def has_perm(user: Optional[dict], perm: str) -> bool:
+    return bool(user) and perm in (user.get("permissions") or ())
+
+
 def _public(name: str, u: dict) -> dict:
-    return {"username": name, "role": u.get("role"), "full_name": u.get("full_name") or name}
+    roles = [r for r in (u.get("roles") or []) if r in ROLES]
+    return {"username": name, "roles": roles, "role_labels": [ROLE_LABELS[r] for r in roles],
+            "permissions": sorted(permissions_for(roles)), "full_name": u.get("full_name") or name}
 
 
 # ---------- sessiecookie ----------
@@ -158,7 +211,7 @@ def make_token(username: str) -> str:
 
 
 def user_from_token(token: Optional[str]) -> Optional[dict]:
-    """Geldige cookie van een actief account -> {username, role, full_name}, anders None.
+    """Geldige cookie van een actief account -> {username, roles, permissions, full_name}, anders None.
     De rol komt altijd uit users.json, nooit uit de cookie."""
     if not token or "." not in token:
         return None
@@ -247,7 +300,7 @@ def audit(action: str, user: Optional[dict] = None, ip: Optional[str] = None, **
     """Eén regel in audit.jsonl. Nooit wachtwoorden of transcripttekst meegeven
     (behalve bij correcties, waar oud/nieuw juist het bewijs is)."""
     entry = {"ts": _now_iso(), "action": action,
-             "user": (user or {}).get("username"), "role": (user or {}).get("role"), "ip": ip}
+             "user": (user or {}).get("username"), "roles": (user or {}).get("roles"), "ip": ip}
     entry.update({k: v for k, v in details.items() if v is not None})
     path = auth_dir() / "audit.jsonl"
     with _lock:
@@ -307,7 +360,8 @@ def main(argv: Optional[list] = None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add", help="nieuw account")
     a.add_argument("username")
-    a.add_argument("--role", choices=ROLES, required=True)
+    a.add_argument("--role", choices=ROLES, action="append", required=True,
+                   help="herhaalbaar: --role admin --role user")
     a.add_argument("--full-name", default=None)
     a.add_argument("--password-stdin", action="store_true", help="wachtwoord van stdin (scripts)")
     p = sub.add_parser("passwd", help="wachtwoord wijzigen (logt bestaande sessies uit)")
@@ -315,6 +369,9 @@ def main(argv: Optional[list] = None) -> None:
     p.add_argument("--password-stdin", action="store_true")
     for name, hlp in (("disable", "account blokkeren (logt direct uit)"), ("enable", "account deblokkeren")):
         sub.add_parser(name, help=hlp).add_argument("username")
+    ro = sub.add_parser("roles", help="rollen van een account vervangen (logt direct uit)")
+    ro.add_argument("username")
+    ro.add_argument("roles", nargs="+", choices=ROLES)
     sub.add_parser("list", help="accounts tonen")
     au = sub.add_parser("audit", help="laatste regels van het logboek")
     au.add_argument("--tail", type=int, default=50)
@@ -322,18 +379,26 @@ def main(argv: Optional[list] = None) -> None:
     args = ap.parse_args(argv)
 
     users = dict(load_users())
-    actor = {"username": f"cli:{getpass.getuser()}", "role": "cli"}
+    actor = {"username": f"cli:{getpass.getuser()}", "roles": ["cli"]}
     if args.cmd == "add":
         name = args.username.strip().lower()
         if not USERNAME_RE.match(name):
             sys.exit("Ongeldige gebruikersnaam (kleine letters, cijfers, . _ -; 2-64 tekens).")
         if name in users:
             sys.exit(f"{name} bestaat al.")
-        users[name] = {"role": args.role, "pw": hash_password(_read_new_password(args.password_stdin)),
+        roles = list(dict.fromkeys(args.role))
+        users[name] = {"roles": roles, "pw": hash_password(_read_new_password(args.password_stdin)),
                        "active": True, "pwver": 1, "full_name": args.full_name, "created": _now_iso()}
         _save_users(users)
-        audit("account_aangemaakt", actor, target=name, target_role=args.role)
-        print(f"Account {name} ({args.role}) aangemaakt.")
+        audit("account_aangemaakt", actor, target=name, target_roles=roles)
+        print(f"Account {name} ({', '.join(roles)}) aangemaakt.")
+    elif args.cmd == "roles":
+        u = users.get(args.username) or sys.exit("Onbekend account.")
+        old, u["roles"] = u.get("roles"), list(dict.fromkeys(args.roles))
+        u["pwver"] = int(u.get("pwver", 1)) + 1  # nieuwe rechten gelden pas na opnieuw inloggen
+        _save_users(users)
+        audit("rollen_gewijzigd", actor, target=args.username, old_roles=old, new_roles=u["roles"])
+        print(f"{args.username}: {', '.join(u['roles'])} (opnieuw inloggen nodig).")
     elif args.cmd == "passwd":
         u = users.get(args.username) or sys.exit("Onbekend account.")
         u["pw"] = hash_password(_read_new_password(args.password_stdin))
@@ -350,9 +415,9 @@ def main(argv: Optional[list] = None) -> None:
         print(f"{args.username}: {'actief' if u['active'] else 'geblokkeerd'}.")
     elif args.cmd == "list":
         if not users:
-            print("Nog geen accounts. Maak er een aan met: wlk-user add <naam> --role beheerder")
+            print("Nog geen accounts. Maak er een aan met: wlk-user add <naam> --role admin")
         for name, u in sorted(users.items()):
-            print(f"{name:20} {u.get('role'):15} {'actief' if u.get('active', True) else 'GEBLOKKEERD':11} "
+            print(f"{name:20} {','.join(u.get('roles') or []):18} {'actief' if u.get('active', True) else 'GEBLOKKEERD':11} "
                   f"{u.get('full_name') or ''}")
     elif args.cmd == "audit" and args.verify:
         n, problems = verify_audit()

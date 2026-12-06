@@ -10,8 +10,11 @@ window.fetch = async (...args) => {
   return res;
 };
 
-const ROLE_LABELS_AUTH = { hoormedewerker: "Hoormedewerker", beheerder: "Beheerder" };
-let currentUser = null; // {username, role, full_name} -- rol bepaalt corrigeren/vaststellen (server dwingt af)
+// Rechten komen van de server (/me, auth.ROLE_PERMISSIONS); de UI verbergt alleen wat
+// niet mag -- de server dwingt het af. Elke recht wordt ook een class op <body>
+// (perm-session-delete e.d.), zodat CSS knoppen kan verbergen zonder te herrenderen.
+let currentUser = null; // {username, roles, role_labels, permissions, full_name}
+function hasPerm(p) { return !!currentUser?.permissions?.includes(p); }
 (async () => {
   try {
     const res = await fetch("/me");
@@ -19,9 +22,10 @@ let currentUser = null; // {username, role, full_name} -- rol bepaalt corrigeren
     const me = await res.json();
     if (!me) return;
     currentUser = me;
+    for (const p of (me.permissions || [])) document.body.classList.add("perm-" + p.replace(/\./g, "-"));
     if (isPlaybackMode) { renderPlaybackFiltered(); renderVaststellingBar(); }
     document.getElementById("appUserName").textContent = me.full_name || me.username;
-    document.getElementById("appUserRole").textContent = ROLE_LABELS_AUTH[me.role] || me.role || "";
+    document.getElementById("appUserRole").textContent = (me.role_labels || []).join(" · ");
     document.getElementById("appUser").classList.remove("hidden");
   } catch (err) {
     console.warn("[auth] /me ophalen mislukt:", err);
@@ -3281,7 +3285,7 @@ function correctionFields(seg) {
 }
 
 function canCorrect() {
-  return currentUser?.role === "hoormedewerker" && playbackVaststelling?.status !== "vastgesteld";
+  return hasPerm("transcript.correct") && playbackVaststelling?.status !== "vastgesteld";
 }
 
 function findPlaybackLine(id) {
@@ -3486,7 +3490,7 @@ function renderVaststellingBar() {
   cEl.classList.toggle("hidden", !conflicts);
   cEl.onclick = () => showUnmatchedConflicts();
 
-  const isHm = currentUser?.role === "hoormedewerker";
+  const isHm = hasPerm("transcript.vaststellen");
   document.getElementById("vaststellenButton").classList.toggle("hidden", !isHm || vs.status === "vastgesteld");
   document.getElementById("heropenenButton").classList.toggle("hidden", !isHm || vs.status !== "vastgesteld");
   document.getElementById("verifyButton").classList.toggle("hidden", !vs.version);
