@@ -11,12 +11,15 @@ window.fetch = async (...args) => {
 };
 
 const ROLE_LABELS_AUTH = { hoormedewerker: "Hoormedewerker", beheerder: "Beheerder" };
+let currentUser = null; // {username, role, full_name} -- rol bepaalt corrigeren/vaststellen (server dwingt af)
 (async () => {
   try {
     const res = await fetch("/me");
     if (!res.ok) return;
     const me = await res.json();
     if (!me) return;
+    currentUser = me;
+    if (isPlaybackMode) { renderPlaybackFiltered(); renderVaststellingBar(); }
     document.getElementById("appUserName").textContent = me.full_name || me.username;
     document.getElementById("appUserRole").textContent = ROLE_LABELS_AUTH[me.role] || me.role || "";
     document.getElementById("appUser").classList.remove("hidden");
@@ -513,6 +516,9 @@ let playbackLanguages2 = {}; // { channel_id: taalcode|null } -- Taal 2, alleen 
 let playbackGehoorverslagGeneratedAt = null;
 let playbackCreatedAt = null; // ruwe %Y%m%dT%H%M%SZ-timestamp, voor formatDutchDateTime()
 let playbackConnection = {};  // verbindingsstatus per kanaal (knop "Doorgaan met deze sessie")
+let playbackVaststelling = {};        // {status: vastgesteld|heropend, version, at, by, ...} of {}
+let playbackUnmatchedCorrections = []; // correcties zonder segment meer (na Ververs) = conflict
+let playbackRefreshStatus = null;      // "done" = definitief transcript aanwezig
 
 // True terwijl de gebruiker de transportbalk-scrubber vasthoudt -- voorkomt dat
 // de timeupdate-listener (renderPlaybackTimeline()) de balk tijdens het slepen
@@ -1866,7 +1872,10 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
   const htmlParts = [];
 
   for (const item of safeLines) {
-    const rawTxt = (item?.text_batch || item?.text || item?.text_live || "").trim();
+    // Correctielaag: een toegepaste correctie vervangt de getoonde tekst (de machinetekst
+    // blijft in de data en in de geschiedenis). Alleen bij terugluisteren.
+    const machineTxt = (item?.text_batch || item?.text || item?.text_live || "").trim();
+    const rawTxt = (isPlaybackMode && item?.text_corrected) ? item.text_corrected.trim() : machineTxt;
     if (!rawTxt) continue;
 
     const sp = item?.speaker ?? item?.speaker_id ?? item?.spk;
@@ -1926,9 +1935,18 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     // .seg-text/.seg-actions zijn no-op wrappers (display:inline, geen eigen
     // CSS) buiten .doc-view -- alleen daar krijgen ze grid-kolommen, zie
     // style.css. Live-scherm-markup/opmaak blijft zo ongewijzigd.
+    const corr = isPlaybackMode ? item?.correction : null;
+    if (corr?.status === "toegepast") cls += " seg-corrected";
+    if (corr?.status === "conflict") cls += " seg-conflict";
+    const corrBadge = !corr ? "" : corr.status === "conflict"
+      ? `<span class="seg-corr-badge conflict" title="Correctie moet opnieuw beoordeeld worden">conflict</span>`
+      : `<span class="seg-corr-badge" title="Gecorrigeerd door ${escapeHtml(corr.user || "")} -- klik voor de geschiedenis">gecorrigeerd</span>`;
+    const editIcon = (isPlaybackMode && canCorrect() && item?.id && !String(item.id).startsWith("gap_"))
+      ? `<span class="seg-edit" title="Corrigeren (op basis van de audio)"><svg class="icon"><use href="#icon-pencil"></use></svg></span>` : "";
+
     const textSpan    = `<span class="seg-text">${prefix}${escapeHtml(rawTxt)}</span>`;
-    const actionsSpan = (confirmedBadge || translateIcon)
-      ? `<span class="seg-actions">${confirmedBadge}${translateIcon}</span>` : "";
+    const actionsSpan = (confirmedBadge || translateIcon || corrBadge || editIcon)
+      ? `<span class="seg-actions">${corrBadge}${confirmedBadge}${translateIcon}${editIcon}</span>` : "";
 
     htmlParts.push(`<div class="${cls} seg-clickable"${idAttr}${audioAttr}>${timeLabel}${roleLabel}${textSpan}${actionsSpan}</div>`);
   }
@@ -2356,6 +2374,9 @@ async function loadSessionTranscript(sessionId) {
     playbackGehoorverslagGeneratedAt = data.gehoorverslag_generated_at || null;
     playbackCreatedAt = data.created_at || null;
     playbackConnection = data.connection || {};
+    playbackVaststelling = data.vaststelling || {};
+    playbackUnmatchedCorrections = data.unmatched_corrections || [];
+    playbackRefreshStatus = data.refresh_status || null;
 
     playbackLines       = [];
     playbackLineById    = new Map();
@@ -2379,9 +2400,10 @@ async function loadSessionTranscript(sessionId) {
         playbackSentenceMap.get(parentId).push({
           id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null,
           state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId,
+          ...correctionFields(seg),
         });
       } else {
-        const line = { id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null, state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId };
+        const line = { id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null, state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId, ...correctionFields(seg) };
         playbackLines.push(line);
         playbackLineById.set(id, line);
       }
@@ -2781,7 +2803,10 @@ function highlightSegmentAt(absMs) {
 // currentSessionId moet dan bekend zijn.
 function updateRefreshPlaybackButtonUI() {
   if (!refreshPlaybackButton) return;
-  refreshPlaybackButton.classList.toggle("hidden", !(isPlaybackMode && currentSessionId));
+  renderVaststellingBar();
+  // Vastgesteld = bevroren: Ververs pas weer na heropenen (de server weigert het ook).
+  refreshPlaybackButton.classList.toggle("hidden",
+    !(isPlaybackMode && currentSessionId) || playbackVaststelling?.status === "vastgesteld");
   if (gehoorverslagButton) {
     gehoorverslagButton.classList.toggle("hidden", !(isPlaybackMode && currentSessionId));
   }
@@ -2950,6 +2975,11 @@ if (liveTranscriptDiv) {
       await handleTranslateClick(translateIcon);
       return;
     }
+    if (e.target.closest(".seg-editor")) return; // klikken in de editor speelt niets af
+    const editBtn = e.target.closest(".seg-edit");
+    if (editBtn) { e.stopPropagation(); openSegmentEditor(editBtn.closest(".seg")); return; }
+    const corrBadge = e.target.closest(".seg-corr-badge");
+    if (corrBadge) { e.stopPropagation(); showCorrectionDetails(corrBadge.closest(".seg")); return; }
 
     const seg = e.target.closest(".seg-clickable");
     if (!seg) return;
@@ -3232,3 +3262,297 @@ setAsrStatus("Wachten op opname");
 // toont #landingPage al zichtbaar / .app-main al hidden by default -- dit
 // vult 'm alleen met data, wisselt geen zichtbaarheid).
 loadLandingData();
+
+
+// =====================================================================
+// === Correctielaag en vaststellen (whisperlivekit/corrections.py) ===
+// =====================================================================
+// Besluiten 2026-12-06: een correctie is een aparte laag (het machinetranscript
+// blijft), alleen t.o.v. de AUDIO -- niet om zinnen mooier te maken voor het verslag.
+// Vaststellen = versie N, bevroren met hashes; heropenen met verplichte reden.
+// Alleen de hoormedewerker; de server dwingt alles af, de UI verbergt alleen knoppen.
+
+function correctionFields(seg) {
+  const c = seg.correction || null;
+  return {
+    correction: c,
+    text_corrected: (c && c.status === "toegepast") ? (seg.text_corrected || null) : null,
+  };
+}
+
+function canCorrect() {
+  return currentUser?.role === "hoormedewerker" && playbackVaststelling?.status !== "vastgesteld";
+}
+
+function findPlaybackLine(id) {
+  for (const l of playbackLines) {
+    if (l.id === id) return l;
+    const sents = playbackSentenceMap.get(l.id);
+    if (sents) { const s = sents.find(x => x.id === id); if (s) return s; }
+  }
+  return null;
+}
+
+// --- dialoog ---
+function showModal(title, bodyHtml, buttons) {
+  const modal = document.getElementById("triviasModal");
+  document.getElementById("triviasModalTitle").textContent = title;
+  document.getElementById("triviasModalBody").innerHTML = bodyHtml;
+  const btnBox = document.getElementById("triviasModalButtons");
+  btnBox.innerHTML = "";
+  const close = () => modal.classList.add("hidden");
+  for (const b of buttons) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "refresh-button" + (b.primary ? "" : " button-secondary");
+    el.textContent = b.label;
+    el.addEventListener("click", async () => {
+      if (!b.onClick) { close(); return; }
+      el.disabled = true;
+      try { if ((await b.onClick()) !== false) close(); } finally { el.disabled = false; }
+    });
+    btnBox.appendChild(el);
+  }
+  modal.classList.remove("hidden");
+  return close;
+}
+
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Correcties/status opnieuw ophalen zonder de terugluisterstand (kanalen, audio) te resetten.
+async function reloadPlaybackCorrections() {
+  if (!currentSessionId) return;
+  const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/transcript?channel_id=all`);
+  if (!res.ok) return;
+  const data = await res.json();
+  playbackVaststelling = data.vaststelling || {};
+  playbackUnmatchedCorrections = data.unmatched_corrections || [];
+  playbackRefreshStatus = data.refresh_status || null;
+  let missing = false;
+  for (const seg of (data.segments || [])) {
+    const line = findPlaybackLine(seg.id);
+    if (!line) { missing = true; continue; }
+    Object.assign(line, correctionFields(seg));
+  }
+  if (missing) { await loadSessionTranscript(currentSessionId); return; } // transcript intussen ververst
+  renderPlaybackFiltered();
+  updateRefreshPlaybackButtonUI();
+}
+
+// --- corrigeren ---
+function openSegmentEditor(segEl) {
+  if (!segEl || segEl.querySelector(".seg-editor")) return;
+  const line = findPlaybackLine(segEl.dataset.id);
+  if (!line) return;
+  const current = (line.text_corrected || line.text_batch || line.text || "").trim();
+  const machine = (line.text_batch || line.text || "").trim();
+  const textEl = segEl.querySelector(".seg-text");
+  const original = textEl.innerHTML;
+  textEl.innerHTML = `
+    <div class="seg-editor">
+      ${line.text_corrected ? `<div class="seg-editor-orig">Automatisch: ${escapeHtml(machine)}</div>` : ""}
+      <textarea aria-label="Verbeterde tekst">${escapeHtml(current)}</textarea>
+      <input type="text" placeholder="Reden (optioneel), bv. 'getal verkeerd verstaan'" aria-label="Reden">
+      <div class="seg-editor-row">
+        <button type="button" class="refresh-button" data-act="save">Opslaan</button>
+        <button type="button" class="refresh-button button-secondary" data-act="listen">Beluister fragment</button>
+        <button type="button" class="refresh-button button-secondary" data-act="cancel">Annuleren</button>
+        <span class="seg-editor-hint">Corrigeer alleen wat er volgens de audio gezegd is.</span>
+      </div>
+      <div class="seg-editor-error"></div>
+    </div>`;
+  const ta = textEl.querySelector("textarea");
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  const errEl = textEl.querySelector(".seg-editor-error");
+  const close = () => { textEl.innerHTML = original; };
+  textEl.querySelector("[data-act=cancel]").addEventListener("click", close);
+  textEl.querySelector("[data-act=listen]").addEventListener("click", () => playMixAt(line.start_ms || 0));
+  ta.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") close();
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) textEl.querySelector("[data-act=save]").click();
+  });
+  textEl.querySelector("[data-act=save]").addEventListener("click", async () => {
+    const newText = ta.value.trim();
+    if (!newText) { errEl.textContent = "De tekst mag niet leeg zijn."; return; }
+    if (newText === current) { close(); return; }
+    const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
+      channel_id: line.channelId, segment_id: line.id, expected_text: current,
+      new_text: newText, reason: textEl.querySelector("input").value.trim() || null,
+    });
+    if (!r.ok) {
+      errEl.textContent = r.data.error || `Opslaan mislukt (HTTP ${r.status})`;
+      if (r.status === 409 && r.data.current_text !== undefined) {
+        errEl.textContent += ` Huidige tekst: "${r.data.current_text}"`;
+      }
+      return;
+    }
+    await reloadPlaybackCorrections();
+  });
+}
+
+// --- geschiedenis / conflict ---
+async function showCorrectionDetails(segEl) {
+  const line = segEl && findPlaybackLine(segEl.dataset.id);
+  const corr = line?.correction;
+  if (!corr) return;
+  if (corr.status === "conflict") { showConflictDialog(corr, line); return; }
+  const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`);
+  const events = res.ok ? (await res.json()).events || [] : [];
+  const chain = new Set(corr.chain || [corr.event_id]);
+  const items = events.filter(e => chain.has(e.event_id) || chain.has(e.target)).map(e => e.type === "undo"
+    ? `<li class="undo"><div class="meta">${escapeHtml(e.user || "")} · ${escapeHtml(formatIso(e.ts))}</div>Ongedaan gemaakt</li>`
+    : `<li><div class="meta">${escapeHtml(e.user || "")} · ${escapeHtml(formatIso(e.ts))}</div>
+         <div><span class="corr-old">${escapeHtml(e.original_text || "")}</span></div>
+         <div>${escapeHtml(e.new_text || "")}</div>
+         ${e.reason ? `<div class="meta">Reden: ${escapeHtml(e.reason)}</div>` : ""}</li>`).join("");
+  const buttons = [{ label: "Sluiten" }];
+  if (canCorrect()) {
+    buttons.unshift({ label: "Ongedaan maken", onClick: async () => {
+      const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections/${encodeURIComponent(corr.event_id)}/undo`);
+      if (!r.ok) { alert(r.data.error || "Ongedaan maken mislukt"); return false; }
+      await reloadPlaybackCorrections();
+    } });
+  }
+  showModal(`Correctie · ${formatMs(line.start_ms || 0)}`,
+    `<p class="meta">Automatische tekst blijft bewaard; dit is de correctielaag erboven.</p><ul class="corr-history">${items}</ul>`,
+    buttons);
+}
+
+function showConflictDialog(corr, line) {
+  const current = corr.current_machine_text ?? (line ? (line.text_batch || line.text || "") : null);
+  const body = `
+    <p>${escapeHtml(corr.conflict || "Deze correctie past niet meer op het transcript.")}
+       De correctie is daarom <strong>niet</strong> toegepast; beoordeel hem opnieuw aan de hand van de audio.</p>
+    <p class="meta">Eerder gecorrigeerd door ${escapeHtml(corr.user || "")} (${escapeHtml(formatIso(corr.ts))}):</p>
+    <p><span class="corr-old">${escapeHtml(corr.original_text || "")}</span><br>${escapeHtml(corr.new_text || "")}</p>
+    ${current !== null && line ? `<p class="meta">Huidige automatische tekst:</p><p>${escapeHtml(current)}</p>` : ""}`;
+  const buttons = [{ label: "Sluiten" }];
+  if (canCorrect()) {
+    buttons.unshift({ label: "Laten vervallen", onClick: async () => {
+      const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections/${encodeURIComponent(corr.event_id)}/undo`);
+      if (!r.ok) { alert(r.data.error || "Mislukt"); return false; }
+      await reloadPlaybackCorrections();
+    } });
+    if (line) {
+      buttons.unshift({ label: "Correctie opnieuw toepassen", primary: true, onClick: async () => {
+        const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
+          channel_id: line.channelId, segment_id: line.id, expected_text: (current || "").trim(),
+          new_text: corr.new_text, reason: corr.reason || null,
+        });
+        if (!r.ok) { alert(r.data.error || "Mislukt"); return false; }
+        await reloadPlaybackCorrections();
+      } });
+    }
+  }
+  showModal(`Correctie met conflict · ${formatMs(corr.start_ms || 0)}`, body, buttons);
+}
+
+function formatIso(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  return isNaN(d) ? ts : d.toLocaleString("nl-NL", { dateStyle: "short", timeStyle: "short" });
+}
+
+// --- vaststellen ---
+function renderVaststellingBar() {
+  const bar = document.getElementById("vaststellingBar");
+  if (!bar) return;
+  if (!(isPlaybackMode && currentSessionId)) { bar.classList.add("hidden"); return; }
+  bar.classList.remove("hidden");
+  const vs = playbackVaststelling || {};
+  const statusEl = document.getElementById("vaststellingStatus");
+  if (vs.status === "vastgesteld") {
+    statusEl.innerHTML = `<span class="vaststelling-pill vastgesteld">Vastgesteld</span>
+      Versie ${escapeHtml(vs.version)} · ${escapeHtml(vs.by?.full_name || vs.by?.username || "")} · ${escapeHtml(formatIso(vs.at))}`;
+  } else if (vs.status === "heropend") {
+    statusEl.innerHTML = `<span class="vaststelling-pill heropend">Heropend</span>
+      na versie ${escapeHtml(vs.version)} · reden: ${escapeHtml(vs.reopen_reason || "")}`;
+  } else {
+    statusEl.innerHTML = `<span class="vaststelling-pill">Concept</span> Nog niet vastgesteld`;
+  }
+  const conflicts = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l])
+    .filter(l => l.correction?.status === "conflict").length + (playbackUnmatchedCorrections || []).length;
+  const cEl = document.getElementById("vaststellingConflicts");
+  cEl.textContent = conflicts ? `${conflicts} correctie(s) met conflict` : "";
+  cEl.classList.toggle("hidden", !conflicts);
+  cEl.onclick = () => showUnmatchedConflicts();
+
+  const isHm = currentUser?.role === "hoormedewerker";
+  document.getElementById("vaststellenButton").classList.toggle("hidden", !isHm || vs.status === "vastgesteld");
+  document.getElementById("heropenenButton").classList.toggle("hidden", !isHm || vs.status !== "vastgesteld");
+  document.getElementById("verifyButton").classList.toggle("hidden", !vs.version);
+}
+
+function showUnmatchedConflicts() {
+  const loose = playbackUnmatchedCorrections || [];
+  const inline = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(l => l.correction?.status === "conflict");
+  const rows = [
+    ...inline.map(l => `<li>${formatMs(l.start_ms || 0)} -- klik in het transcript op het rode label "conflict".</li>`),
+    ...loose.map(c => `<li>${formatMs(c.start_ms || 0)} -- ${escapeHtml(c.conflict || "")}:
+        <span class="corr-old">${escapeHtml(c.original_text || "")}</span> → ${escapeHtml(c.new_text || "")}
+        ${canCorrect() ? `<button type="button" class="refresh-button button-secondary" data-drop="${escapeHtml(c.event_id)}">Laten vervallen</button>` : ""}</li>`),
+  ].join("");
+  showModal("Correcties met conflict", `<p>Deze correcties zijn niet toegepast. Vaststellen kan pas als ze beoordeeld zijn.</p><ul class="corr-history">${rows}</ul>`, [{ label: "Sluiten" }]);
+  document.querySelectorAll("#triviasModalBody [data-drop]").forEach(btn => btn.addEventListener("click", async () => {
+    const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections/${encodeURIComponent(btn.dataset.drop)}/undo`);
+    if (!r.ok) { alert(r.data.error || "Mislukt"); return; }
+    document.getElementById("triviasModal").classList.add("hidden");
+    await reloadPlaybackCorrections();
+  }));
+}
+
+async function vaststellenClicked() {
+  const nCorr = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(l => l.correction?.status === "toegepast").length;
+  const next = (playbackVaststelling?.version || 0) + 1;
+  showModal(`Gehoor vaststellen (versie ${next})`,
+    `<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
+      inclusief een vingerafdruk (SHA-256) van de audio. Daarna zijn correcties en Ververs niet meer
+      mogelijk, tenzij iemand het gehoor met opgave van reden heropent.</p>
+     <p class="meta">Wordt vastgelegd op naam van ${escapeHtml(currentUser?.full_name || currentUser?.username || "")}.</p>`,
+    [{ label: "Annuleren" }, { label: "Vaststellen", primary: true, onClick: async () => {
+      const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/vaststellen`);
+      if (!r.ok) { alert(r.data.error || `Vaststellen mislukt (HTTP ${r.status})`); return false; }
+      await reloadPlaybackCorrections();
+    } }]);
+}
+
+async function heropenenClicked() {
+  const vs = playbackVaststelling || {};
+  showModal(`Heropenen (versie ${vs.version})`,
+    `<p>Versie ${escapeHtml(vs.version)} blijft bewaard. Na heropenen kun je weer corrigeren;
+      opnieuw vaststellen levert versie ${(vs.version || 0) + 1} op.</p>
+     <label for="reopenReason"><strong>Reden (verplicht)</strong></label>
+     <textarea id="reopenReason" placeholder="bv. correcties en aanvullingen van de gemachtigde verwerken"></textarea>`,
+    [{ label: "Annuleren" }, { label: "Heropenen", primary: true, onClick: async () => {
+      const reason = document.getElementById("reopenReason").value.trim();
+      if (reason.length < 3) { alert("Geef een reden op."); return false; }
+      const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/heropenen`, { reason });
+      if (!r.ok) { alert(r.data.error || "Heropenen mislukt"); return false; }
+      await reloadPlaybackCorrections();
+    } }]);
+}
+
+async function verifyClicked() {
+  const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/verify`);
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) { alert(r.error || "Controle mislukt"); return; }
+  const rows = Object.entries(r.audio || {}).map(([ch, st]) =>
+    `<li>${escapeHtml(getRoleLabel(channelIdToRoleId(ch)))}: <span class="${st === "ok" ? "integrity-ok" : "integrity-bad"}">${st === "ok" ? "audio ongewijzigd" : escapeHtml(st)}</span></li>`).join("");
+  showModal(`Integriteit versie ${r.version}`,
+    `<p class="${r.ok ? "integrity-ok" : "integrity-bad"}">${r.ok ? "In orde: audio en vastgestelde versie zijn ongewijzigd." : "LET OP: er wijkt iets af van de vastgestelde versie."}</p>
+     <ul class="corr-history"><li>Vastgestelde versie (manifest): <span class="${r.manifest_ok ? "integrity-ok" : "integrity-bad"}">${r.manifest_ok ? "ongewijzigd" : "GEWIJZIGD"}</span></li>${rows}</ul>`,
+    [{ label: "Sluiten" }]);
+}
+
+document.getElementById("vaststellenButton")?.addEventListener("click", vaststellenClicked);
+document.getElementById("heropenenButton")?.addEventListener("click", heropenenClicked);
+document.getElementById("verifyButton")?.addEventListener("click", verifyClicked);

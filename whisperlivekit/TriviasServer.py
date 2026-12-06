@@ -31,6 +31,7 @@ from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialec
 from whisperlivekit.cross_channel_gate import compute_cross_channel_gate_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
+from whisperlivekit import corrections
 from whisperlivekit.llm_backend import LLMBackend, build_llm_backend
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
@@ -232,6 +233,15 @@ class SessionManager:
         refresh = dict(meta.get("refresh") or {})
         refresh.update(fields)
         meta["refresh"] = refresh
+        self._sessions[session_id] = meta
+        self._persist(session_id)
+
+    def set_vaststelling(self, session_id: str, vaststelling: Dict[str, Any]) -> None:
+        """Status van vaststellen (vastgesteld|heropend + versie, wie/wanneer) in meta.json.
+        De vastgestelde inhoud zelf staat in recordings/versions/ (corrections.py)."""
+        self._hydrate(session_id)
+        meta = self._sessions.get(session_id, {"session_id": session_id})
+        meta["vaststelling"] = dict(vaststelling)
         self._sessions[session_id] = meta
         self._persist(session_id)
 
@@ -947,6 +957,9 @@ async def delete_session(session_id: str, request: Request):
     meta_path = recordings_dir / f"session_{session_id}.meta.json"
     if meta_path.exists():
         matches.append(meta_path)
+    if corrections.corrections_path(session_id).exists():
+        matches.append(corrections.corrections_path(session_id))
+    matches += list(corrections.VERSIONS_DIR.glob(f"session_{session_id}_v*.json"))
 
     if not matches:
         return JSONResponse({"error": "session not found"}, status_code=404)
@@ -1103,9 +1116,10 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
     recordings_dir = Path("recordings")
 
     if channel_id == "all":
-        merged = _load_merged_transcript(session_id)
-        if merged is None:
+        loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+        if loaded is None:
             return JSONResponse({"error": "transcript not found"}, status_code=404)
+        merged, corrected_segments, unmatched_corrections = loaded
 
         # Zaaknummer/cliëntreferentie/gehoorverslag-status/talen komen niet uit
         # het transcript zelf maar uit de gepersisteerde SessionManager-metadata
@@ -1124,7 +1138,11 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             "session_id": session_id,
             "channel_id": "all",
             "channels": merged["channels"],
-            "segments": merged["segments"],
+            # met correctie-info per segment (text_corrected/correction), zie corrections.py
+            "segments": corrected_segments,
+            "unmatched_corrections": unmatched_corrections,
+            "vaststelling": _vaststelling(session_id),
+            "refresh_status": ((meta.get("refresh") or {}).get("status")),
             "duration_ms": merged["duration_ms"],
             "channel_durations_ms": merged["channel_durations_ms"],
             "date": merged["date"],
@@ -1293,6 +1311,8 @@ async def refresh_transcript(session_id: str, request: Request):
 
     Loopt er al een Ververs voor deze sessie (bv. de automatische na Stop), dan 409
     met status "running": de client pollt dan /refresh_status."""
+    if _is_vastgesteld(session_id):
+        return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
     lock = _refresh_locks.setdefault(session_id, asyncio.Lock())
     if lock.locked():
         return JSONResponse({"status": "running"}, status_code=409)
@@ -1677,6 +1697,256 @@ async def get_speech_regions(session_id: str, channels: str = Query(...)):
     return {"session_id": session_id, "regions": regions}
 
 
+# ====== Correctielaag en vaststellen (whisperlivekit/corrections.py) ======
+# Besluiten user 2026-12-06: correcties = aparte laag (machinetranscript nooit
+# overschreven), alleen t.o.v. de audio; vaststellen = versie N (bevroren, met hashes);
+# heropenen met verplichte reden; alleen de hoormedewerker (de beheerder doet geen
+# gehoren); gehoorverslag vóór vaststellen = CONCEPT.
+
+_corr_locks: Dict[str, asyncio.Lock] = {}
+
+
+def _vaststelling(session_id: str) -> Dict[str, Any]:
+    return dict((session_manager.get(session_id) or {}).get("vaststelling") or {})
+
+
+def _is_vastgesteld(session_id: str) -> bool:
+    return _vaststelling(session_id).get("status") == "vastgesteld"
+
+
+def _require_hoormedewerker(request: Request, action: str, session_id: str):
+    """-> (user, None) of (None, 403-respons). Geweigerde pogingen komen in het logboek."""
+    user = current_user(request)
+    if user and user.get("role") == "hoormedewerker":
+        return user, None
+    auth.audit(f"{action}_geweigerd", user, ip=_client_ip(request), session_id=session_id,
+               reason="alleen een hoormedewerker")
+    return None, JSONResponse({"error": "alleen een hoormedewerker mag dit doen"}, status_code=403)
+
+
+def _session_busy(session_id: str) -> Optional[str]:
+    """Reden waarom de sessie nu niet vastgesteld/gecorrigeerd mag worden, of None."""
+    if _active_ws_channels.get(session_id):
+        return "er loopt nog een opname"
+    if any(k[0] == session_id for k in _detached_processors):
+        return "een kanaal wacht nog op herverbinding"
+    lock = _refresh_locks.get(session_id)
+    if lock is not None and lock.locked():
+        return "Ververs loopt nog"
+    return None
+
+
+def _corrected_transcript(session_id: str):
+    """-> (merged, segmenten met correcties, losse conflicten) of None."""
+    merged = _load_merged_transcript(session_id)
+    if merged is None:
+        return None
+    segments, unmatched = corrections.apply_corrections(merged["segments"], corrections.load_events(session_id))
+    return merged, segments, unmatched
+
+
+def _correction_conflicts(segments, unmatched) -> list:
+    return [s["correction"] for s in segments
+            if (s.get("correction") or {}).get("status") == "conflict"] + list(unmatched)
+
+
+async def _json_body(request: Request) -> Dict[str, Any]:
+    try:
+        body = await request.json()
+        return body if isinstance(body, dict) else {}
+    except Exception:
+        return {}
+
+
+@app.get("/sessions/{session_id}/corrections")
+async def list_corrections(session_id: str):
+    """Alle correctiegebeurtenissen (voor de geschiedenis in de UI)."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    return {"session_id": session_id, "events": corrections.load_events(session_id)}
+
+
+@app.post("/sessions/{session_id}/corrections")
+async def add_correction(session_id: str, request: Request):
+    """Correctie op één segment. Body: {channel_id, segment_id, expected_text, new_text,
+    reason?}. expected_text = de tekst die de medewerker zag: is die intussen veranderd
+    (andere gebruiker, Ververs), dan 409 -- niemand overschrijft ongemerkt een ander."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_hoormedewerker(request, "correctie", session_id)
+    if err:
+        return err
+    body = await _json_body(request)
+    channel_id = str(body.get("channel_id") or "")
+    segment_id = str(body.get("segment_id") or "")
+    new_text = " ".join(str(body.get("new_text") or "").split())
+    expected = " ".join(str(body.get("expected_text") or "").split())
+    reason = (str(body.get("reason") or "").strip() or None)
+    if not channel_id or not segment_id or not new_text:
+        return JSONResponse({"error": "channel_id, segment_id en new_text zijn verplicht"}, status_code=400)
+
+    lock = _corr_locks.setdefault(session_id, asyncio.Lock())
+    async with lock:
+        if _is_vastgesteld(session_id):
+            return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
+        busy = _session_busy(session_id)
+        if busy:
+            return JSONResponse({"error": f"nu niet mogelijk: {busy}"}, status_code=409)
+        loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+        if loaded is None:
+            return JSONResponse({"error": "transcript not found"}, status_code=404)
+        _merged, segments, _unmatched = loaded
+        seg = next((s for s in segments if s.get("id") == segment_id and s.get("channel_id") == channel_id
+                    and corrections.is_text_segment(s)), None)
+        if seg is None:
+            return JSONResponse({"error": "segment niet gevonden (transcript intussen ververst?)"}, status_code=409)
+        current = " ".join(corrections.effective_text(seg).split())
+        if expected != current:
+            return JSONResponse({"error": "de tekst is intussen gewijzigd; bekijk de nieuwe tekst",
+                                 "current_text": current}, status_code=409)
+        if new_text == current:
+            return JSONResponse({"error": "geen wijziging"}, status_code=400)
+        prev = seg.get("correction") or {}
+        event = corrections.append_event(session_id, {
+            "type": "correction", "user": user["username"], "role": user["role"],
+            "channel_id": channel_id, "start_ms": seg.get("start_ms"), "end_ms": seg.get("end_ms"),
+            "segment_id": segment_id, "original_text": corrections.machine_text(seg),
+            "new_text": new_text, "reason": reason, "supersedes": prev.get("event_id"),
+        })
+    # Oud/nieuw staan bewust in het logboek: bij een correctie is dat het bewijs.
+    auth.audit("correctie", user, ip=_client_ip(request), session_id=session_id, channel_id=channel_id,
+               segment_id=segment_id, start_ms=seg.get("start_ms"), end_ms=seg.get("end_ms"),
+               event_id=event["event_id"], old_text=current, new_text=new_text, reason=reason)
+    return {"event": event}
+
+
+@app.post("/sessions/{session_id}/corrections/{event_id}/undo")
+async def undo_correction(session_id: str, event_id: str, request: Request):
+    """Maak de geldende correctie van een segment ongedaan (de vorige in de keten, of
+    de machinetekst, geldt dan weer). De correctie zelf blijft in de geschiedenis."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_hoormedewerker(request, "correctie_ongedaan", session_id)
+    if err:
+        return err
+    lock = _corr_locks.setdefault(session_id, asyncio.Lock())
+    async with lock:
+        if _is_vastgesteld(session_id):
+            return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
+        events = corrections.load_events(session_id)
+        target = next((c for c in corrections.active_corrections(events) if c["event_id"] == event_id), None)
+        if target is None:
+            return JSONResponse({"error": "geen geldende correctie met dit id"}, status_code=409)
+        event = corrections.append_event(session_id, {"type": "undo", "target": event_id,
+                                                      "user": user["username"], "role": user["role"]})
+    auth.audit("correctie_ongedaan", user, ip=_client_ip(request), session_id=session_id,
+               target=event_id, channel_id=target.get("channel_id"), start_ms=target.get("start_ms"),
+               undone_text=target.get("new_text"))
+    return {"event": event}
+
+
+@app.get("/sessions/{session_id}/versions")
+async def get_versions(session_id: str):
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    return {"session_id": session_id, "vaststelling": _vaststelling(session_id),
+            "versions": corrections.list_versions(session_id)}
+
+
+@app.post("/sessions/{session_id}/vaststellen")
+async def vaststellen(session_id: str, request: Request):
+    """Stel het gehoor vast: versie N = bevroren kopie met SHA-256 per WAV en één
+    manifest-hash. Daarna geen correcties of Ververs meer tot iemand heropent."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_hoormedewerker(request, "vaststellen", session_id)
+    if err:
+        return err
+    lock = _corr_locks.setdefault(session_id, asyncio.Lock())
+    async with lock:
+        vs = _vaststelling(session_id)
+        if vs.get("status") == "vastgesteld":
+            return JSONResponse({"error": f"al vastgesteld (versie {vs.get('version')})"}, status_code=409)
+        busy = _session_busy(session_id)
+        if busy:
+            return JSONResponse({"error": f"nu niet mogelijk: {busy}"}, status_code=409)
+        meta = session_manager.get(session_id) or {}
+        if (meta.get("refresh") or {}).get("status") != "done":
+            return JSONResponse({"error": "er is nog geen definitief transcript (Ververs niet afgerond)"},
+                                status_code=409)
+        loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+        if loaded is None:
+            return JSONResponse({"error": "transcript not found"}, status_code=404)
+        merged, segments, unmatched = loaded
+        conflicts = _correction_conflicts(segments, unmatched)
+        if conflicts:
+            return JSONResponse({"error": f"{len(conflicts)} correctie(s) met conflict; beoordeel die eerst",
+                                 "conflicts": conflicts}, status_code=409)
+        wav_files, json_files = {}, {}
+        for ch in merged["channels"]:
+            wav = _find_wav_path(session_id, ch)
+            if wav is None:
+                return JSONResponse({"error": f"audio van kanaal {ch} ontbreekt"}, status_code=409)
+            wav_files[ch] = wav
+            if wav.with_suffix(".json").exists():
+                json_files[ch] = wav.with_suffix(".json")
+        version = (vs.get("version") or 0) + 1
+        manifest = await asyncio.to_thread(
+            corrections.build_manifest, session_id, version, user, segments, wav_files, json_files,
+            (meta.get("refresh") or {}).get("models") or {}, vs.get("reopen_reason"))
+        await asyncio.to_thread(corrections.write_manifest, manifest)
+        session_manager.set_vaststelling(session_id, {
+            "status": "vastgesteld", "version": version, "at": manifest["vastgesteld_at"],
+            "by": manifest["vastgesteld_by"], "manifest_sha256": manifest["manifest_sha256"],
+        })
+    auth.audit("vastgesteld", user, ip=_client_ip(request), session_id=session_id, version=version,
+               manifest_sha256=manifest["manifest_sha256"],
+               audio_sha256={ch: a["sha256"] for ch, a in manifest["audio"].items()},
+               corrections=sum(1 for s in manifest["segments"] if s.get("correction_event_id")))
+    return {"vaststelling": _vaststelling(session_id)}
+
+
+@app.post("/sessions/{session_id}/heropenen")
+async def heropenen(session_id: str, request: Request):
+    """Heropen een vastgesteld gehoor (reden verplicht). De vastgestelde versie blijft
+    bewaard; de volgende vaststelling wordt versie N+1."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_hoormedewerker(request, "heropenen", session_id)
+    if err:
+        return err
+    reason = " ".join(str((await _json_body(request)).get("reason") or "").split())
+    if len(reason) < 3:
+        return JSONResponse({"error": "een reden is verplicht"}, status_code=400)
+    lock = _corr_locks.setdefault(session_id, asyncio.Lock())
+    async with lock:
+        vs = _vaststelling(session_id)
+        if vs.get("status") != "vastgesteld":
+            return JSONResponse({"error": "deze sessie is niet vastgesteld"}, status_code=409)
+        vs.update({"status": "heropend", "reopened_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+                   "reopened_by": {k: user.get(k) for k in ("username", "role", "full_name")},
+                   "reopen_reason": reason})
+        session_manager.set_vaststelling(session_id, vs)
+    auth.audit("heropend", user, ip=_client_ip(request), session_id=session_id,
+               version=vs.get("version"), reason=reason)
+    return {"vaststelling": vs}
+
+
+@app.get("/sessions/{session_id}/verify")
+async def verify_session(session_id: str, request: Request, version: Optional[int] = Query(default=None)):
+    """Integriteitscontrole van een vastgestelde versie: manifest-hash + WAV's bit voor bit."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    version = version or _vaststelling(session_id).get("version")
+    if not version or not corrections.version_path(session_id, version).exists():
+        return JSONResponse({"error": "geen vastgestelde versie"}, status_code=404)
+    result = await asyncio.to_thread(corrections.verify_version, session_id, version,
+                                     lambda ch: _find_wav_path(session_id, ch))
+    auth.audit("integriteit_gecontroleerd", current_user(request), ip=_client_ip(request),
+               session_id=session_id, version=version, ok=result["ok"])
+    return result
+
+
 @app.get("/sessions/{session_id}/gehoorverslag")
 async def generate_gehoorverslag(session_id: str, request: Request):
     """Genereer het gehoorverslag-export (v1) als .docx-download: een
@@ -1690,19 +1960,57 @@ async def generate_gehoorverslag(session_id: str, request: Request):
     -- geen aparte databron, dus nooit inconsistent met wat in de UI te zien
     is. Werkt op wat er nu ligt, incrementeel of net ververst -- de
     medewerker kiest zelf wanneer te exporteren."""
-    auth.audit("gehoorverslag_geexporteerd", current_user(request), ip=_client_ip(request),
-               session_id=session_id)
-    merged = _load_merged_transcript(session_id)
-    if merged is None:
+    loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+    if loaded is None:
         return JSONResponse({"error": "transcript not found"}, status_code=404)
+    merged, segments, _unmatched = loaded
+    vs = _vaststelling(session_id)
+    events = corrections.load_events(session_id)
+    by_event = {e["event_id"]: e for e in events if e.get("type") == "correction"}
+
+    if vs.get("status") == "vastgesteld":
+        # Uit de BEVROREN versie, niet uit de huidige bestanden: wat vastgesteld is, is
+        # wat er in het verslag staat (ook als er later iets met de bestanden gebeurt).
+        manifest = json.loads(corrections.version_path(session_id, vs["version"]).read_text(encoding="utf-8"))
+        report_segments = [{"channel_id": f["channel_id"], "start_ms": f["start_ms"], "end_ms": f["end_ms"],
+                            "text_final": f["text"], "corrected": bool(f.get("correction_event_id")),
+                            "correction_event_id": f.get("correction_event_id"), "machine_text": f["machine_text"]}
+                           for f in manifest["segments"]]
+        by = vs.get("by") or {}
+        status_line = (f"Vastgestelde versie {vs['version']} -- {vs.get('at')} door "
+                       f"{by.get('full_name') or by.get('username')}. Manifest-hash (SHA-256): "
+                       f"{vs.get('manifest_sha256')}")
+    else:
+        report_segments = []
+        for sg in segments:
+            if not corrections.is_text_segment(sg):
+                continue
+            corr = sg.get("correction") or {}
+            applied = corr.get("status") == "toegepast"
+            report_segments.append({"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"),
+                                    "end_ms": sg.get("end_ms"), "text_final": corrections.effective_text(sg),
+                                    "corrected": applied, "machine_text": corrections.machine_text(sg),
+                                    "correction_event_id": corr.get("event_id") if applied else None})
+        status_line = ("CONCEPT -- heropend na versie {v}, nog niet opnieuw vastgesteld".format(v=vs.get("version"))
+                       if vs.get("status") == "heropend" else "CONCEPT -- nog niet vastgesteld")
+    correction_rows = []
+    for rs in report_segments:
+        if rs.get("corrected"):
+            ev = by_event.get(rs.get("correction_event_id")) or {}
+            correction_rows.append({"start_ms": rs["start_ms"], "channel_id": rs["channel_id"],
+                                    "old": rs["machine_text"], "new": rs["text_final"],
+                                    "user": ev.get("user"), "ts": ev.get("ts"), "reason": ev.get("reason")})
 
     session_meta = {
         "date": merged.get("date"),
         "languages": {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]},
+        "status_line": status_line,
+        "is_concept": vs.get("status") != "vastgesteld",
+        "corrections": correction_rows,
     }
 
     try:
-        document = build_gehoorverslag_docx(session_id, merged["segments"], session_meta)
+        document = build_gehoorverslag_docx(session_id, report_segments, session_meta)
         buf = io.BytesIO()
         document.save(buf)
         buf.seek(0)
@@ -1714,11 +2022,16 @@ async def generate_gehoorverslag(session_id: str, request: Request):
     # "Eerder gegenereerd") -- geen afhandel-status, zie SessionManager-docstring.
     session_manager.mark_gehoorverslag_generated(session_id)
 
-    logger.info(f"[GEHOORVERSLAG] session={session_id} gegenereerd, {len(merged['segments'])} segmenten in bron")
+    auth.audit("gehoorverslag_geexporteerd", current_user(request), ip=_client_ip(request),
+               session_id=session_id, status=vs.get("status") or "concept", version=vs.get("version"),
+               manifest_sha256=vs.get("manifest_sha256") if vs.get("status") == "vastgesteld" else None,
+               corrections=len(correction_rows))
+    logger.info(f"[GEHOORVERSLAG] session={session_id} gegenereerd, {len(report_segments)} segmenten ({status_line[:40]})")
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": f'attachment; filename="gehoorverslag_{session_id}.docx"'},
+        headers={"Content-Disposition": 'attachment; filename="gehoorverslag_{}_{}.docx"'.format(
+            session_id, f"v{vs['version']}" if vs.get("status") == "vastgesteld" else "CONCEPT")},
     )
 
 
@@ -1847,6 +2160,10 @@ async def websocket_endpoint(
     ws_user = _ws_user(websocket)
     if ws_user is None:
         await websocket.close(code=4401, reason="niet ingelogd")
+        return
+    if session_id and _SESSION_ID_RE.match(session_id) and _is_vastgesteld(session_id):
+        # Vastgesteld = bevroren, ook de audio: niet verder opnemen in dezelfde WAV.
+        await websocket.close(code=4409, reason="sessie is vastgesteld")
         return
     auth.audit("kanaal_verbonden", ws_user,
                ip=(websocket.headers.get("x-forwarded-for") or "").split(",")[0].strip()

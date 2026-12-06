@@ -89,6 +89,9 @@ def _add_voorblad(
     ordered_segments: List[Dict[str, Any]],
     session_meta: Optional[Dict[str, Any]],
 ) -> None:
+    session_meta = session_meta or {}
+    if session_meta.get("is_concept"):
+        _add_styled_paragraph(document, "CONCEPT -- NIET VASTGESTELD", bold=True)
     _add_styled_paragraph(document, "Rapport van gehoor", bold=True)
     _add_styled_paragraph(document, "Automatisch gegenereerd door Trivias STT -- zie opmerking onderaan dit voorblad.")
 
@@ -111,6 +114,8 @@ def _add_voorblad(
         cells[1].text = value or "(niet vastgelegd -- handmatig aanvullen)"
 
     _row("Sessie-ID", session_id)
+    _row("Status transcript", session_meta.get("status_line"))
+    _row("Correcties t.o.v. automatische transcriptie", str(len(session_meta.get("corrections") or [])))
     _row("Datum", session_meta.get("date"))
     _row("Aanvangstijd (relatief)", _format_timestamp(first_ms))
     _row("Eindtijd (relatief)", _format_timestamp(last_ms))
@@ -146,9 +151,10 @@ def _render_segment(document: "Document", seg: Dict[str, Any]) -> None:
     label = role_label(channel_id)
     text = (seg.get("text_final") or "").strip()
     is_hoormedewerker = channel_id_to_role(channel_id) == "employee"
+    marker = " [gecorrigeerd]" if seg.get("corrected") else ""
     _add_styled_paragraph(
         document,
-        f"[{_format_timestamp(seg.get('start_ms'))}] {label}: {text}",
+        f"[{_format_timestamp(seg.get('start_ms'))}] {label}: {text}{marker}",
         italic=is_hoormedewerker,
     )
 
@@ -179,6 +185,28 @@ def _render_flat_body(
         _render_segment(document, seg)
         end_ms = seg.get("end_ms")
         prev_end_ms = end_ms if end_ms is not None else start_ms
+
+
+def _render_corrections_appendix(document: "Document", rows: List[Dict[str, Any]]) -> None:
+    """Bijlage: elke correctie t.o.v. de automatische transcriptie (wie, wanneer, oud,
+    nieuw, reden) -- de aanpassingen moeten in te zien zijn, niet alleen het resultaat."""
+    if not rows:
+        return
+    document.add_page_break()
+    _add_styled_paragraph(document, "Bijlage: correcties ten opzichte van de automatische transcriptie", bold=True)
+    _add_styled_paragraph(document, "Correcties zijn aangebracht op basis van de audio-opname, die leidend is.",
+                          italic=True)
+    table = document.add_table(rows=1, cols=6)
+    for cell, head in zip(table.rows[0].cells, ("Tijd", "Spreker", "Automatisch", "Gecorrigeerd", "Door / wanneer", "Reden")):
+        cell.text = head
+    for r in sorted(rows, key=lambda r: r.get("start_ms") or 0):
+        cells = table.add_row().cells
+        cells[0].text = _format_timestamp(r.get("start_ms"))
+        cells[1].text = role_label(r.get("channel_id") or "")
+        cells[2].text = r.get("old") or ""
+        cells[3].text = r.get("new") or ""
+        cells[4].text = f"{r.get('user') or ''} {r.get('ts') or ''}".strip()
+        cells[5].text = r.get("reason") or ""
 
 
 def order_segments_for_report(merged_segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -212,5 +240,6 @@ def build_gehoorverslag_docx(
 
     _add_voorblad(document, session_id, ordered, session_meta)
     _render_flat_body(document, ordered, pause_gap_threshold_ms)
+    _render_corrections_appendix(document, (session_meta or {}).get("corrections") or [])
 
     return document
