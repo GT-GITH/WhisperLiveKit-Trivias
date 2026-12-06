@@ -463,6 +463,18 @@ let playbackActiveChannels = new Set(); // welke channel_id's momenteel getoond 
 let playbackDurationMs = 0;
 let playbackAudioLoaded = false;
 let playbackAudioSliceStartMs = 0;
+
+// Eén of enkele sprekers terugluisteren zonder hun stiltes: spraakstukken uit de
+// AUDIO per kanaal (server: /sessions/{id}/speech_regions, Silero), niet uit het
+// transcript -- een gemiste zin moet hoorbaar blijven. Alleen actief als niet alle
+// kanalen getoond worden; met iedereen aan speelt alles door, pauzes incluis.
+const SKIP_LEAD_MS  = 500;  // eerder beginnen: eerste woord niet afkappen
+const SKIP_TAIL_MS  = 300;  // uitloop na het stuk
+const SKIP_MERGE_MS = 800;  // kortere gaten niet overslaan (natuurlijke pauze in een zin)
+let playbackSpeechRegions = new Map(); // channel_id -> [[startMs, endMs], ...]
+let playbackRegionsSessionId = null;
+let playbackSkipRegions = null;        // samengevoegd voor de gekozen kanalen, of null
+let playbackSkipping = false;          // een sprong is onderweg
 let playbackSessionDate = null; // leesbare datum uit de server, voor de "Sessie terugluisteren"-subtitel
 
 // Voor de read-only sessiesamenvatting (Sessiegegevens/Sprekers/Documenten)
@@ -2309,6 +2321,7 @@ async function loadSessionTranscript(sessionId) {
     isPlaybackMode     = true;
     playbackChannels   = data.channels || [];
     playbackActiveChannels = new Set(playbackChannels);
+    playbackSkipRegions = null; // nieuwe sessie: iedereen getoond, niets overslaan
     playbackDurationMs = data.duration_ms || 0;
     playbackSessionDate = data.date || null;
     playbackCaseRef = data.case_ref || null;
@@ -2397,6 +2410,7 @@ function renderPlaybackChannelFilter() {
       if (cb.checked) playbackActiveChannels.add(ch);
       else playbackActiveChannels.delete(ch);
       renderPlaybackFiltered();
+      updatePlaybackSkipRegions();
       // Wat je hoort volgt wat je toont: mix opnieuw laden vanaf dezelfde plek.
       const player = document.getElementById("playbackAudioPlayer");
       if (playbackAudioLoaded && player) {
@@ -2503,6 +2517,7 @@ function renderPlaybackTimeline() {
     player.addEventListener("timeupdate", () => {
       if (!isPlaybackMode || !playbackAudioLoaded) return;
       const absMs = playbackAudioSliceStartMs + player.currentTime * 1000;
+      if (skipToNextSpeech(player, absMs)) return;
       movePlayheadTo(absMs);
       highlightSegmentAt(absMs);
       if (timeLabelEl && !isScrubbingPlayback) {
@@ -2603,6 +2618,85 @@ function playMixAt(atMs, autoplay = true) {
   if (scrubber) scrubber.value = String(ms);
   const timeLabelEl = document.getElementById("playbackTimeLabel");
   if (timeLabelEl) timeLabelEl.textContent = `${formatMs(ms)} / ${formatMs(getPlaybackDurationMs())}`;
+}
+
+// Haal (eenmalig per kanaal) de spraakstukken op en voeg ze samen voor de
+// gekozen kanalen. Alle kanalen getoond (of geen): geen overslaan.
+async function updatePlaybackSkipRegions() {
+  if (playbackRegionsSessionId !== currentSessionId) {
+    playbackSpeechRegions = new Map();
+    playbackRegionsSessionId = currentSessionId;
+  }
+  const active = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
+  if (!currentSessionId || active.length === 0 || active.length === playbackChannels.length) {
+    playbackSkipRegions = null;
+    return;
+  }
+  const missing = active.filter(ch => !playbackSpeechRegions.has(ch));
+  if (missing.length) {
+    try {
+      const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/speech_regions?channels=${missing.map(encodeURIComponent).join(",")}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      for (const ch of missing) playbackSpeechRegions.set(ch, (data.regions || {})[ch] || []);
+    } catch (err) {
+      // Liever alles afspelen dan iets overslaan op basis van onvolledige gegevens.
+      console.warn("[playback] spraakstukken ophalen mislukt, geen overslaan:", err);
+      playbackSkipRegions = null;
+      return;
+    }
+  }
+  // Selectie kan intussen veranderd zijn (await): opnieuw bepalen.
+  const now = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
+  if (now.length === 0 || now.length === playbackChannels.length) { playbackSkipRegions = null; return; }
+  const all = now.flatMap(ch => playbackSpeechRegions.get(ch) || [])
+    .map(([a, b]) => [Math.max(0, a - SKIP_LEAD_MS), b + SKIP_TAIL_MS])
+    .sort((x, y) => x[0] - y[0]);
+  const merged = [];
+  for (const r of all) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] - last[1] <= SKIP_MERGE_MS) last[1] = Math.max(last[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  playbackSkipRegions = merged;
+}
+
+// Tijdens afspelen in een stilte van de gekozen sprekers: spring naar hun
+// volgende spraakstuk (of stop na het laatste). true = er is gesprongen.
+function skipToNextSpeech(player, absMs) {
+  if (!playbackSkipRegions || player.paused) return false;
+  if (playbackSkipping) return true;
+  const regions = playbackSkipRegions;
+  if (regions.some(([a, b]) => absMs >= a && absMs < b)) return false;
+  const next = regions.find(([a]) => a > absMs);
+  if (!next) {
+    player.pause();
+    return true;
+  }
+  seekMixTo(player, next[0]);
+  return true;
+}
+
+// Binnen de geladen slice en al gebufferd: gewoon verspringen; anders vanaf dat
+// moment een nieuwe slice ophalen (/audio-mix kent geen HTTP Range).
+function seekMixTo(player, ms) {
+  const rel = (ms - playbackAudioSliceStartMs) / 1000;
+  const buffered = player.buffered;
+  let inBuffer = false;
+  for (let i = 0; i < buffered.length; i++) {
+    if (rel >= buffered.start(i) && rel < buffered.end(i)) { inBuffer = true; break; }
+  }
+  playbackSkipping = true;
+  const done = () => { playbackSkipping = false; };
+  setTimeout(done, 3000); // vangnet als de speler geen seeked/playing meldt
+  if (rel >= 0 && inBuffer) {
+    player.addEventListener("seeked", done, { once: true });
+    player.currentTime = rel;
+  } else {
+    player.addEventListener("playing", done, { once: true });
+    playMixAt(ms);
+  }
+  movePlayheadTo(ms);
 }
 
 function movePlayheadTo(atMs) {

@@ -1454,6 +1454,56 @@ async def serve_audio_mix(
                     headers={"Content-Disposition": "inline"})
 
 
+# (pad, grootte, mtime) -> spraakstukken in ms; een WAV verandert alleen tijdens opname.
+_speech_regions_cache: Dict[tuple, list] = {}
+
+
+def _speech_regions_ms(path: Path) -> list:
+    """Spraakstukken in de AUDIO van één kanaal (Silero, chunked_vad), los van wat er
+    uitgeschreven is. Drempel = die van de dekkingscontrole (0.35, gevoeliger dan de
+    standaard): bij twijfel liever spraak laten horen dan overslaan."""
+    from whisperlivekit.simul_whisper.chunked_vad import speech_intervals, COVERAGE_VAD_THRESHOLD
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime)
+    if key not in _speech_regions_cache:
+        audio = _load_wav_f32(path)
+        regions = [[int(a * 1000), int(b * 1000)]
+                   for a, b in speech_intervals(audio, threshold=COVERAGE_VAD_THRESHOLD)]
+        _speech_regions_cache[key] = regions
+        logger.info(f"[SPEECH REGIONS] {path.name}: {len(regions)} spraakstuk(ken)")
+    return _speech_regions_cache[key]
+
+
+@app.get("/sessions/{session_id}/speech_regions")
+async def get_speech_regions(session_id: str, channels: str = Query(...)):
+    """Waar in de audio van elk gekozen kanaal spraak zit, voor terugluisteren van één
+    of enkele sprekers zonder hun stiltes (de speler springt naar het volgende stuk).
+
+    Bewust op de audio en niet op het transcript: een zin die de herkenning miste,
+    moet hoorbaar blijven -- juist die wil een hoormedewerker of advocaat terughoren
+    (CLAUDE.md: audio is authoritative, text is derived)."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    ids = [c for c in (channels or "").split(",") if c]
+    if not ids or any(not _CHANNEL_ID_RE.match(c) for c in ids):
+        return JSONResponse({"error": "invalid channels"}, status_code=400)
+
+    def _compute() -> dict:
+        out = {}
+        for ch in ids:
+            path = _find_wav_path(session_id, ch)
+            if path is not None:
+                out[ch] = _speech_regions_ms(path)
+        return out
+
+    try:
+        regions = await asyncio.to_thread(_compute)
+    except Exception as e:
+        logger.warning(f"[SPEECH REGIONS] error: {e}")
+        return JSONResponse({"error": str(e)}, status_code=500)
+    return {"session_id": session_id, "regions": regions}
+
+
 @app.get("/sessions/{session_id}/gehoorverslag")
 async def generate_gehoorverslag(session_id: str):
     """Genereer het gehoorverslag-export (v1) als .docx-download: een
