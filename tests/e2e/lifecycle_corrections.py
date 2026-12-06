@@ -76,7 +76,8 @@ def main():
 
     t, segs = text_segments(sid)
     check(t.get("vaststelling", {}).get("status") != "vastgesteld", "sessie is niet vastgesteld bij de start")
-    seg = segs[0]
+    # een segment zonder eerdere correctie (de test kan herhaald worden op dezelfde sessie)
+    seg = next(x for x in segs if not x.get("correction"))
     orig = effective(seg)
     print(f"     segment {seg['id']} ({seg['channel_id']}): {orig[:70]}")
     base = {"channel_id": seg["channel_id"], "segment_id": seg["id"]}
