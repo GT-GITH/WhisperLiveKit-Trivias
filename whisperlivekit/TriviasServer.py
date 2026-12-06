@@ -623,6 +623,15 @@ def rebuild_channel_transcript(
         asr_audio_f32 = audio_f32
 
     lang = _resolve_channel_language(channel_id, session_id=session_id)
+    # Tolk met taalpaar (lang2): de tolk spreekt beide talen door elkaar. Eén vaste
+    # taal liet Whisper de andere taal vertalen i.p.v. uitschrijven (e2e 2026-12-06:
+    # Turkse tolkzinnen als verzonnen Nederlands, WER 56% vs 5% incrementeel). Net als
+    # de incrementele batch-worker (audio_processor: "auto" bij channel_language2)
+    # dus automatisch, maar hier per segment: over een heel bestand zou één detectie
+    # de eerste taal op alles afdwingen.
+    multilingual = bool(session_manager.get_channel_language2(session_id, channel_id))
+    if multilingual:
+        lang = "auto"
     # Modelroutering (fase 1, batch-only -- zie voorstel): "Ververs Transcriptie"
     # gebruikt hetzelfde per-kanaal batch-model als de incrementele batch-pass,
     # zodat beide paden nooit uiteen kunnen lopen. Zonder channel_cfg.batch_model_path
@@ -646,7 +655,8 @@ def rebuild_channel_transcript(
         if b - a <= 0:
             continue
         off_s = a / sr
-        for seg in batch_asr.transcribe_full(asr_audio_f32[a:b], language_override=lang):
+        for seg in batch_asr.transcribe_full(asr_audio_f32[a:b], language_override=lang,
+                                             multilingual=multilingual):
             seg = dict(seg)
             seg["start"] = seg["start"] + off_s
             seg["end"] = seg["end"] + off_s

@@ -111,12 +111,19 @@ class BatchFasterWhisperASR:
         )
 
     def _decode(self, audio_f32: np.ndarray, lang: str | None, word_timestamps: bool,
-                coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None):
+                coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None,
+                multilingual: bool = False):
         """Decodeer alleen de spraakstukken, bepaald met chunked_vad (frisse VAD-toestand
         per kort stuk) i.p.v. faster-whisper's vad_filter (één VAD-pass met opgebouwde
         toestand die na lange muziek/stilte spraak mist -- zie chunked_vad.py).
         clip_timestamps: faster-whisper decodeert de stukken op hun echte plek, zonder
-        ze aan elkaar te plakken. Geen spraak gevonden -> geen segmenten."""
+        ze aan elkaar te plakken. Geen spraak gevonden -> geen segmenten.
+
+        multilingual=True (alleen zonder vaste taal): faster-whisper bepaalt de taal per
+        segment i.p.v. één keer voor het hele bestand. Nodig voor een tolkkanaal dat
+        twee talen spreekt: met één detectie dwong Whisper de eerste taal op alles af
+        en vertaalde de andere taal stilzwijgend (e2e gehoor_tr_dienstweigeraar
+        2026-12-06: Turkse tolkzinnen als verzonnen Nederlands in de Ververs)."""
         speech = speech_intervals(audio_f32)
         clips = clips_from_speech(speech)
         if not clips:
@@ -136,6 +143,8 @@ class BatchFasterWhisperASR:
             word_timestamps=word_timestamps,
             no_speech_threshold=0.9,
         )
+        if multilingual and opts["language"] is None:
+            opts["multilingual"] = True
 
         def run(spans):
             segs, _info = self.model.transcribe(audio_f32, clip_timestamps=to_clip_timestamps(spans), **opts)
@@ -255,7 +264,8 @@ class BatchFasterWhisperASR:
             "sentence_segments": sentence_segments,  # alleen gevuld als word_timestamps=True
         }
 
-    def transcribe_full(self, audio_f32: np.ndarray, language_override: str | None = None) -> list[dict]:
+    def transcribe_full(self, audio_f32: np.ndarray, language_override: str | None = None,
+                        multilingual: bool = False) -> list[dict]:
         """Transcribeer een heel bestand in één keer en geef PER SEGMENT het eigen
         vertrouwen terug, i.p.v. het over het hele venster gemiddelde `transcribe()`
         hierboven levert.
@@ -270,7 +280,8 @@ class BatchFasterWhisperASR:
         doorgeven (i.p.v. ze te middelen) maakt een latere gate-beslissing per zin
         mogelijk, preciezer dan de huidige per-venster aanpak."""
         lang = language_override if language_override is not None else self.language
-        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps=True)
+        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps=True,
+                                              multilingual=multilingual)
 
         result = []
         for s in segments:
