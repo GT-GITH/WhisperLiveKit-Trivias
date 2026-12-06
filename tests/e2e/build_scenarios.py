@@ -4,7 +4,10 @@ Draait op de pod (internet nodig voor de datasets), in een EIGEN venv -- niet
 in de server-.venv: `datasets` trekt huggingface-hub>=1.0 en numpy>=2 binnen
 en breekt daarmee transformers/tokenizers van de server:
     python3 -m venv /workspace/e2e-venv
-    /workspace/e2e-venv/bin/pip install datasets soundfile librosa faster-whisper
+    /workspace/e2e-venv/bin/pip install datasets soundfile librosa faster-whisper piper-tts
+
+`datasets` is alleen nodig voor dataset-bronnen, `piper-tts` alleen voor TTS-bronnen
+(beide worden pas geladen als een recept ze gebruikt).
 
 Gebruik:
     /workspace/e2e-venv/bin/python tests/e2e/build_scenarios.py            # alle recepten
@@ -17,6 +20,9 @@ Recept (tests/e2e/recipes/<naam>.json):
   "timeline": [
     {"channel": "<channel_id>", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 0},
      "gap_before_ms": 1500},          # optioneel, default 1500; negatief = overlap
+    {"channel": "<channel_id>", "source": {"tts": "nl_NL-pim-medium", "text": "...",
+     "pitch_steps": 0, "length_scale": 1.0},   # TTS (Piper), zie load_tts()
+     "meta": {...}},                  # optioneel, gaat ongewijzigd mee in reference.json
     {"silence_ms": 45000},            # pauze waarin niemand spreekt
     {"mark": "naam"}                  # benoemd tijdstip (voor achtergrond)
   ],
@@ -47,10 +53,11 @@ from pathlib import Path
 
 os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "0")  # zie project-memory modelroutering-poc
 
+import urllib.request
+
 import librosa
 import numpy as np
 import soundfile as sf
-from datasets import Audio, load_dataset
 
 SR = 16000
 HERE = Path(__file__).resolve().parent
@@ -68,6 +75,15 @@ DATASETS = {
 }
 
 _cache: dict = {}
+
+# TTS: Piper-stemmen van huggingface.co/rhasspy/piper-voices (piper-tts, GPL; alleen
+# in de e2e-venv, nooit in de server). Licentie per stem staat in de MODEL_CARD;
+# tr_TR-dfki is CC BY-NC-SA -> gegenereerde audio alleen intern als testdata.
+# Piper zet ruis in het model (noise_scale), dus twee builds zijn niet bit-gelijk;
+# de referentietijden komen altijd uit de audio van déze build.
+PIPER_VOICES_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
+TTS_VOICES_DIR = Path(os.environ.get("TRIVIAS_TTS_VOICES_DIR", HERE / "tts_voices"))
+_voices: dict = {}
 
 # Achtergrondmuziek: Free Music Archive, alleen tracks met een licentie die ook
 # commercieel gebruik toestaat (CC-BY e.d.), al in 16 kHz. Instrumentaal is niet
@@ -119,10 +135,57 @@ def _speech_ratio(audio: np.ndarray, chunk_s: float = 10.0) -> float:
     return speech / max(1, len(audio))
 
 
+def _voice_path(name: str) -> Path:
+    """Download (eenmalig) <name>.onnx + .onnx.json; name = <taal>_<REGIO>-<stem>-<kwaliteit>."""
+    locale, voice, quality = name.split("-")
+    lang = locale.split("_")[0]
+    TTS_VOICES_DIR.mkdir(parents=True, exist_ok=True)
+    onnx = TTS_VOICES_DIR / f"{name}.onnx"
+    for suffix in (".onnx", ".onnx.json"):
+        dst = TTS_VOICES_DIR / f"{name}{suffix}"
+        if not dst.exists():
+            url = f"{PIPER_VOICES_URL}/{lang}/{locale}/{voice}/{quality}/{name}{suffix}"
+            print(f"  download {url}")
+            tmp = dst.with_suffix(dst.suffix + ".part")
+            urllib.request.urlretrieve(url, tmp)
+            tmp.replace(dst)
+    return onnx
+
+
+def load_tts(source: dict, rms_dbfs: float = TARGET_RMS_DBFS) -> tuple[np.ndarray, str]:
+    """Spreek source["text"] uit met Piper-stem source["tts"].
+
+    Optioneel: length_scale (>1 = langzamer), pitch_steps (halve tonen, om met één
+    stem twee sprekers te maken), speaker_id (meersprekermodellen)."""
+    try:  # piper-tts >= 1.9 heet piper_tts; oudere versies piper
+        from piper_tts import PiperVoice, SynthesisConfig
+    except ImportError:
+        from piper import PiperVoice, SynthesisConfig
+    name = source["tts"]
+    if name not in _voices:
+        _voices[name] = PiperVoice.load(str(_voice_path(name)))
+    voice = _voices[name]
+    cfg = SynthesisConfig(length_scale=float(source.get("length_scale", 1.0)),
+                          speaker_id=source.get("speaker_id"),
+                          sentence_silence=float(source.get("sentence_silence", 0.25)))
+    chunks = list(voice.synthesize(source["text"], syn_config=cfg))
+    audio = np.concatenate([c.audio_float_array for c in chunks]).astype(np.float32)
+    sr = chunks[0].sample_rate
+    if sr != SR:
+        audio = librosa.resample(audio, orig_sr=sr, target_sr=SR)
+    if source.get("pitch_steps"):
+        audio = librosa.effects.pitch_shift(audio, sr=SR, n_steps=float(source["pitch_steps"]))
+    audio = trim_to_speech(audio)
+    rms = float(np.sqrt(np.mean(audio**2))) or 1e-9
+    audio = audio * (10 ** (rms_dbfs / 20) / rms)
+    return np.clip(audio, -1.0, 1.0), source["text"]
+
+
 def load_music(index: int) -> tuple[np.ndarray, dict]:
     """De index-de instrumentale track uit FMA (zie FMA_REPO)."""
     global _music_iter
     import tempfile
+    from datasets import Audio, load_dataset
     if _music_iter is None:
         print(f"  laad {FMA_REPO} (streaming)...")
         ds = load_dataset(FMA_REPO, split="train", streaming=True)
@@ -163,6 +226,9 @@ def mix_background(buf: np.ndarray, music: np.ndarray, start_ms: int, end_ms: in
 
 
 def load_clip(source: dict, rms_dbfs: float = TARGET_RMS_DBFS) -> tuple[np.ndarray, str]:
+    if "tts" in source:
+        return load_tts(source, rms_dbfs)
+    from datasets import Audio, load_dataset
     repo, text_field, default_split = DATASETS[source["dataset"]]
     split = source.get("split", default_split)
     key = (repo, source["config"], split)
@@ -187,7 +253,7 @@ def build(recipe_path: Path) -> None:
     name = recipe["name"]
     print(f"[{name}] bouwen...")
     channels = recipe["channels"]
-    placed = {ch: [] for ch in channels}  # ch -> [(start_sample, audio, text)]
+    placed = {ch: [] for ch in channels}  # ch -> [(start_ms, audio, text, meta)]
     cursor = LEAD_IN_MS
     marks = {"begin": 0}  # benoemde tijdstippen voor achtergrondmuziek
     for item in recipe["timeline"]:
@@ -202,7 +268,7 @@ def build(recipe_path: Path) -> None:
             raise ValueError(f"{name}: kanaal {ch} staat niet in 'channels'")
         audio, text = load_clip(item["source"], float(item.get("rms_dbfs", TARGET_RMS_DBFS)))
         start = max(0, cursor + int(item.get("gap_before_ms", DEFAULT_GAP_MS)))
-        placed[ch].append((start, audio, text))
+        placed[ch].append((start, audio, text, item.get("meta")))
         cursor = start + int(len(audio) * 1000 / SR)
 
     total_ms = cursor + int(recipe.get("tail_ms", TAIL_MS))
@@ -222,10 +288,13 @@ def build(recipe_path: Path) -> None:
     for ch, cfg in channels.items():
         buf = np.zeros(total, dtype=np.float32)
         utts = []
-        for start_ms, audio, text in placed[ch]:
+        for start_ms, audio, text, meta in placed[ch]:
             s = int(start_ms * SR / 1000)
             buf[s:s + len(audio)] += audio[: total - s]
-            utts.append({"start_ms": start_ms, "end_ms": start_ms + int(len(audio) * 1000 / SR), "text": text})
+            utt = {"start_ms": start_ms, "end_ms": start_ms + int(len(audio) * 1000 / SR), "text": text}
+            if meta:
+                utt["meta"] = meta
+            utts.append(utt)
         for bg in recipe.get("background", []):
             if bg["channel"] != ch:
                 continue

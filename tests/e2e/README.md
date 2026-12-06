@@ -14,7 +14,7 @@ cd /workspace/WhisperLiveKit-Trivias
 # huggingface-hub>=1.0 en numpy>=2 binnen en breekt daarmee transformers/
 # tokenizers en de numpy-1.x-stack van de server (gebeurd op 2026-11-15).
 python3 -m venv /workspace/e2e-venv
-/workspace/e2e-venv/bin/pip install datasets soundfile librosa faster-whisper  # faster-whisper alleen voor de Silero-VAD
+/workspace/e2e-venv/bin/pip install datasets soundfile librosa faster-whisper piper-tts  # faster-whisper alleen voor de Silero-VAD
 /workspace/e2e-venv/bin/python tests/e2e/build_scenarios.py   # scenario's bouwen
 
 # Runner: server-venv is prima (alleen stdlib + websockets)
@@ -48,6 +48,12 @@ gebouwde audio staat niet in git. Zie `build_scenarios.py` voor het formaat.
 - `nl_basis` — één NL-kanaal, korte pauzes
 - `nl_lange_pauze` — 45 s stilte halverwege (drift, hallucinatie in stilte)
 - `gehoor_tr_3kanaal` — hoorder + vreemdeling (Turks) + tolk
+- `gehoor_tr_dienstweigeraar` — samenhangend nader gehoor (TTS/Piper, ~9 min): hoormedewerker,
+  tolk (NL+TR op één kanaal) en Turkse vreemdeling, met 7 geplante en gelabelde tolkfouten
+  (`meta.interp_error` in reference.json). Bron: `scripts/gehoor_tr_dienstweigeraar.md`; recept
+  opnieuw maken met `python tests/e2e/script_to_recipe.py` na een tekstwijziging. TTS-stemmen worden
+  bij de eerste build gedownload naar `tests/e2e/tts_voices/` (gitignored). TTS is schone spraak:
+  goed om de werking te tonen, te optimistisch als maat voor echte gehoren.
 - `ar_ma_routering` — Marokkaans Arabisch via de oddadmix-routering
 - `muziek_tr` — laag 2: 75 s instrumentale muziek, dan Turkse spraak met muziek
   eronder, dan schoon, dan weer muziek (spraak na lange muziek; tekst in muziek)
