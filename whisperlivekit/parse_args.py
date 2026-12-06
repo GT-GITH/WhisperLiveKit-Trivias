@@ -371,6 +371,25 @@ def parse_args():
         help="Device voor het NLLB-model ('auto', 'cuda' of 'cpu'). Default 'auto'.",
     )
 
+    # Modelroutering per kanaal (generiek, per taal -- zie
+    # ChannelTranscriptionConfig.batch_model_path / TranscriptionEngine.get_batch_asr_for_channel()).
+    routing_group = parser.add_argument_group("Modelroutering per kanaal (generiek, per taal)")
+    routing_group.add_argument(
+        "--batch-model-registry",
+        type=str,
+        default="batch_model_registry.json",
+        dest="batch_model_registry",
+        help="Pad naar een JSON-bestand (default: batch_model_registry.json in de "
+             'projectroot, git-getrackt) dat taalcodes koppelt aan een eigen, apart '
+             'geconverteerd CTranslate2-batchmodel, bv. {"so": {"hf_repo": "...", '
+             '"ct2_dir": "/workspace/models/somali-batch-ct2"}}. Een taal zonder '
+             "vermelding blijft op het server-brede standaardmodel. Ontbrekend/leeg "
+             "bestand = geen enkele taal krijgt een specialisatie, ongewijzigd "
+             "gedrag. Alleen de batch-pass wordt gerouteerd, de live/AlignAtt-pass "
+             "blijft ongemoeid. Zie scripts/prepare_batch_model_registry.py voor het "
+             "voorbereiden (conversie) van elke vermelding.",
+    )
+
     args = parser.parse_args()
     
     args.transcription = not args.no_transcription

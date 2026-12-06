@@ -17,6 +17,18 @@ from whisperlivekit.backend_support import (faster_backend_available,
                                             mlx_backend_available)
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
+from whisperlivekit.simul_whisper.chunked_vad import (
+    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, clips_from_speech, merge_intervals, speech_after,
+    speech_intervals, to_clip_timestamps, uncovered_regions, uncovered_tails)
+
+# Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
+# de dekkingscontrole (alleen de standaard-VAD bepaalt wat Whisper hoort).
+COVERAGE_ENABLED = os.environ.get("TRIVIAS_COVERAGE", "1") != "0"
+
+# Max. aantal hervat-rondes per decode (elke ronde dekt alle staarten tegelijk); in de
+# praktijk 1-3, de grens voorkomt alleen een eindeloze lus.
+MAX_RESUME_ROUNDS = 10
+from whisperlivekit.simul_whisper.segment_split import split_on_word_gaps
 from whisperlivekit.simul_whisper.simul_whisper import AlignAtt
 from whisperlivekit.timed_objects import ASRToken, ChangeSpeaker, Transcript
 from whisperlivekit.warmup import load_file
@@ -41,6 +53,27 @@ else:
 
 MIN_DURATION_REAL_SILENCE = 5
 
+
+def resolve_batch_precision() -> Tuple[str, str]:
+    """Device + compute_type voor het batch-model: ALTIJD volle precisie.
+
+    GPU -> float16, CPU -> float32. Bewust niet instelbaar en nooit "auto":
+    met compute_type="auto" koos CTranslate2 op een RTX 4090 stilzwijgend
+    int8_float16, en in die modus viel een complete Turkse uiting weg (6/6
+    keer; in float16 6/6 keer aanwezig, zelfde audio en instellingen --
+    e2e-suite, 2026-11-15). De batch-pass is de juridisch citeerbare bron
+    (CLAUDE.md); een kleine VRAM-besparing weegt daar niet tegen op. Op CPU
+    is float16 niet efficiënt, dus float32: trager, maar even nauwkeurig --
+    batch hoeft niet realtime te zijn.
+    """
+    try:
+        import ctranslate2
+        has_cuda = ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        has_cuda = False
+    return ("cuda", "float16") if has_cuda else ("cpu", "float32")
+
+
 class BatchFasterWhisperASR:
     """
     Offline/batch ASR op basis van faster-whisper WhisperModel.
@@ -49,8 +82,6 @@ class BatchFasterWhisperASR:
     def __init__(
         self,
         model: str,
-        device: str = "auto",
-        compute_type: str = "auto",
         language: str = "nl",
         beam_size: int = 5,
         condition_on_previous_text: bool = False,
@@ -68,25 +99,118 @@ class BatchFasterWhisperASR:
         self.condition_on_previous_text = condition_on_previous_text
         self.temperature = temperature
         self.initial_prompt = initial_prompt
+        self.device, self.compute_type = resolve_batch_precision()
         self.model = WhisperModel(
             model,
-            device=device,
-            compute_type=compute_type,
+            device=self.device,
+            compute_type=self.compute_type,
+        )
+        logger.info(
+            f"[BATCH][PRECISION] model={model} device={self.device} "
+            f"compute_type={self.compute_type} (volle precisie, vast -- zie resolve_batch_precision)"
         )
 
-    def transcribe(self, audio_f32: np.ndarray, word_timestamps: bool = False, language_override: str | None = None) -> dict:
-        lang = language_override if language_override is not None else self.language
-        segments, info = self.model.transcribe(
-            audio_f32,
+    def _decode(self, audio_f32: np.ndarray, lang: str | None, word_timestamps: bool,
+                coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None):
+        """Decodeer alleen de spraakstukken, bepaald met chunked_vad (frisse VAD-toestand
+        per kort stuk) i.p.v. faster-whisper's vad_filter (één VAD-pass met opgebouwde
+        toestand die na lange muziek/stilte spraak mist -- zie chunked_vad.py).
+        clip_timestamps: faster-whisper decodeert de stukken op hun echte plek, zonder
+        ze aan elkaar te plakken. Geen spraak gevonden -> geen segmenten."""
+        speech = speech_intervals(audio_f32)
+        clips = clips_from_speech(speech)
+        if not clips:
+            logger.info("[BATCH][VAD] geen spraak gevonden in dit fragment (standaarddrempel)")
+        else:
+            logger.info(
+                f"[BATCH][VAD] {len(clips)} spraakstuk(ken), "
+                f"{sum(e - s for s, e in clips):.1f}s van {len(audio_f32) / 16000:.1f}s"
+            )
+        opts = dict(
             language=lang if lang and lang != "auto" else None,
             beam_size=self.beam_size,
             condition_on_previous_text=self.condition_on_previous_text,
             temperature=self.temperature,
             initial_prompt=self.initial_prompt,
-            vad_filter=True,
+            vad_filter=False,
             word_timestamps=word_timestamps,
             no_speech_threshold=0.9,
         )
+
+        def run(spans):
+            segs, _info = self.model.transcribe(audio_f32, clip_timestamps=to_clip_timestamps(spans), **opts)
+            return list(segs)
+
+        segments = run(clips) if clips else []
+        # Hervat waar faster-whisper na een losse eindtijdstempel de rest van een clip
+        # oversloeg (zie chunked_vad.uncovered_tails). Stopt zodra alles gedekt is of een
+        # staart geen nieuwe tekst meer oplevert.
+        done: set = set()
+        for _ in range(MAX_RESUME_ROUNDS):
+            tails = [t for t in uncovered_tails(clips, [(s.start, s.end) for s in segments], speech)
+                     if (round(t[0], 2), round(t[1], 2)) not in done]
+            if not tails:
+                break
+            new = run(tails)
+            for t in tails:
+                done.add((round(t[0], 2), round(t[1], 2)))
+            logger.info(
+                "[BATCH][RESUME] onbedekte spraak na losse eindtijdstempel opnieuw gedecodeerd: "
+                f"{[(round(a, 2), round(b, 2), f'spraak {speech_after(speech, a, b):.1f}s') for a, b in tails]} "
+                f"-> {len(new)} segment(en) "
+                f"{[(round(s.start, 2), round(s.end, 2), s.text[:30]) for s in new]}"
+            )
+            if not new:
+                break
+            segments = sorted(segments + new, key=lambda s: s.start)
+
+        # Dekkingscontrole (zie chunked_vad.COVERAGE_VAD_THRESHOLD): spraak-aanwijzing
+        # zonder tekst apart decoderen. ALLEEN TOEVOEGEN: de segmenten hierboven blijven
+        # ongewijzigd, er komt alleen tekst bij waar nu geen tekst staat. Die tekst krijgt
+        # nooit automatisch een vinkje (gate_batch_sentence: coverage) -- offline bleken
+        # Whispers scores echte korte uitingen niet van hallucinaties boven geroezemoes te
+        # scheiden; de mens beslist door te luisteren.
+        coverage_ids: set = set()
+        if COVERAGE_ENABLED:
+            # VAD-context (alleen voor de spraak-aanwijzing, NIET gedecodeerd): Silero
+            # begint per stuk zonder toestand en mist zo spraak aan het begin van een
+            # kort incrementeel venster. Offline (yt4, 16 vensters naspeeld): met 10 s
+            # audio ervoor gevonden -> "İstanbulluyum." (venster van 3 s) en de intro;
+            # zonder niet.
+            if vad_context_f32 is not None and len(vad_context_f32):
+                ctx_s = len(vad_context_f32) / 16000
+                evidence = [
+                    (s - ctx_s, e - ctx_s)
+                    for s, e in speech_intervals(np.concatenate([vad_context_f32, audio_f32]),
+                                                 threshold=COVERAGE_VAD_THRESHOLD)
+                    if e - ctx_s > 0
+                ]
+            else:
+                evidence = speech_intervals(audio_f32, threshold=COVERAGE_VAD_THRESHOLD)
+            # Audio vóór coverage_start_s (linkermarge van een incrementeel venster) is
+            # van het vorige venster en daar al gedekt: niet nog eens decoderen.
+            evidence = [(max(a, coverage_start_s), b) for a, b in evidence if b > coverage_start_s]
+            regions = uncovered_regions(evidence, [(s.start, s.end) for s in segments])
+            if regions:
+                dur = len(audio_f32) / 16000
+                padded = merge_intervals(
+                    [(max(0.0, a - COVERAGE_PAD_S), min(dur, b + COVERAGE_PAD_S)) for a, b in regions],
+                    max_gap=0.0)
+                new = run(padded)
+                coverage_ids = {id(s) for s in new}
+                logger.info(
+                    f"[BATCH][COVERAGE] {len(regions)} onbedekt(e) stuk(ken) spraak-aanwijzing "
+                    f"{[(round(a, 2), round(b, 2)) for a, b in regions]} -> {len(new)} segment(en), "
+                    f"onbevestigd: {[(round(s.start, 2), round(s.end, 2), s.text[:30]) for s in new]}"
+                )
+                segments = sorted(segments + new, key=lambda s: s.start)
+        return segments, coverage_ids
+
+    def transcribe(self, audio_f32: np.ndarray, word_timestamps: bool = False, language_override: str | None = None,
+                   coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None) -> dict:
+        lang = language_override if language_override is not None else self.language
+        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps, coverage_start_s,
+                                              vad_context_f32)
 
         texts = []
         avg_logprobs = []
@@ -105,11 +229,20 @@ class BatchFasterWhisperASR:
             if hasattr(s, "no_speech_prob"):
                 no_speech_probs.append(s.no_speech_prob)
             if word_timestamps:
-                sentence_segments.append({
-                    "text": s.text.strip(),
-                    "start": s.start,
-                    "end": s.end,
-                })
+                # Splits op grote woordgaten -- zie segment_split.py (segment over
+                # een VAD-stilte heen / één segment voor meerdere uitingen).
+                parts = split_on_word_gaps(getattr(s, "words", None)) or [(s.text.strip(), s.start, s.end)]
+                for text, start, end in parts:
+                    # Vertrouwenswaarden per zin (geërfd van het faster-whisper-
+                    # segment), zodat de batch-worker PER ZIN kan keuren i.p.v.
+                    # één oordeel over het hele venster -- zie gate_batch_sentence().
+                    sentence_segments.append({
+                        "text": text, "start": start, "end": end,
+                        "avg_logprob": getattr(s, "avg_logprob", None),
+                        "compression_ratio": getattr(s, "compression_ratio", None),
+                        "no_speech_prob": getattr(s, "no_speech_prob", None),
+                        "coverage": id(s) in coverage_ids,
+                    })
 
         full_text = " ".join([t for t in texts if t]).strip()
 
@@ -137,62 +270,84 @@ class BatchFasterWhisperASR:
         doorgeven (i.p.v. ze te middelen) maakt een latere gate-beslissing per zin
         mogelijk, preciezer dan de huidige per-venster aanpak."""
         lang = language_override if language_override is not None else self.language
-        segments, _info = self.model.transcribe(
-            audio_f32,
-            language=lang if lang and lang != "auto" else None,
-            beam_size=self.beam_size,
-            condition_on_previous_text=self.condition_on_previous_text,
-            temperature=self.temperature,
-            initial_prompt=self.initial_prompt,
-            vad_filter=True,
-            word_timestamps=True,
-            no_speech_threshold=0.9,
-        )
+        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps=True)
 
         result = []
         for s in segments:
             text = (getattr(s, "text", None) or "").strip()
             if not text:
                 continue
-            result.append({
-                "text": text,
-                "start": s.start,
-                "end": s.end,
-                "avg_logprob": getattr(s, "avg_logprob", None),
-                "compression_ratio": getattr(s, "compression_ratio", None),
-                "no_speech_prob": getattr(s, "no_speech_prob", None),
-            })
+            # Splits op grote woordgaten (zie segment_split.py). De vertrouwens-
+            # waarden zijn per faster-whisper-segment bekend, niet per deel: elk
+            # deel erft die van zijn oorspronkelijke segment.
+            parts = split_on_word_gaps(getattr(s, "words", None)) or [(text, s.start, s.end)]
+            for part_text, start, end in parts:
+                result.append({
+                    "text": part_text,
+                    "start": start,
+                    "end": end,
+                    "avg_logprob": getattr(s, "avg_logprob", None),
+                    "compression_ratio": getattr(s, "compression_ratio", None),
+                    "no_speech_prob": getattr(s, "no_speech_prob", None),
+                    "coverage": id(s) in coverage_ids,
+                })
         return result
 
 
 # Kernlogica van de confidence-gate, gedeeld tussen de incrementele batch-worker
 # (audio_processor.py, _batch_worker()) en "Ververs Transcriptie" (TriviasServer.py) --
 # zodat de drempelwaarden nooit uiteen kunnen lopen tussen de twee paden.
-HALLUCINATION_PATTERNS = [
-    "***",
-    "Ondertiteling",
-    "ondertiteling",
-    "Ondertitels",
-    "ondertitels",
-    "www.",
-    ".com",
-    "Abonneer",
-    "abonneer",
-    "Subtitles by",
-    "Subscribe",
-    "subscribe",
-    "Altyazı",
-    "altyazı",
-    "Altyazi",
-    "altyazi",
-    # Turkse YouTube-outro-hallucinaties (waargenomen 2026-07-19 en herbevestigd
-    # 2026-08-15, zie CLAUDE.md/refresh transcript-context) -- specifiek genoeg
-    # om echte spraak niet te raken: "teşekkür ederim" alleen (gewoon "dankjewel")
-    # zou wél te breed zijn en legitieme bedankjes afkeuren.
-    "İzlediğiniz için",
-    "izlediğiniz için",
-    "abone olmayı",
-]
+# De lijst zelf staat in whisperlivekit/hallucination_patterns.py (gedeeld met de
+# live-weergave in tokens_alignment); hier doorgegeven onder dezelfde naam.
+from whisperlivekit.hallucination_patterns import HALLUCINATION_PATTERNS  # noqa: E402
+
+
+def gate_batch_sentence(seg: dict) -> tuple[bool, str]:
+    """De ENIGE keuring per batch-zin, gedeeld door de incrementele batch-worker
+    (audio_processor._batch_worker) en "Ververs Transcriptie" (TriviasServer), zodat
+    beide paden nooit meer uiteen kunnen lopen.
+
+    Per zin, nooit per venster: in een live-test (2026-11-15) keurde de incrementele
+    worker een heel venster van 31 s met 10 prima zinnen af omdat het venster-
+    gemiddelde no_speech_prob 0.66 was (> 0.6), opgetrokken door een paar korte,
+    onduidelijke fragmenten. Eén zwakke zin mag nooit de rest meeslepen.
+    no_speech_threshold=None: faster-whisper berekent no_speech_prob per intern
+    ~30s-decodeerblok, niet per zin (zie evaluate_batch_segment) -- dus geen
+    zinsniveau-signaal. seg: dict met text/start/end/avg_logprob/compression_ratio/
+    no_speech_prob (start/end in seconden).
+
+    coverage=True (tekst uit de dekkingscontrole, zie BatchFasterWhisperASR._decode):
+    nooit automatisch bevestigd -- zichtbaar en terugluisterbaar, maar zonder vinkje."""
+    if seg.get("unreliable"):
+        return False, "hallucination_pattern"
+    if seg.get("coverage"):
+        return False, "coverage_redecode (onbevestigd: alleen door ruimere VAD gevonden)"
+    return evaluate_batch_segment(
+        seg.get("avg_logprob"), seg.get("compression_ratio"), seg.get("no_speech_prob"),
+        seg.get("text") or "",
+        no_speech_threshold=None,
+        duration_s=(seg["end"] - seg["start"]) if seg.get("end") is not None and seg.get("start") is not None else None,
+    )
+
+
+# Verliesplek V4 (ontwerpplan "geen stille audioverliezen", 2026-11-15): een zin met een
+# bekend hallucinatiepatroon werd in beide batch-paden stil verwijderd. Maar Whisper
+# hallucineert zo'n patroon ook OVER ECHTE SPRAAK: gezien op yt4 117.1 s, waar
+# "Sultanahmet'e götürdüm." (bevestigd gesproken) als "İzlediğiniz için teşekkür ederim."
+# uit de decoder kwam en daarna spoorloos verdween. De hallucinatietekst zelf tonen is
+# geen optie (onzin), verwijderen maakt het gat onzichtbaar. Daarom: de plek blijft staan
+# als onbevestigde regel met deze markering -- met tijdstempel, dus terugluisterbaar.
+UNRELIABLE_TEXT_MARKER = "[geen betrouwbare tekst]"
+
+
+def mark_unreliable(seg: dict) -> dict:
+    """Zin met een hallucinatiepatroon -> markering i.p.v. de hallucinatietekst
+    (originele tekst bewaard in 'hallucination_text' voor de logs). Gedeeld door de
+    incrementele batch-worker en "Ververs Transcriptie"."""
+    if any(p in (seg.get("text") or "") for p in HALLUCINATION_PATTERNS):
+        return {**seg, "text": UNRELIABLE_TEXT_MARKER, "hallucination_text": seg.get("text"),
+                "unreliable": True}
+    return seg
 
 
 def evaluate_batch_segment(
@@ -201,9 +356,22 @@ def evaluate_batch_segment(
     no_speech_prob: float | None,
     text: str,
     no_speech_threshold: float | None = 0.6,
+    duration_s: float | None = None,
 ) -> tuple[bool, str]:
     """Kernbeslissing: is dit batch-resultaat betrouwbaar genoeg om als bevestigd
     (met vinkje) te tonen? Retourneert (geaccepteerd, reden-voor-logging).
+
+    duration_s (optioneel, lengte van het gedecodeerde audiofragment in seconden):
+    vangt een ander faalpatroon dan de bestaande checks hierboven. Geconstateerd
+    2026-09-18 (foreign_so-modelroutering-PoC): na uitputting van de temperatuur-
+    fallback-ladder op repetitie kan faster-whisper voor een venster van 25+
+    seconden spraak een tekst van een paar tekens teruggeven (bv. "baki nda") --
+    en omdat zo'n triviaal korte tekst per definitie een lage compression_ratio
+    heeft, kwam die ondanks de mislukking gewoon door de bestaande checks heen.
+    Alleen toegepast vanaf 3s (kortere fragmenten zijn te ruisgevoelig om op
+    tekens/seconde te beoordelen) en met een bewust lage vloer (1 teken/seconde
+    -- ruim onder normale spreeksnelheid van 10-15 tekens/seconde) zodat dit
+    geen echte, beknopte uitspraken afkeurt.
 
     no_speech_threshold=None schakelt de no_speech_prob-check helemaal uit. Nodig
     voor "Ververs Transcriptie" (2026-07-19): faster-whisper berekent no_speech_prob
@@ -232,8 +400,15 @@ def evaluate_batch_segment(
         (no_speech_prob < 0.92 and avg_logprob is not None and avg_logprob > -0.3)
     )
     has_hallucination_pattern = any(p in text for p in HALLUCINATION_PATTERNS)
+    MIN_CHARS_PER_SECOND = 1.0
+    MIN_DURATION_FOR_DENSITY_CHECK_S = 3.0
+    ok_density = (
+        duration_s is None or
+        duration_s < MIN_DURATION_FOR_DENSITY_CHECK_S or
+        (len(text) / duration_s) >= MIN_CHARS_PER_SECOND
+    )
 
-    if ok_logprob and ok_compr and ok_no_speech and not has_hallucination_pattern:
+    if ok_logprob and ok_compr and ok_no_speech and ok_density and not has_hallucination_pattern:
         return True, "accepted"
 
     reasons = []
@@ -243,6 +418,8 @@ def evaluate_batch_segment(
         reasons.append(f"compr={compression_ratio}")
     if not ok_no_speech:
         reasons.append(f"no_speech_prob={no_speech_prob}")
+    if not ok_density:
+        reasons.append(f"implausibly_short_for_duration=len={len(text)}/{duration_s:.1f}s")
     if has_hallucination_pattern:
         reasons.append("hallucination_pattern")
     return False, ",".join(reasons)
@@ -300,8 +477,32 @@ class SimulStreamingOnlineProcessor:
         tokens, processed_upto = self.process_iter(is_last=True)
         return tokens, processed_upto
 
+    def _reanchor_live_clock(self, reason: str) -> None:
+        """Koppel de live-klok opnieuw aan de audioklok na een (gedeeltelijke) buffer-reset.
+
+        Invariant: begin van de live-audiobuffer = self.end (stream-tijd tot waar audio
+        is aangeleverd, uit het aantal ontvangen samples + stilteduren) - bufferlengte.
+        Tokentijd = frame * 0.02 + cumulative_time_offset + global_time_offset, dus na een
+        reset: global = self.end - segments_len(), cumulative = 0.
+
+        Vervangt drie losse reconstructies die elk konden afwijken (live-test 2026-11-15,
+        50-130 s achterstand): rewind-reset die de weggegooide tijd vergat, lange stilte
+        die 'laatste live-woord + stilteduur' nam, en de harde reset die end_buffer in
+        cumulative_time_offset zette naast een al gevulde global_time_offset."""
+        model = self.model
+        buf = model.segments_len() if hasattr(model, "segments_len") else 0.0
+        new_global = max(0.0, float(self.end) - float(buf))
+        old = float(model.state.global_time_offset) + float(model.state.cumulative_time_offset)
+        model.state.global_time_offset = new_global
+        model.state.cumulative_time_offset = 0.0
+        model.state.needs_reanchor = False
+        self.logger.info(
+            f"[LIVE][ANCHOR] reason={reason} buffer_start {old:.2f}s -> {new_global:.2f}s "
+            f"(audioklok {float(self.end):.2f}s - buffer {buf:.2f}s)"
+        )
+
     def end_silence(self, silence_duration, offset):
-        """Handle silence period."""
+        """Handle silence period. `offset` wordt niet meer gebruikt (zie _reanchor_live_clock)."""
         self.end += silence_duration
         long_silence = silence_duration >= MIN_DURATION_REAL_SILENCE
         if not long_silence:
@@ -314,7 +515,7 @@ class SimulStreamingOnlineProcessor:
                 self.model.insert_audio(gap_silence)
         if long_silence:
             self.model.refresh_segment(complete=True)
-            self.model.global_time_offset = silence_duration + offset
+            self._reanchor_live_clock(f"long_silence {silence_duration:.1f}s")
 
     def insert_audio_chunk(self, audio: np.ndarray, audio_stream_end_time):
         """Append an audio chunk to be processed by SimulStreaming."""
@@ -331,6 +532,8 @@ class SimulStreamingOnlineProcessor:
         self.model.refresh_segment(complete=True)
         self.model.speaker = change_speaker.speaker
         self.model.global_time_offset = change_speaker.start
+        # Expliciet gezet (diarization-pad, ongewijzigd gedrag): niet opnieuw ijken.
+        self.model.state.needs_reanchor = False
             
     def get_buffer(self):
         concat_buffer = Transcript.from_tokens(tokens= self.buffer, sep='')
@@ -344,7 +547,11 @@ class SimulStreamingOnlineProcessor:
         """
         try:
             timestamped_words = self.model.infer(is_last=is_last)
-            
+            # Rewind-reset binnen infer() (of OOM-reset hieronder) heeft de buffer
+            # weggegooid -> live-klok opnieuw aan de audioklok koppelen.
+            if getattr(self.model.state, "needs_reanchor", False):
+                self._reanchor_live_clock("refresh_segment in infer (rewind)")
+
             if not timestamped_words:
                 return [], self.end
             
@@ -369,6 +576,7 @@ class SimulStreamingOnlineProcessor:
                 # Reset streaming decoder state so we can continue
                 try:
                     self.model.refresh_segment(complete=True)
+                    self._reanchor_live_clock("cuda_oom")
                 except Exception:
                     pass
 

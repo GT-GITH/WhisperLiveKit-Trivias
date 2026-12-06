@@ -25,7 +25,9 @@ from whisperlivekit.core import (TranscriptionEngine,
                                  online_translation_factory)
 from whisperlivekit.ffmpeg_manager import FFmpegManager, FFmpegState
 from whisperlivekit.silero_vad_iterator import FixedVADIterator, OnnxWrapper, load_jit_vad
-from whisperlivekit.simul_whisper.backend import HALLUCINATION_PATTERNS, evaluate_batch_segment
+from whisperlivekit.simul_whisper.backend import (
+    HALLUCINATION_PATTERNS, UNRELIABLE_TEXT_MARKER, gate_batch_sentence, mark_unreliable)
+from whisperlivekit.simul_whisper.config import strip_dialect_suffix
 from whisperlivekit.timed_objects import (ASRToken, ChangeSpeaker, FrontData,
                                           Segment, Silence, State, Transcript)
 from whisperlivekit.tokens_alignment import TokensAlignment
@@ -48,13 +50,75 @@ SILENCE_RESET_THRESHOLD = 8.0  # sneller resetten om vervuilde live-state kort t
 ENABLE_HARD_CAP = False
 
 #BATCH_CONTEXT_PAD_MS = 600  # FO default pre/post padding
+# Alleen voor vensters die NIET op een bevestigde pauze beginnen (na Pauze-flush of
+# WINDOW_REWIND, mogelijk midden in spraak): daar geeft extra context houvast.
+# Begint een venster op een pauze (einde spraak, zie BatchCloseSignal), dan zou deze
+# pad juist het einde van de VORIGE uiting opnieuw decoderen -- gezien in de e2e-suite
+# (2026-11-15): Arabisch segment dat uiting 2's staart en uiting 3 samenvoegde,
+# starttijd 2.08 s te vroeg, 3/3 runs. Dat is audio van het vorige venster.
 BATCH_CONTEXT_PAD_LEFT_MS = 600
 BATCH_CONTEXT_PAD_RIGHT_MS = 0
+# Mislukte batch-vensters (bv. CUDA out of memory) opnieuw proberen, zie _batch_worker.
+BATCH_JOB_MAX_RETRIES = 2
+BATCH_JOB_RETRY_DELAY_S = 2.0
+# Audio vóór een batch-venster die de dekkingscontrole als VAD-context krijgt (zie
+# BatchFasterWhisperASR._decode, vad_context_f32). Alleen spraakdetectie, geen decodering.
+# UIT (0) sinds 2026-11-17: met 10 s context liep de spraak-aanwijzing van het vorige
+# venster (Silero voegt pauzes < 2 s samen + 0.4 s marge) door over de stilte aan het
+# begin van het nieuwe venster -> hallucinaties als onbevestigde regels in SCHONE audio
+# ("We'll be right back.", "Thank you.", markeringen; suite 20261117-194458). Strakkere
+# VAD-instellingen verhielpen dat, maar kostten in "Ververs" drie door de gebruiker
+# bevestigde zinnen (offline cov_vadopts*.py). Prijs van UIT: korte uitingen aan het
+# begin van een kort incrementeel venster (yt4 "İstanbulluyum") alleen in Ververs.
+BATCH_VAD_CONTEXT_MS = int(os.environ.get("TRIVIAS_BATCH_VAD_CONTEXT_MS", "0"))
 
 # Batch windowing (Stap 1)
-BATCH_TARGET_WINDOW_MS = 30_000   # 30s
+# Minimale vensterlengte vóór een batch-venster op een pauze mag sluiten. Tijdelijk
+# instelbaar via TRIVIAS_BATCH_WINDOW_MS voor het 30 s- vs 15 s-experiment (2026-11-15:
+# definitieve tekst sneller laten verschijnen zonder kwaliteitsverlies?).
+BATCH_TARGET_WINDOW_MS = int(os.environ.get("TRIVIAS_BATCH_WINDOW_MS", "30000"))
 BATCH_MIN_WINDOW_MS    = 15_000   # (nu nog niet gebruikt, maar handig)
 BATCH_HARD_CAP_MS      = 45_000   # (nu nog niet gebruikt, maar handig)
+
+# Een batch-venster mag alleen sluiten op een ECHTE pauze, niet op elke VAD-stilte.
+# De VAC (FixedVADIterator) meldt al stilte na 100 ms -- een ademhaling midden in
+# een zin. Sloot een venster daarop (bewezen met de e2e-suite, 2026-11-15), dan
+# begon het volgende venster midden in een zin, en Whisper sloeg dan (in float16
+# én int8) tot ~15 s spraak over: hele uitingen weg uit het opgeslagen transcript,
+# plus dubbelingen via de pad_left-context. Venster dat op een echte pauze begint:
+# compleet. Daarom: sluiten pas als de stilte minstens zo lang duurt.
+BATCH_CLOSE_MIN_SILENCE_MS = 500
+
+# Duurt een stilte zo lang, dan sluit het venster OOK als het de minimumlengte
+# (BATCH_TARGET_WINDOW_MS) nog niet haalde -- mits er sinds het vensterbegin spraak was.
+# Zonder dit wachtte de definitieve tekst van een kanaal dat stilviel (terwijl in een
+# gehoor een ander kanaal praat) tot die persoon weer iets zei of tot Stop: 40-52 s
+# gemeten met de e2e-suite (2026-11-15).
+BATCH_IDLE_CLOSE_SILENCE_MS = 2000
+# Minimaal zoveel spraak (vensterbegin -> begin van de stilte) voor zo'n gedwongen sluiting.
+BATCH_IDLE_CLOSE_MIN_SPEECH_MS = 300
+
+
+class BatchCloseSignal:
+    """Marker in transcription_queue: de huidige stilte duurt nu lang genoeg
+    (>= BATCH_CLOSE_MIN_SILENCE_MS) om een batch-venster op te mogen sluiten.
+
+    Loopt via dezelfde queue als audio en Silence-events zodat de volgorde
+    gegarandeerd is: de live-tokens van vóór de stilte (start_silence() bij het
+    Silence-start-item) zijn verwerkt voordat dit signaal het venster-einde
+    bepaalt. Wordt door get_all_from_queue() net als Silence ongemengd doorgegeven.
+
+    speech_end_ms = begin van de stilte (PCM-sample-tijdbasis, uit de audio zelf):
+    daar eindigt het venster. NIET het einde van het laatste live-token -- de
+    live-decoder loopt achter: in een e2e-run eindigde de spraak op 39.31 s
+    (VAD) terwijl het laatste live-token op 38.18 s stond, waardoor het volgende
+    venster alsnog midden in de zin begon ("op volwassenen. op
+    volwassenenpornografie.")."""
+
+    def __init__(self, speech_end_ms: int, force: bool = False):
+        self.speech_end_ms = int(speech_end_ms)
+        # force=True: stilte >= BATCH_IDLE_CLOSE_SILENCE_MS -> sluiten ongeacht vensterlengte.
+        self.force = bool(force)
 
 _STATE_TOKENS_MAX_DURATION_S: float = 600.0  # maximaal 10 minuten tokens in state.tokens
 _STATE_TOKENS_PRUNE_TRIGGER: int = 13_000    # alleen prunen boven deze grens
@@ -97,7 +161,7 @@ async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.
     # 1) Sentinels / silence pass through directly
     if first_item is SENTINEL:
         return first_item
-    if isinstance(first_item, Silence):
+    if isinstance(first_item, (Silence, BatchCloseSignal)):
         return first_item
 
     items.append(first_item)
@@ -111,7 +175,7 @@ async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.
             break
 
         # Stop at boundary items; push back so it will be returned next call (order preserved)
-        if nxt is SENTINEL or isinstance(nxt, Silence):
+        if nxt is SENTINEL or isinstance(nxt, (Silence, BatchCloseSignal)):
             _QUEUE_PUSHBACK[queue] = nxt
             break
 
@@ -129,6 +193,45 @@ async def get_all_from_queue(queue: asyncio.Queue) -> Union[object, Silence, np.
     return items
 
 
+class _AppendingWavWriter:
+    """Schrijft PCM achteraan een BESTAANDE WAV (hervatten na een onderbreking) en houdt
+    de RIFF/data-groottes in de kop actueel -- zoals wave.Wave_write dat na elke
+    writeframes doet, zodat lezers (batch-worker, refresh) altijd een geldige lengte zien.
+    Verwacht de standaard 44-byte PCM-kop die wave.Wave_write zelf schreef."""
+
+    def __init__(self, path: Path):
+        import struct
+        self._struct = struct
+        self._file = open(path, "r+b")
+        hdr = self._file.read(44)
+        if len(hdr) < 44 or hdr[0:4] != b"RIFF" or hdr[8:12] != b"WAVE" or hdr[36:40] != b"data":
+            self._file.close()
+            raise ValueError(f"onverwachte WAV-kop in {path}, kan niet aanvullen")
+        self._datawritten = struct.unpack("<I", hdr[40:44])[0]
+        self._file.seek(44 + self._datawritten)
+        self._file.truncate()  # eventuele rommel na de data (crash) weg
+
+    def writeframes(self, data: bytes) -> None:
+        self._file.write(data)
+        self._datawritten += len(data)
+        self._patchheader()
+
+    def _patchheader(self) -> None:
+        pos = self._file.tell()
+        self._file.seek(4)
+        self._file.write(self._struct.pack("<I", 36 + self._datawritten))
+        self._file.seek(40)
+        self._file.write(self._struct.pack("<I", self._datawritten))
+        self._file.seek(pos)
+
+    def close(self) -> None:
+        try:
+            self._patchheader()
+            self._file.flush()
+        finally:
+            self._file.close()
+
+
 class AudioProcessor:
     """
     Processes audio streams for transcription and diarization.
@@ -139,7 +242,13 @@ class AudioProcessor:
         """Initialize the audio processor with configuration, models, and state."""
 
         self.channel_id = kwargs.get("channel_id", "default")
-        self.channel_language  = kwargs.get("language",  None)
+        # Dialect-gekwalificeerde taalcodes (bv. "ar_ma" voor Marokkaans-Arabisch,
+        # zie batch_model_registry.json) zitten in self.channel_id t.b.v. modelroutering
+        # (get_batch_asr_for_channel() hieronder, ongewijzigd) -- Whisper zelf kent geen
+        # apart taaltoken per dialect, dus hier altijd de kale basistaalcode bewaren;
+        # dit veld voedt zowel de live-taalinstelling (self.transcription hieronder)
+        # als de batch-taal-override.
+        self.channel_language  = strip_dialect_suffix(kwargs.get("language", None))
         self.channel_language2 = kwargs.get("language2", None)
 
         if 'transcription_engine' in kwargs and isinstance(kwargs['transcription_engine'], TranscriptionEngine):
@@ -149,6 +258,14 @@ class AudioProcessor:
         
         # Batch window state (Stap 1)
         self._batch_window_start_ms: Optional[int] = None
+        # Begint het lopende venster op een bevestigde pauze (einde spraak)? Dan geen
+        # pad_left: die 600 ms zou het einde van de VORIGE uiting opnieuw decoderen
+        # (zie BATCH_CONTEXT_PAD_LEFT_MS). Sessiestart telt ook als 'op stilte'.
+        self._batch_window_start_at_silence: bool = True
+        # Harde naden in de WAV (ms): hier sluit audio van na een onderbreking met
+        # ontbrekende audio direct aan op audio van ervoor. Geen batch-decode, context of
+        # tijdstempel mag eroverheen lopen, zie mark_discontinuity / _seam_bounds.
+        self._seams_ms: List[int] = []
         # Guard: voorkomt dubbele enqueue voor dezelfde window-close
         self._batch_last_close_end_ms: Optional[int] = None
         # Batch window control (Stap 1 refined)
@@ -168,7 +285,13 @@ class AudioProcessor:
 
         # Audio processing settings
         self.args = models.args
-        self.batch_asr = getattr(models, "batch_asr", None)
+        # Modelroutering (fase 1, batch-only -- zie voorstel): geeft voor
+        # kanalen zonder expliciete override exact hetzelfde object terug als
+        # de oude `getattr(models, "batch_asr", None)` deed.
+        if hasattr(models, "get_batch_asr_for_channel"):
+            self.batch_asr = models.get_batch_asr_for_channel(self.channel_id)
+        else:
+            self.batch_asr = getattr(models, "batch_asr", None)
         _live_lang_effective = self.channel_language or getattr(self.args, "lan", None)
         _batch_lang_init     = getattr(self.batch_asr, "language", None) if self.batch_asr else None
         _batch_lang_override = self.channel_language  # van URL-param lang=
@@ -207,6 +330,14 @@ class AudioProcessor:
         # State management
         self.is_stopping: bool = False
         self.current_silence: Optional[Silence] = None
+        # Voor welke stilte (op start-tijd) BatchCloseSignal al verstuurd is -- één
+        # signaal per stilte.
+        self._batch_close_signalled_for: Optional[float] = None
+        self._batch_idle_signalled_for: Optional[float] = None  # idem voor de gedwongen sluiting
+        # [DIAG][LIVEFEED] (2026-11-15): tellers per ~5 s stream-tijd -- wat gaat er
+        # naar de live-pass (client-gate, VAC-stilte, niveau). Puur observerend.
+        self._diag_feed = {"t0": 0.0, "n": 0, "gate_closed": 0, "in_silence": 0,
+                           "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0}
         self.state: State = State()
         self.lock: asyncio.Lock = asyncio.Lock()
         self.sep: str = " "  # Default separator
@@ -238,11 +369,18 @@ class AudioProcessor:
         self.vac: Optional[FixedVADIterator] = None
         
         if self.args.vac:
+            # VAC-drempel 0.35 (was Silero-standaard 0.5), gekozen op A/B 2026-11-18 (4090,
+            # yt4+yt2 + volledige suite): live-tekst-WER 0.49/0.57 -> 0.46/0.46, incrementeel
+            # yt4 gemist 6 -> 3/92 (onzichtbaar 3 -> 1), Ververs ongewijzigd 0/92, FLEURS 0
+            # gemist. De VAC stuurt ook het sluiten van de batch-vensters aan. Lange
+            # stilstanden bij spraak boven geroezemoes blijven (Silero ziet die pas rond 0.15).
+            # Instelbaar via TRIVIAS_VAC_THRESHOLD.
+            vac_threshold = float(os.environ.get("TRIVIAS_VAC_THRESHOLD", "0.35"))
             if models.vac_session is not None:
                 vac_model = OnnxWrapper(session=models.vac_session)
-                self.vac = FixedVADIterator(vac_model)
+                self.vac = FixedVADIterator(vac_model, threshold=vac_threshold)
             else:
-                self.vac = FixedVADIterator(load_jit_vad())    
+                self.vac = FixedVADIterator(load_jit_vad(), threshold=vac_threshold)
         self.ffmpeg_manager: Optional[FFmpegManager] = None
         self.ffmpeg_reader_task: Optional[asyncio.Task] = None
         self._ffmpeg_error: Optional[str] = None
@@ -288,6 +426,27 @@ class AudioProcessor:
         self._wav_writer: Optional[wave.Wave_write] = None
         self._wav_path: Optional[Path] = None
 
+        # Hervatten na een onderbreking (plan fase 3, 2026-11-19): verder in de BESTAANDE
+        # WAV van dit kanaal; alle klokken (audio, VAD, live, batch-vensters) lopen door
+        # vanaf het einde van die opname, zodat tijdstempels blijven kloppen met de WAV.
+        # Geen kunstmatige stilte in de WAV: een eventueel gat wordt in meta.json
+        # vastgelegd en zichtbaar gemarkeerd (TriviasServer).
+        self._resume_samples: int = 0
+        resume_path = kwargs.get("resume_wav_path")
+        if resume_path:
+            p = Path(resume_path)
+            with wave.open(str(p), "rb") as rf:
+                self._resume_samples = rf.getnframes()
+            self._wav_path = p
+            self.total_pcm_samples = self._resume_samples
+            if self.transcription is not None and hasattr(self.transcription, "_reanchor_live_clock"):
+                self.transcription.end = self._resume_samples / self.sample_rate
+                self.transcription._reanchor_live_clock("resume")
+            logger.info(
+                f"[SESSION][RESUME] channel={self.channel_id} verder in {p.name} vanaf "
+                f"{self._resume_samples / self.sample_rate:.2f}s"
+            )
+
     def _log_status_throttled(self, msg: str) -> None:
         # Max 1x per interval loggen (msg verandert steeds door lag, dus niet op msg vergelijken)
         now = time()
@@ -327,6 +486,52 @@ class AudioProcessor:
                 json.dump(entries, f, ensure_ascii=False)
         except Exception as e:
             logger.warning(f"[TRANSCRIPT][PERSIST] failed: {e}")
+
+    def _diag_log_feed(self, num_samples: int, gate_mask, asr_pcm_array, chunk_sample_end: int) -> None:
+        """[DIAG][LIVEFEED]: per ~5 s stream-tijd een samenvatting van wat de live-pass
+        kreeg. Onderzoek live-stilstand bij muziek (2026-11-15): de live-decoder gaf
+        aanhoudend 'no speech, stop' over een buffer vol muziek; de vraag is of de
+        client-gate en/of de VAC die muziek als geluid doorlaten. Geen gedragswijziging."""
+        try:
+            d = self._diag_feed
+            d["n"] += num_samples
+            if gate_mask is not None:
+                d["gate_closed"] += int((~gate_mask).sum())
+            if self.current_silence:
+                d["in_silence"] += num_samples
+            else:
+                d["fed"] += num_samples
+            d["sum_sq"] += float(np.sum(np.square(asr_pcm_array, dtype=np.float64)))
+            now_s = chunk_sample_end / self.sample_rate
+            if now_s - d["t0"] >= 5.0 and d["n"] > 0:
+                rms = (d["sum_sq"] / d["n"]) ** 0.5
+                logger.info(
+                    f"[DIAG][LIVEFEED] channel={self.channel_id} t={d['t0']:.0f}-{now_s:.0f}s "
+                    f"gate_dicht={d['gate_closed'] / d['n']:.0%} vac_stilte={d['in_silence'] / d['n']:.0%} "
+                    f"naar_live={d['fed'] / d['n']:.0%} rms_asr={20 * np.log10(rms + 1e-9):.1f}dB "
+                    f"stilte_begin={d['sil_begin']} stilte_eind={d['sil_end']}"
+                )
+                self._diag_feed = {"t0": now_s, "n": 0, "gate_closed": 0, "in_silence": 0,
+                                   "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0}
+        except Exception as e:  # diagnostiek mag nooit de audio-pijplijn raken
+            logger.debug(f"[DIAG][LIVEFEED] mislukt: {e}")
+
+    async def _maybe_signal_batch_close(self, now_sample: int) -> None:
+        """Stuur één BatchCloseSignal zodra de lopende stilte >= BATCH_CLOSE_MIN_SILENCE_MS
+        duurt (gemeten in ontvangen PCM-samples, dezelfde tijdbasis als _begin_silence)."""
+        silence = self.current_silence
+        if silence is None or not self.transcription_queue:
+            return
+        start = float(silence.start or 0.0)
+        if self._batch_close_signalled_for == start and self._batch_idle_signalled_for == start:
+            return
+        silence_ms = (now_sample / self.sample_rate - start) * 1000.0
+        if self._batch_close_signalled_for != start and silence_ms >= BATCH_CLOSE_MIN_SILENCE_MS:
+            self._batch_close_signalled_for = start
+            await self.transcription_queue.put(BatchCloseSignal(speech_end_ms=round(start * 1000.0)))
+        if self._batch_idle_signalled_for != start and silence_ms >= BATCH_IDLE_CLOSE_SILENCE_MS:
+            self._batch_idle_signalled_for = start
+            await self.transcription_queue.put(BatchCloseSignal(speech_end_ms=round(start * 1000.0), force=True))
 
     async def _push_silence_event(self) -> None:
         if self.transcription_queue:
@@ -409,7 +614,14 @@ class AudioProcessor:
                 # tot de eind-flush bij Stop (die wél een eigen fallback heeft en daarom
                 # per ongeluk goed bleef gaan). Herstel de offset naar de echte absolute
                 # positie in de sessie zodat tijdstempels doorlopend blijven.
-                if hasattr(base_asr, "state") and hasattr(base_asr.state, "cumulative_time_offset"):
+                # Live-klok opnieuw aan de audioklok koppelen (één ijkpunt, zie
+                # SimulStreamingOnlineProcessor._reanchor_live_clock). Voorheen werd hier
+                # cumulative_time_offset = state.end_buffer gezet NAAST een al gevulde
+                # global_time_offset -- een derde, afwijkende reconstructie van de live-
+                # tijd (live-test 2026-11-15).
+                if hasattr(self.transcription, "_reanchor_live_clock"):
+                    self.transcription._reanchor_live_clock(f"hard_reset:{reason}")
+                elif hasattr(base_asr, "state") and hasattr(base_asr.state, "cumulative_time_offset"):
                     _diag_restore_value = float(getattr(self.state, "end_buffer", 0.0) or 0.0)
                     base_asr.state.cumulative_time_offset = _diag_restore_value
                     logger.info(
@@ -540,6 +752,7 @@ class AudioProcessor:
             "start_ms": int(window_start_ms),
             "end_ms": int(window_end_ms),
             "reason": reason,
+            "start_at_silence": bool(self._batch_window_start_at_silence),
             "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
         
@@ -571,12 +784,16 @@ class AudioProcessor:
                 pass
         return int(fallback_ms)
 
-    async def _batch_on_silence_boundary(self, stream_time_ms: int, boundary: str) -> None:
+    async def _batch_on_silence_boundary(
+        self, stream_time_ms: int, boundary: str, speech_end_ms: Optional[int] = None,
+        force: bool = False,
+    ) -> None:
         """
         Stap 1: 30s hard-grens, stilte is afrondingshint.
         We proberen te sluiten op een stilte-boundary:
-        - boundary = "silence_start"  (preferred)
-        - boundary = "silence_end"    (fallback)
+        - boundary = "silence_confirmed" (preferred: stilte duurt >= BATCH_CLOSE_MIN_SILENCE_MS)
+        - boundary = "silence_end"       (vangnet, alleen na een stilte van die lengte)
+        Nooit meer op "silence_start": dat was ook een ademhaling van 100 ms.
         """
 
         if self._batch_window_start_ms is None:
@@ -588,9 +805,23 @@ class AudioProcessor:
 
         window_start_ms = int(self._batch_window_start_ms)
 
-        # Einde van spraak is leidend
-        window_end_ms = self._get_last_speech_end_ms(fallback_ms=stream_time_ms)
+        # Einde van spraak is leidend. Bij voorkeur uit de AUDIO (begin van de
+        # VAD-stilte, PCM-tijdbasis); het laatste live-token loopt achter en gaf
+        # vensters die midden in de zin eindigden (zie BatchCloseSignal).
+        # NOOIT terugvallen op de live-tokenklok: die loopt op een trage GPU voor op de
+        # audio (bewezen 2026-11-17, RTX 2000 Ada: venster 294141..330217 ms in een
+        # opname van 291.7 s -> voorbij de WAV -> [BATCH][SKIP] -> zinnen weg). Zegt de
+        # audio dat er sinds het vensterbegin geen nieuwe spraak is, dan valt er niets te
+        # sluiten. En een venster eindigt nooit voorbij de audio die er werkelijk is.
+        if speech_end_ms is None or speech_end_ms <= window_start_ms:
+            return
+        window_end_ms = min(int(speech_end_ms), int(stream_time_ms))
         window_len_ms = window_end_ms - window_start_ms
+
+        # 0) Gedwongen sluiting na lange stilte (BATCH_IDLE_CLOSE_SILENCE_MS): ook als het
+        #    venster de minimumlengte nog niet haalde, mits er spraak in zat.
+        if force and window_len_ms >= BATCH_IDLE_CLOSE_MIN_SPEECH_MS:
+            self._batch_ready_to_close = True
 
         # 1) Markeer ready zodra target gehaald is
         if (not self._batch_ready_to_close) and (window_len_ms >= BATCH_TARGET_WINDOW_MS):
@@ -613,8 +844,8 @@ class AudioProcessor:
             )
             return
 
-        # Enqueue alleen als window ook echt lang genoeg is
-        if window_len_ms < BATCH_TARGET_WINDOW_MS:
+        # Enqueue alleen als window ook echt lang genoeg is (behalve bij gedwongen sluiting)
+        if window_len_ms < BATCH_TARGET_WINDOW_MS and not (force and window_len_ms >= BATCH_IDLE_CLOSE_MIN_SPEECH_MS):
             logger.info(
                 f"[BATCH][WINDOW] ready_to_close but len too short: {window_len_ms/1000.0:.2f}s"
             )
@@ -628,8 +859,9 @@ class AudioProcessor:
             reason=boundary
         )
 
-        # Advance window
+        # Advance window -- volgend venster begint op het einde van de spraak
         self._batch_window_start_ms = window_end_ms
+        self._batch_window_start_at_silence = True
         self._batch_ready_to_close = False
         self._batch_ready_at_ms = None
 
@@ -644,12 +876,10 @@ class AudioProcessor:
 
             window_start_ms = int(self._batch_window_start_ms)
 
-            # Neem het meest betrouwbare einde van de al verwerkte audio
-            state_end_buffer_ms = int(round(float(self.state.end_buffer) * 1000.0)) if getattr(self, "state", None) else 0
-            last_speech_end_ms = self._get_last_speech_end_ms(fallback_ms=state_end_buffer_ms)
-
-            # Kies speech-end als die er is, anders de buffer-end
-            window_end_ms = max(last_speech_end_ms, state_end_buffer_ms)
+            # Einde = alle ontvangen audio (PCM-klok), niet de live-klok (end_buffer /
+            # laatste token): die kan voorlopen op de audio en gaf vensters voorbij de WAV
+            # (zie _batch_on_silence_boundary). Bij Stop is de WAV compleet.
+            window_end_ms = int(round(self.total_pcm_samples / float(self.sample_rate) * 1000.0))
 
             if window_end_ms <= window_start_ms:
                 logger.info(
@@ -692,6 +922,7 @@ class AudioProcessor:
 
             # Advance zodat cleanup/latere stop niet opnieuw hetzelfde stukje pakt
             self._batch_window_start_ms = window_end_ms
+            self._batch_window_start_at_silence = False  # Pauze kan midden in spraak vallen
             self._batch_ready_to_close = False
             self._batch_ready_at_ms = None
 
@@ -776,9 +1007,53 @@ class AudioProcessor:
             logger.warning(f"[PAUSE][FLUSH] live decoder reset failed: {e}")
         logger.info(f"[PAUSE][FLUSH] channel={self.channel_id} session paused, segment/window flushed")
 
+    async def mark_discontinuity(self, reason: str) -> None:
+        """Harde naad in de opname: na een onderbreking met ontbrekende audio (pagina
+        ververst tijdens een storing) sluit de audio die nu komt direct aan op de audio
+        van vóór de storing, terwijl er een stuk gehoor tussen ontbreekt. Live-buffer en
+        batch-venster mogen niet over die naad heen lopen: anders maakt Whisper van het
+        begin van een zin ervoor en het eind van een andere erna één schijnbaar
+        doorlopende zin (live-test 2026-11-19). Zelfde afsluiting als bij Pauze, maar
+        het venster eindigt hier altijd precies op de naad, ook als het restje kort is."""
+        while self.pcm_buffer:
+            await self.handle_pcm_data(force=True)
+        cut_ms = int(round(self.total_pcm_samples / float(self.sample_rate) * 1000.0))
+        # Vóór de flush registreren: het staartvenster dat _pause_flush in de wachtrij
+        # zet, moet de naad al als bovengrens zien.
+        self.add_seam(cut_ms)
+        await self._pause_flush()
+        start_ms = self._batch_window_start_ms
+        if start_ms is not None and cut_ms > int(start_ms):
+            # _flush_final_batch_tail slaat restjes < 300 ms over; hier toch afsluiten
+            # zodat het volgende venster op de naad begint.
+            await self._enqueue_batch_window(int(start_ms), cut_ms, reason="discontinuity")
+            self._batch_last_close_end_ms = cut_ms
+        self._batch_window_start_ms = cut_ms
+        # Begin op de naad: geen linkercontext (die zou audio van vóór de onderbreking
+        # meedecoderen -- e2e 2026-11-19: pad_left=600 ms, zin-start 600 ms vóór de naad).
+        # _seam_bounds begrenst dat ook voor herhaal-/rewind-paden.
+        self._batch_window_start_at_silence = True
+        self._batch_ready_to_close = False
+        self._batch_ready_at_ms = None
+        logger.info(f"[SESSION][NAAD] channel={self.channel_id} naad op {cut_ms} ms ({reason})")
+
+    def add_seam(self, ms: int) -> None:
+        ms = int(ms)
+        if ms > 0 and ms not in self._seams_ms:
+            self._seams_ms.append(ms)
+            self._seams_ms.sort()
+
+    def _seam_bounds(self, start_ms: int, end_ms: int) -> Tuple[int, Optional[int]]:
+        """(ondergrens, bovengrens) voor audio rond venster start_ms..end_ms: de laatste
+        naad op of vóór start_ms en de eerste naad op of na end_ms (None = geen)."""
+        lo = max([s for s in self._seams_ms if s <= start_ms], default=0)
+        hi = min([s for s in self._seams_ms if s >= end_ms], default=None)
+        return lo, hi
+
     async def transcription_processor(self) -> None:
         """Process audio chunks for transcription."""
-        cumulative_pcm_duration_stream_time = 0.0
+        # Bij hervatten loopt de stroomtijd door vanaf het einde van de bestaande WAV.
+        cumulative_pcm_duration_stream_time = self._resume_samples / self.sample_rate
         
         while True:
             try:
@@ -822,16 +1097,10 @@ class AudioProcessor:
                         except Exception as e:
                             logger.warning(f"[LIVE] start_silence failed: {e}")
                             new_tokens = []
-                        # ===== Stap 1: batch windowing proberen te sluiten op silence-start =====
-                        # Loopt altijd, ook als start_silence hierboven faalde.
-                        try:
-                            stream_time_ms = int(round(cumulative_pcm_duration_stream_time * 1000.0))
-                            await self._batch_on_silence_boundary(
-                                stream_time_ms=stream_time_ms,
-                                boundary="silence_start"
-                            )
-                        except Exception as e:
-                            logger.warning(f"[BATCH][WINDOW] silence-start handler failed: {e}")
+                        # Batch-venster sluit hier bewust NIET meer: bij het begin van
+                        # een stilte is nog niet bekend of het een ademhaling (100 ms)
+                        # of een echte pauze is. Sluiten gebeurt bij BatchCloseSignal
+                        # (stilte >= BATCH_CLOSE_MIN_SILENCE_MS), zie hieronder.
 
                     if item.has_ended:
                         # Einde van stilte
@@ -845,15 +1114,20 @@ class AudioProcessor:
                             self.state.tokens[-1].end if self.state.tokens else 0
                         )
 
-                        # ===== Stap 1: batch windowing sluiten op silence-end (los van decoder reset) ===== 
-                        try:
-                            stream_time_ms = int(round(cumulative_pcm_duration_stream_time * 1000.0))
-                            await self._batch_on_silence_boundary(
-                                stream_time_ms=stream_time_ms,
-                                boundary="silence_end"
-                           )
-                        except Exception as e:
-                           logger.warning(f"[BATCH][WINDOW] silence-end handler failed: {e}")
+                        # Vangnet: sluit bij silence-end alleen als de stilte een echte
+                        # pauze was. Meestal is het venster dan al gesloten via
+                        # BatchCloseSignal; de duplicate-close-guard in
+                        # _batch_on_silence_boundary() voorkomt een tweede close.
+                        if (item.duration or 0.0) * 1000.0 >= BATCH_CLOSE_MIN_SILENCE_MS:
+                            try:
+                                stream_time_ms = int(round(cumulative_pcm_duration_stream_time * 1000.0))
+                                await self._batch_on_silence_boundary(
+                                    stream_time_ms=stream_time_ms,
+                                    boundary="silence_end",
+                                    speech_end_ms=round(float(item.start or 0.0) * 1000.0),
+                                )
+                            except Exception as e:
+                                logger.warning(f"[BATCH][WINDOW] silence-end handler failed: {e}")
 
                         # Voor nu géén harde live reset op normale stilte.
                         # We willen de doorlopende live transcriptie intact houden
@@ -873,6 +1147,19 @@ class AudioProcessor:
                         current_audio_processed_upto,
                         stream_time_end_of_current_pcm
                     )
+                elif isinstance(item, BatchCloseSignal):
+                    # Stilte duurt nu lang genoeg: echte pauze -> venster mag sluiten.
+                    try:
+                        stream_time_ms = int(round(cumulative_pcm_duration_stream_time * 1000.0))
+                        await self._batch_on_silence_boundary(
+                            stream_time_ms=stream_time_ms,
+                            boundary="silence_idle" if item.force else "silence_confirmed",
+                            speech_end_ms=item.speech_end_ms,
+                            force=item.force,
+                        )
+                    except Exception as e:
+                        logger.warning(f"[BATCH][WINDOW] silence-confirmed handler failed: {e}")
+                    continue
                 elif isinstance(item, ChangeSpeaker):
                     self.transcription.new_speaker(item)
                     continue
@@ -900,6 +1187,7 @@ class AudioProcessor:
                                         )
 
                                     self._batch_window_start_ms = window_end_ms
+                                    self._batch_window_start_at_silence = False
                                     self._batch_ready_to_close = False
                                     self._batch_ready_at_ms = None
                         except Exception as e:
@@ -911,13 +1199,32 @@ class AudioProcessor:
                     self._decode_in_progress = True
                     self._decode_in_progress_since = time()
                     _diag_process_iter_start = time()  # [DIAG][LIVE_PERF], zie live-lag-onderzoek
+                    decode_task = asyncio.ensure_future(asyncio.to_thread(self.transcription.process_iter))
                     try:
+                        # shield(): bij een time-out blijft decode_task bestaan, zodat we
+                        # hieronder kunnen wachten tot de thread echt klaar is.
                         new_tokens, current_audio_processed_upto = await asyncio.wait_for(
-                            asyncio.to_thread(self.transcription.process_iter),
+                            asyncio.shield(decode_task),
                             timeout=15.0
                         )
                     except asyncio.TimeoutError:
-                        logger.warning("[LIVE][TIMEOUT] process_iter exceeded 15s — forcing decoder reset")
+                        logger.warning("[LIVE][TIMEOUT] process_iter exceeded 15s — stop de decodeerlus, dan reset")
+                        # De thread loopt door (asyncio kan hem niet stoppen). Eerst de
+                        # decodeerlus laten stoppen en WACHTEN tot hij klaar is; pas dan
+                        # resetten. Voorheen liep de reset parallel aan de nog draaiende
+                        # infer() -> beschadigde kv-cache, daarna faalde elke stap
+                        # ('size of tensor a (6) must match ... (4)'), live dood
+                        # (live-test 2026-11-15).
+                        live_model = getattr(self.transcription, "model", None)
+                        if live_model is not None:
+                            live_model.abort_requested = True
+                        try:
+                            await decode_task
+                        except Exception as e:
+                            logger.warning(f"[LIVE][TIMEOUT] afgebroken decodeerstap eindigde met fout: {e}")
+                        finally:
+                            if live_model is not None:
+                                live_model.abort_requested = False
                         await asyncio.to_thread(self._hard_reset_live_decoder, "process_iter_timeout")
                         new_tokens = []
                         current_audio_processed_upto = self.state.end_buffer
@@ -1350,6 +1657,12 @@ class AudioProcessor:
         if self._wav_writer is not None:
             return
 
+        if self._resume_samples and self._wav_path is not None and self._wav_path.exists():
+            # Hervatten: achteraan de bestaande WAV verder schrijven.
+            self._wav_writer = _AppendingWavWriter(self._wav_path)
+            logger.info(f"[SESSION WAV] Resuming {self._wav_path} at {self._resume_samples} frames")
+            return
+
         ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
         filename = f"session_{self.session_id}_{self.channel_id}_{ts}.wav"
         self._wav_path = self.recordings_dir / filename
@@ -1560,8 +1873,12 @@ class AudioProcessor:
                 live_text = " ".join(live_parts).strip()
 
                 # 2) Decode audio slice met padding (FO)
-                decode_start_ms = max(0, start_ms - BATCH_CONTEXT_PAD_LEFT_MS)
+                pad_left_ms = 0 if job.get("start_at_silence") else BATCH_CONTEXT_PAD_LEFT_MS
+                seam_lo_ms, seam_hi_ms = self._seam_bounds(start_ms, end_ms)
+                decode_start_ms = max(seam_lo_ms, start_ms - pad_left_ms)
                 decode_end_ms   = end_ms + BATCH_CONTEXT_PAD_RIGHT_MS
+                if seam_hi_ms is not None:
+                    decode_end_ms = min(decode_end_ms, seam_hi_ms)
 
                 # Synchrone I/O (flush+fsync+wave-read) hoort niet rechtstreeks op de
                 # gedeelde event loop -- _batch_worker() draait als asyncio.create_task
@@ -1595,6 +1912,18 @@ class AudioProcessor:
                         f"[BATCH][SKIP] job={job['job_id']} empty/invalid wav slice "
                         f"decode={decode_start_ms}..{decode_end_ms}"
                     )
+                    # Net als WINDOW_REWIND hieronder: dit bereik is NIET afgehandeld. Zet de
+                    # start van het volgende venster terug zodat het later alsnog gedecodeerd
+                    # wordt (voorheen: voorgoed overgeslagen). Alleen als er nog geen nieuwer
+                    # venster overheen is gegaan.
+                    if self._batch_window_start_ms == end_ms:
+                        logger.info(
+                            f"[BATCH][WINDOW_REWIND] job={job['job_id']} start teruggezet van "
+                            f"{end_ms}ms naar {start_ms}ms (venster lag voorbij de WAV)"
+                        )
+                        self._batch_window_start_ms = start_ms
+                        self._batch_window_start_at_silence = bool(job.get("start_at_silence"))
+                        self._batch_last_close_end_ms = start_ms
                     # Geen batch-decode mogelijk (venster wijst voorbij de daadwerkelijk
                     # opgenomen WAV, zie [DIAG][WAV_DRIFT]). Dit venster verdween voorheen
                     # volledig uit het opgeslagen transcript, zelfs als er wél live-tekst
@@ -1647,12 +1976,23 @@ class AudioProcessor:
                     _lang_override,
                     getattr(self.batch_asr, "language", None),
                 )
+                # VAD-context voor de dekkingscontrole: de BATCH_VAD_CONTEXT_MS audio vóór
+                # het gedecodeerde stuk (alleen voor spraakdetectie, wordt niet gedecodeerd).
+                vad_ctx_f32 = None
+                if decode_start_ms > seam_lo_ms and BATCH_VAD_CONTEXT_MS > 0:
+                    vad_ctx_f32, _ = await asyncio.to_thread(
+                        self._read_wav_slice_float32,
+                        max(seam_lo_ms, decode_start_ms - BATCH_VAD_CONTEXT_MS), decode_start_ms,
+                    )
                 _batch_perf_t0 = time()
                 result = await asyncio.to_thread(
                     self.batch_asr.transcribe,
                     audio_f32,
                     word_timestamps=True,
                     language_override=_lang_override,
+                    # linkermarge hoort bij het vorige venster: geen dekkingscontrole daar
+                    coverage_start_s=(start_ms - decode_start_ms) / 1000.0,
+                    vad_context_f32=vad_ctx_f32,
                 )
                 logger.info(
                     f"[DIAG][BATCH_PERF] job={job['job_id']} transcribe_duration="
@@ -1675,64 +2015,51 @@ class AudioProcessor:
                 # HALLUCINATION_PATTERNS komt uit simul_whisper.backend -- gedeeld met
                 # evaluate_batch_segment() hieronder en met "Ververs Transcriptie", zodat
                 # deze lijst nooit tussen de twee paden uiteen kan lopen.
+                # Niet meer verwijderen (V4, zie backend.mark_unreliable): de plek blijft
+                # als onbevestigde regel "[geen betrouwbare tekst]" staan, terugluisterbaar.
                 if sentence_segments:
-                    clean_sentences = [
-                        s for s in sentence_segments
-                        if not any(p in (s.get("text") or "") for p in HALLUCINATION_PATTERNS)
-                    ]
-                    if len(clean_sentences) < len(sentence_segments):
-                        removed = len(sentence_segments) - len(clean_sentences)
+                    marked = [mark_unreliable(s) for s in sentence_segments]
+                    n_marked = sum(1 for s in marked if s.get("unreliable"))
+                    if n_marked:
                         logger.info(
-                            f"[BATCH][FILTER] job={job['job_id']} "
-                            f"removed {removed} hallucination sentence(s) "
-                            f"from {len(sentence_segments)} → {len(clean_sentences)} clean"
+                            f"[BATCH][FILTER] job={job['job_id']} {n_marked} hallucinatie-zin(nen) "
+                            f"gemarkeerd als '{UNRELIABLE_TEXT_MARKER}': "
+                            f"{[(round(s['start'], 2), round(s['end'], 2), s['hallucination_text'][:40]) for s in marked if s.get('unreliable')]}"
                         )
-                        sentence_segments = clean_sentences
-                        batch_txt = " ".join(s["text"] for s in clean_sentences).strip()
+                        sentence_segments = marked
+                        batch_txt = " ".join(s["text"] for s in marked if not s.get("unreliable")).strip()
 
                 logger.info(
                     f"[BATCH][TEXT][DBG] job={job['job_id']} "
                     f"len_live={len(live_text)} len_batch={len(batch_txt)}"
                 )
 
-                # 3) CONFIDENCE-based accept policy -- kernbeslissing gedeeld via
-                # evaluate_batch_segment() (simul_whisper/backend.py), zodat dit pad en
-                # "Ververs Transcriptie" nooit uiteenlopende drempels kunnen krijgen.
-                use_batch_as_final = False
-
-                if batch_txt:
-                    # --- Fix 2: ruimere no_speech_prob-drempel voor korte end-of-stream fragmenten ---
-                    # FasterWhisper rapporteert structureel hoge no_speech_prob (0.85+) voor
-                    # korte clips aan het einde van een sessie, ook bij echte spraak. Dit is
-                    # een eigenaardigheid van het venster-getriggerde (incrementele) pad --
-                    # geen onderdeel van de gedeelde kernfunctie.
-                    audio_duration_s = (end_ms - start_ms) / 1000.0
-                    no_speech_threshold = (
-                        0.95 if (reason == "end_of_stream" and audio_duration_s < 8.0) else 0.6
-                    )
-                    use_batch_as_final, _reject_reason = evaluate_batch_segment(
-                        batch_avg_logprob, batch_compression, result.get("no_speech_prob"),
-                        batch_txt, no_speech_threshold=no_speech_threshold,
-                    )
-                    if not use_batch_as_final:
+                # 3) Keuring PER ZIN via gate_batch_sentence() -- exact dezelfde functie als
+                # "Ververs Transcriptie", zodat beide paden nooit uiteen kunnen lopen.
+                # Voorheen: één oordeel over het hele venster (gemiddelde no_speech_prob);
+                # in een live-test (2026-11-15) ging zo een venster van 31 s met 10 prima
+                # zinnen volledig verloren door een paar korte, onduidelijke fragmenten.
+                # Net als bij "Ververs Transcriptie": een goedgekeurde zin krijgt een
+                # vinkje (text_batch), een afgekeurde zin blijft zichtbaar maar
+                # onbevestigd (text_batch=None); bekende hallucinatiepatronen zijn
+                # hierboven al per zin verwijderd.
+                sentence_decisions = []  # [(sent, accepted, reason)]
+                for sent in sentence_segments:
+                    ok, why = gate_batch_sentence(sent)
+                    sentence_decisions.append((sent, ok, why))
+                    if not ok:
                         logger.warning(
-                            f"[BATCH][REJECTED] job={job['job_id']} "
-                            f"logprob={batch_avg_logprob} "
-                            f"compr={batch_compression} "
-                            f"no_speech_prob={result.get('no_speech_prob')} "
-                            f"threshold={no_speech_threshold} "
-                            f"reason={_reject_reason} "
-                            f"text='{batch_txt[:80]}'"
+                            f"[BATCH][REJECTED] job={job['job_id']} zin "
+                            f"{sent.get('start')}..{sent.get('end')}s reason={why} "
+                            f"logprob={sent.get('avg_logprob')} compr={sent.get('compression_ratio')} "
+                            f"text='{(sent.get('text') or '')[:80]}'"
                         )
-                # Als batch niet vertrouwd wordt, val terug op live -- maar NOOIT op de
-                # net-afgewezen batch_txt zelf. "Afgewezen" moet ook echt niets betekenen:
-                # als er dan ook geen live-tekst is (bv. omdat de cross-kanaal anti-lek-gate
-                # dit venster grotendeels onderdrukte), is er simpelweg niets betrouwbaars
-                # om te tonen. De oude "anders batch"-fallback liet precies het net
-                # afgewezen, gehallucineerde venster alsnog zien -- het tegenovergestelde
-                # van wat een confidence-gate hoort te doen.
-                if use_batch_as_final:
-                    final_txt = batch_txt
+                accepted_txt = " ".join(s_["text"] for s_, ok, _ in sentence_decisions if ok).strip()
+                use_batch_as_final = bool(accepted_txt)
+                # Zonder zinnen (lege batch-uitkomst) val terug op live -- nooit op een
+                # verzonnen tekst.
+                if sentence_decisions:
+                    final_txt = " ".join(s_["text"] for s_, _, _ in sentence_decisions).strip()
                 else:
                     final_txt = live_text
 
@@ -1751,7 +2078,7 @@ class AudioProcessor:
                         window_start_ms=start_ms,
                         window_end_ms=real_window_end_ms,
                         text_final=final_txt,
-                        text_batch=(batch_txt if (use_batch_as_final and batch_txt) else None),
+                        text_batch=(accepted_txt or None),
                         speaker=-1,
                     )
                     # Het geplande end_ms lag verder dan wat er echt gedecodeerd is
@@ -1769,6 +2096,10 @@ class AudioProcessor:
                             f"(WAV bevatte nog niet alles op decodeermoment)"
                         )
                         self._batch_window_start_ms = real_window_end_ms
+                        self._batch_window_start_at_silence = False
+                        # anders blokkeert de duplicate-close-guard het venster dat het
+                        # niet-gedecodeerde stuk alsnog moet ophalen
+                        self._batch_last_close_end_ms = real_window_end_ms
 
                 logger.info(
                     f"[BATCH][APPLY][DBG] job={job['job_id']} group_id={group_id} "
@@ -1780,18 +2111,22 @@ class AudioProcessor:
                 # Als de emit mislukt (bijv. WebSocket disconnect) wordt de batch_group
                 # alsnog opgepikt door de eerstvolgende reguliere FrontData-emissie.
                 try:
-                    if use_batch_as_final and sentence_segments:
-                        # Meerdere klikbare zinnen met eigen tijdstempels
-                        for i, sent in enumerate(sentence_segments):
+                    if sentence_decisions:
+                        # Elke zin klikbaar met eigen tijdstempel; vinkje alleen als
+                        # de zin zelf is goedgekeurd.
+                        for i, (sent, ok, _why) in enumerate(sentence_decisions):
                             sent_start_ms = int(round(sent["start"] * 1000)) + decode_start_ms
                             sent_end_ms = int(round(sent["end"] * 1000)) + decode_start_ms + 300  # 300ms buffer
+                            if seam_hi_ms is not None:
+                                # de buffer mag niet in audio van na een onderbreking vallen
+                                sent_end_ms = min(sent_end_ms, seam_hi_ms)
                             sent_id = f"{group_id}_s{i}"
                             upd = SegmentUpdate(
                                 id=sent_id,
                                 state="FINAL",
                                 start_ms=sent_start_ms,
                                 end_ms=sent_end_ms,
-                                text_batch=sent["text"],
+                                text_batch=(sent["text"] if ok else None),
                                 text_final=sent["text"],
                                 is_final=(reason == "end_of_stream"),
                             )
@@ -1803,7 +2138,7 @@ class AudioProcessor:
                             state="FINAL",
                             start_ms=start_ms,
                             end_ms=real_window_end_ms,
-                            text_batch=(batch_txt if (use_batch_as_final and batch_txt) else None),
+                            text_batch=(accepted_txt or None),
                             text_final=final_txt,
                             is_final=(reason == "end_of_stream"),
                         )
@@ -1817,13 +2152,40 @@ class AudioProcessor:
                 logger.info(
                     f"[BATCH][WORKER] BATCHGROUP overwrite id={group_id} job={job['job_id']} "
                     f"window={start_ms}..{end_ms} "
-                    f"pad_left={BATCH_CONTEXT_PAD_LEFT_MS}ms "
+                    f"pad_left={pad_left_ms}ms "
                     f"pad_right={BATCH_CONTEXT_PAD_RIGHT_MS}ms "
                     f"use_batch={use_batch_as_final} reason={reason}"
                 )
 
             except Exception as e:
                 logger.warning(f"[BATCH][WORKER] error: {e}")
+                # Een mislukt venster mag nooit stil verdwijnen (bewezen 2026-11-18, RTX 2000
+                # Ada 16 GB: 'CUDA failed with error out of memory' in 2 vensters -> 179-247 s
+                # nooit gedecodeerd -> 18 zinnen onzichtbaar weg). Eerst opnieuw proberen
+                # (geheugen kan intussen vrij zijn); lukt dat niet, dan de venster-start
+                # terugzetten zodat het volgende venster dit stuk alsnog meeneemt.
+                if isinstance(job, dict):
+                    n = int(job.get("_attempt", 0))
+                    if n < BATCH_JOB_MAX_RETRIES:
+                        logger.warning(
+                            f"[BATCH][RETRY] job={job.get('job_id')} venster="
+                            f"{job.get('start_ms')}..{job.get('end_ms')} poging {n + 2} na fout"
+                        )
+                        await asyncio.sleep(BATCH_JOB_RETRY_DELAY_S)
+                        await self._batch_queue.put(dict(job, _attempt=n + 1))
+                    else:
+                        logger.error(
+                            f"[BATCH][FAILED] job={job.get('job_id')} venster="
+                            f"{job.get('start_ms')}..{job.get('end_ms')} na {n + 1} pogingen mislukt"
+                        )
+                        if self._batch_window_start_ms == int(job["end_ms"]):
+                            logger.info(
+                                f"[BATCH][WINDOW_REWIND] job={job.get('job_id')} start teruggezet "
+                                f"van {job['end_ms']}ms naar {job['start_ms']}ms (venster mislukt)"
+                            )
+                            self._batch_window_start_ms = int(job["start_ms"])
+                            self._batch_window_start_at_silence = bool(job.get("start_at_silence"))
+                            self._batch_last_close_end_ms = int(job["start_ms"])
             finally:
                 self._batch_queue.task_done()
                 self._batch_job_active = False
@@ -1905,17 +2267,24 @@ class AudioProcessor:
 
         if not self.beg_loop:
             self.beg_loop = time()
-            self.current_silence = Silence(start=0.0, is_starting=True)
+            resume_s = self._resume_samples / self.sample_rate
+            self.current_silence = Silence(start=resume_s, is_starting=True)
             self.tokens_alignment.beg_loop = self.beg_loop
-            # Batch window starts at t=0 for this session
-            self._batch_window_start_ms = 0
+            # Batch window starts at t=0 for this session (bij hervatten: einde bestaande WAV)
+            self._batch_window_start_ms = int(round(resume_s * 1000.0))
+            self._batch_window_start_at_silence = True
 
         if not message:
             logger.info("Empty audio message received, initiating stop sequence.")
 
             # Zorg dat eventueel resterende PCM eerst nog naar de pipeline én WAV gaat
-            if self.pcm_buffer:
-                await self.handle_pcm_data()
+            # (handle_pcm_data verwerkt per aanroep max. max_bytes_per_sec; force voor het
+            # laatste restje onder de minimale hoeveelheid).
+            while self.pcm_buffer:
+                before = len(self.pcm_buffer)
+                await self.handle_pcm_data(force=True)
+                if len(self.pcm_buffer) >= before:
+                    break
 
             # Markeer stop pas hierna
             self.is_stopping = True
@@ -2022,9 +2391,11 @@ class AudioProcessor:
         # blijft de rest van de mask True: fail-open, nooit fail-closed.
         return mask
 
-    async def handle_pcm_data(self) -> None:
-        # Process when enough data
-        if len(self.pcm_buffer) < self.bytes_per_sec:
+    async def handle_pcm_data(self, force: bool = False) -> None:
+        # Process when enough data. force=True (bij Stop): ook een restje kleiner dan
+        # bytes_per_sec verwerken -- anders kwam de laatste fractie audio nooit in de WAV
+        # (e2e 2026-11-19: WAV 36-77 ms korter dan verstuurd; audio is het bewijs).
+        if len(self.pcm_buffer) < self.bytes_per_sec and not force:
             return
 
         if len(self.pcm_buffer) > self.max_bytes_per_sec:
@@ -2074,11 +2445,18 @@ class AudioProcessor:
 
         if res is not None:
             if "start" in res and self.current_silence:
+                self._diag_feed["sil_end"] += 1
                 await self._end_silence()
 
             if "end" in res and not self.current_silence:
+                self._diag_feed["sil_begin"] += 1
+                # VAC telt samples vanaf zijn eigen start; bij hervatten is dat het einde
+                # van de bestaande WAV -> naar de absolute audioklok omrekenen.
+                vac_end = res.get("end")
+                if vac_end is not None:
+                    vac_end += self._resume_samples
                 pre_silence_chunk = self._slice_before_silence(
-                    asr_pcm_array, chunk_sample_start, res.get("end")
+                    asr_pcm_array, chunk_sample_start, vac_end
                 )
                 if pre_silence_chunk is not None and pre_silence_chunk.size > 0:
                     await self._enqueue_active_audio(pre_silence_chunk)
@@ -2086,7 +2464,9 @@ class AudioProcessor:
 
         if not self.current_silence:
             await self._enqueue_active_audio(asr_pcm_array)
-
+        else:
+            await self._maybe_signal_batch_close(chunk_sample_end)
+        self._diag_log_feed(num_samples, gate_mask, asr_pcm_array, chunk_sample_end)
 
         self.total_pcm_samples = chunk_sample_end
 

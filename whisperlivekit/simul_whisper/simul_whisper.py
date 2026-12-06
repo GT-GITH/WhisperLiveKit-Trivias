@@ -29,6 +29,46 @@ from .token_buffer import TokenBuffer
 DEC_PAD = 50257
 logger = logging.getLogger(__name__)
 
+# Bovengrens voor nieuwe TEKST-tokens per seconde audio in één infer()-aanroep (zie de
+# lusbeveiliging in infer()). Whisper's eigen maximum: n_text_ctx // 2 = 224 tokens per
+# 30 s-venster ~ 7.5/s; normale spraak ligt rond 3-7/s.
+MAX_TEXT_TOKENS_PER_S = 8
+
+# A/B-schakelaars voor het live-buffer-onderzoek (2026-11-17). Standaard ongewijzigd.
+# Commit 7095524 (maart 2026) maakte de rewind-detectie gevoeliger (200 -> 120 frames)
+# EN verving de oorspronkelijke afhandeling ("omit": alleen de tokens van deze stap
+# weggooien) door een volledige reset die tot 30 s audio + alle context weggooit.
+#   TRIVIAS_LIVE_REWIND=reset (standaard, huidig) | omit (oorspronkelijk SimulStreaming)
+#   TRIVIAS_LIVE_REWIND_FRAMES=<n>  drempel in frames (leeg = config.rewind_threshold)
+LIVE_REWIND_MODE = os.environ.get("TRIVIAS_LIVE_REWIND", "reset")
+LIVE_REWIND_FRAMES = int(os.environ.get("TRIVIAS_LIVE_REWIND_FRAMES", "0") or 0)
+# A/B live-haperen (2026-11-18): "geen spraak, stop" vuurde 345 van 353 keer midden in
+# echte spraak (yt4/yt2, p mediaan 0.63-0.65 bij drempel 0.5). Leeg = config.nonspeech_prob
+# (0.5, ongewijzigd); >1.0 = uit (de VAC filtert stilte al voor de decoder).
+LIVE_NONSPEECH_PROB = (float(os.environ["TRIVIAS_LIVE_NONSPEECH_PROB"])
+                       if os.environ.get("TRIVIAS_LIVE_NONSPEECH_PROB") else None)
+# Live-start (live-test 2026-11-19, sessie ebaacadc): het eerste token van een segment
+# wordt geforceerd (blank/EOT onderdrukt). Op 0.92 s buffer (0.82 s stilte + 0.1 s
+# spraak) koos de decoder ' İ' met logprob -1.96, aandacht op de stilte (frame 6); dat
+# token werd vastgelegd en trok 'İzlediğiniz için teşekkür ederim' mee -- de echte
+# eerste zin verscheen live nooit. Is het eerste token van een nog leeg segment zo
+# onzeker, dan niets vastleggen en op meer audio wachten (zelfde criterium als
+# Whisper's logprob_threshold -1.0). 'off' = uit.
+# Alleen wachten zolang de buffer korter is dan MAX_BUFFER_S: onbegrensd wachten gaf in
+# de A/B (2026-11-19) 13.4 s live-stilte bij de tolk (echte spraak waar Whisper blijvend
+# twijfelt tussen ' De' en ' Ze', logprob ~-1.6). Met grens 2.0 s (A/B C vs A, 6
+# scenario's): definitieve tekst identiek, live gemist 12 -> 11, live-WER opgeteld
+# 2.24 -> 2.01, langste stilte hooguit ~1 s langer. Daarom standaard aan.
+def _env_float_or_off(name: str, default: Optional[float]) -> Optional[float]:
+    v = os.environ.get(name)
+    if v is None or v.strip() == "":
+        return default
+    return None if v.strip().lower() == "off" else float(v)
+
+
+LIVE_FIRST_TOKEN_MIN_LOGPROB = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MIN_LOGPROB", -1.0)
+LIVE_FIRST_TOKEN_MAX_BUFFER_S = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MAX_BUFFER_S", 2.0)
+
 # [DIAG][GPU] (2026-08-23) onderzoek naar sporadisch trage encoder-aanroepen
 # (zie [DIAG][LIVE_PERF] hieronder): op verzoek rechtstreeks in het serverlog
 # opgenomen i.p.v. een losse handmatige `nvidia-smi -l 1`-sessie ernaast nodig
@@ -164,6 +204,12 @@ class AlignAtt:
         # Initialize per-session state
         self.state = DecoderState()
         self._init_state(cfg)
+        # Coöperatief stopsignaal voor de decodeerlus (gezet door audio_processor bij een
+        # time-out). asyncio.wait_for kan de thread waarin infer() draait niet stoppen;
+        # zonder dit signaal liep een vastgelopen infer() door terwijl de time-out-reset
+        # dezelfde decoderstatus al aanpaste -> beschadigde kv-cache en een reeks
+        # 'size of tensor a (6) must match ... (4)'-fouten (live YouTube-test 2026-11-15).
+        self.abort_requested = False
         
     def _init_state(self, cfg: AlignAttConfig):
         """Initialize the per-session decoder state."""
@@ -331,6 +377,12 @@ class AlignAtt:
         else:
             logger.debug("removing all segments.")
             self.state.segments = []
+        # cumulative_time_offset is hierboven op 0 gezet en (een deel van) de buffer is
+        # weg: de tijd van de weggegooide audio zit nergens meer in. Voorheen bleef de
+        # live-klok daardoor tot 30 s per reset achter (live-test 2026-11-15: 50-130 s
+        # achterstand -> live-woorden in al definitieve blokken -> weggesnoeid of midden
+        # tussen de definitieve tekst). De verwerker, die de audioklok kent, ijkt opnieuw.
+        self.state.needs_reanchor = True
 
         # 4) Incomplete hypotheses weggooien
         self.state.pending_incomplete_tokens = []
@@ -365,9 +417,17 @@ class AlignAtt:
         if toks[0].shape[0] == 1:
             toks[0] = toks[0].repeat_interleave(self.cfg.beam_size, dim=0)
 
+        # Positie van <|startoftranscript|> in de prompt die naar het model gaat. Met
+        # context ervoor schuift die op; de no-speech-kans moet op DEZE positie gelezen
+        # worden. Met de oude vaste sot_index (=0) werd bij gevulde context de positie
+        # van <|startofprev|> gelezen -- betekenisloos getal, vaak > 0.5 -> live viel
+        # stil zodra de buffer vol raakte (bewezen 2026-11-15: 233/233 stops bij volle
+        # buffer hadden gevulde context; op de juiste positie p ~ 0.000).
+        self.state.prompt_sot_index = self.state.sot_index
         if not self.state.context.is_empty():
             context_toks = self.state.context.as_tensor_beam(self.cfg.beam_size, device=self.model.device)
             toks = [context_toks] + toks
+            self.state.prompt_sot_index = context_toks.shape[1] + self.state.sot_index
 
         # make it one tensor
         if len(toks) > 1:
@@ -589,19 +649,36 @@ class AlignAtt:
         most_attended_frame = None
 
         token_len_before_decoding = current_tokens.shape[1]
-        
+        # Nog niets vastgelegd in dit segment (alleen de verplichte prompt)?
+        segment_empty = sum(t.shape[1] for t in self.state.tokens[1:]) == 0
+
         l_absolute_timestamps = []
         
         accumulated_cross_attns = []
         
         audio_duration_s = self.segments_len()
-        max_tokens_per_chunk = max(50, int(audio_duration_s * TOKENS_PER_SECOND * 2.0))  # 2x margin, min 50
+        # Lusbeveiliging in TEKST-tokens per seconde audio. Voorheen
+        # audio_duration_s * TOKENS_PER_SECOND * 2 -- maar TOKENS_PER_SECOND is 50 AUDIO-
+        # frames/s (whisper/audio.py), geen teksttokens: bij 30 s buffer een grens van
+        # 3000, die een herhalingslus ('Evet, evet, Evet, evet...', live-test
+        # 2026-11-15, 173 stappen) nooit afkapte vóór de 15 s-time-out. Whisper's eigen
+        # maximum is n_text_ctx // 2 = 224 tokens per 30 s-venster (~7.5/s); hier
+        # MAX_TEXT_TOKENS_PER_S = 8/s, min 20 voor korte buffers.
+        max_tokens_per_chunk = max(20, int(audio_duration_s * MAX_TEXT_TOKENS_PER_S))
         tokens_produced_this_chunk = 0
         _diag_decode_loop_start = time()  # [DIAG][LIVE_PERF], zie loggingregel na de lus
 
         while not completed and current_tokens.shape[1] < self.max_text_len:  # bos is 3 tokens
             tokens_produced_this_chunk += 1
-            
+
+            if self.abort_requested:
+                logger.warning(
+                    f"[LIVE][ABORT] decodeerlus gestopt op verzoek (time-out) na "
+                    f"{tokens_produced_this_chunk - 1} tokens; nieuwe tokens weggegooid"
+                )
+                current_tokens = current_tokens[:, :token_len_before_decoding]
+                break
+
             if tokens_produced_this_chunk > max_tokens_per_chunk:
                 logger.warning(f"[Loop Detection] Too many tokens ({tokens_produced_this_chunk}) for {audio_duration_s:.2f}s audio. Breaking.")
                 current_tokens = current_tokens[:, :token_len_before_decoding]  # Discard all new tokens
@@ -621,10 +698,16 @@ class AlignAtt:
             accumulated_cross_attns.append(cross_attns)
 
             if new_segment and self.tokenizer.no_speech is not None:
-                probs_at_sot = logits[:, self.state.sot_index, :].float().softmax(dim=-1)
+                probs_at_sot = logits[:, self.state.prompt_sot_index, :].float().softmax(dim=-1)
                 no_speech_probs = probs_at_sot[:, self.tokenizer.no_speech].tolist()
-                if no_speech_probs[0] > self.cfg.nonspeech_prob:
-                    logger.info("no speech, stop")
+                if no_speech_probs[0] > (LIVE_NONSPEECH_PROB if LIVE_NONSPEECH_PROB is not None else self.cfg.nonspeech_prob):
+                    # [DIAG][LIVE_NOSPEECH] (2026-11-15, live-stilstand bij muziek): puur
+                    # observerend -- welke kans, over hoeveel buffer-audio, met welke drempel.
+                    logger.info(
+                        f"no speech, stop [DIAG][LIVE_NOSPEECH] p={no_speech_probs[0]:.3f} "
+                        f"drempel={self.cfg.nonspeech_prob} buffer={self.segments_len():.1f}s "
+                        f"offset={self.state.cumulative_time_offset + self.state.global_time_offset:.1f}s"
+                    )
                     break
 
             logits = logits[:, -1, :]  # logits for the last token
@@ -660,6 +743,21 @@ class AlignAtt:
                     logits[cycle_repeats, next_in_cycle[cycle_repeats]] = -np.inf
 
             current_tokens, completed = self.state.token_decoder.update(current_tokens, logits, sum_logprobs)
+
+            if (tokens_produced_this_chunk == 1 and segment_empty and not is_last
+                    and LIVE_FIRST_TOKEN_MIN_LOGPROB is not None
+                    and (LIVE_FIRST_TOKEN_MAX_BUFFER_S is None
+                         or self.segments_len() < LIVE_FIRST_TOKEN_MAX_BUFFER_S)):
+                first_lp = float(sum_logprobs[0].item())
+                if first_lp < LIVE_FIRST_TOKEN_MIN_LOGPROB:
+                    logger.info(
+                        f"[LIVE][FIRST_TOKEN] onzeker begin van segment, wacht op meer audio: "
+                        f"token={self.tokenizer.decode([current_tokens[0, -1].item()])!r} "
+                        f"logprob={first_lp:.2f} drempel={LIVE_FIRST_TOKEN_MIN_LOGPROB} "
+                        f"buffer={self.segments_len():.2f}s"
+                    )
+                    current_tokens = current_tokens[:, :token_len_before_decoding]
+                    break
 
             logger.debug(f"Decoding completed: {completed}, sum_logprobs: {sum_logprobs.tolist()}, tokens: ")
             self.debug_print_tokens(current_tokens)
@@ -707,10 +805,20 @@ class AlignAtt:
                 break
             
             # for some rare cases where the attention fails
-            if not is_last and self.state.last_attend_frame - most_attended_frame > self.cfg.rewind_threshold:
+            if not is_last and self.state.last_attend_frame - most_attended_frame > (LIVE_REWIND_FRAMES or self.cfg.rewind_threshold):
                 if current_tokens.shape[1] > 1 and current_tokens[0, -2] >= DEC_PAD:
                     logger.debug("omit rewinding from special tokens")
                     self.state.last_attend_frame = most_attended_frame
+                elif LIVE_REWIND_MODE == "omit":
+                    # Oorspronkelijke SimulStreaming-afhandeling (vóór 7095524): alleen de
+                    # tokens van DEZE stap weggooien; audiobuffer en context blijven staan.
+                    logger.warning(
+                        f"[rewind detected] current attention pos: {most_attended_frame}, "
+                        f"last attention pos: {self.state.last_attend_frame}; omit this step (mode=omit)"
+                    )
+                    self.state.last_attend_frame = -self.cfg.rewind_threshold
+                    current_tokens = current_tokens[:, :token_len_before_decoding]
+                    break
                 else:
                     logger.warning(
                         f"[rewind detected] current attention pos: {most_attended_frame}, "

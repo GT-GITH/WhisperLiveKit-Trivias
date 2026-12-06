@@ -97,7 +97,9 @@ docker run --gpus all -p 8000:8000 wlk --model large-v3
 - `scripts/determine_alignment_heads.py` — extract alignment heads for custom models
 - `scripts/convert_hf_whisper.py` — convert HuggingFace Whisper format to WLK
 
-There is no test suite in this repository.
+**Tests** (no pytest dependency — each file runs standalone):
+- `python tests/test_*.py` — unit tests for individual modules (cross-channel gate, tokens alignment, translation, NLLB, gehoorverslag).
+- `tests/e2e/` — end-to-end suite: builds scenarios with known reference text from datasets, streams them through the real server exactly like the browser does, and scores WER/CER, missed/spurious segments, live-fallback and timestamp accuracy for both the incremental and the refresh path. Runs on the pod; see `tests/e2e/README.md`.
 
 ## Architecture
 
@@ -137,6 +139,8 @@ Results are merged before transmission. The tradeoff is tuned by `--frame-thresh
 
 `POST /sessions/{id}/refresh_transcript` (`TriviasServer.py`) discards the incrementally-built transcript for every channel of a session and rebuilds it from scratch by feeding the full recorded WAV to `BatchFasterWhisperASR.transcribe_full()` (`simul_whisper/backend.py`) in one call — no live-decoder state (`state.end_buffer`, `cumulative_time_offset`, pause resets) is involved, so this path is immune to the whole class of incremental-pipeline drift bugs. Each faster-whisper segment is gated individually via the shared `evaluate_batch_segment()` (also used by the incremental `_batch_worker()`), then `<wav_stem>.json` is overwritten wholesale. Callable only once a session is stable (Stop, or Pause after sending the `flag=3` WS control frame that flushes the WAV writer). Frontend button: `#refreshButton` (Bediening panel, visible during Pause) and `#refreshPlaybackButton` (session playback view, visible after Stop).
 
+**Since 2026-11-18 this runs automatically after a deliberate Stop** (all channels sent the empty stop message; the server closes the WebSocket after `ready_to_stop`): the stored transcript is always the full-rebuild one — the incremental path can miss short utterances, this path did not in the suite. The incremental transcript is kept in `recordings/incremental/` (`?version=incremental`). Status: `GET /sessions/{id}/refresh_status`; the UI shows "Definitief transcript wordt gemaakt…" and then loads the result. A dropped connection is **not** a Stop: the session is "onderbroken", the processor stays alive for `TRIVIAS_RECONNECT_GRACE_S` and the browser reconnects with `resume=1`, resending its buffered audio from the server-reported `received_bytes` (see `docs/API.md`, "Stop vs. connection loss").
+
 Because this path reads the raw WAVs directly, it bypasses the live client-side cross-channel anti-leak gate (per-chunk RMS arbitration in `web_trivias/app.js`, see below), which only ever suppresses samples in the ASR-facing copy during live streaming and is never persisted. For sessions with 2+ channels, `refresh_transcript()` therefore also runs a non-causal, server-side equivalent (`whisperlivekit/cross_channel_gate.py`, `compute_cross_channel_gate_masks()`): channels are aligned via envelope cross-correlation (no shared sub-second start timestamp exists on disk, so timing offset between independently-started channel WebSockets is measured from the audio itself) and arbitrated per-frame, always failing safe to no suppression when alignment confidence is too low. As with the live gate, only the in-memory copy passed to `transcribe_full()` is ever masked — the WAV on disk is untouched.
 
 ### Model sharing
@@ -157,7 +161,7 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 | `--diarization-backend` | `sortformer` | `sortformer` (2025) or `diart` (legacy) |
 | `--pcm-input` | off | Raw PCM (s16le) instead of WebM |
 | `--no-vad` / `--no-vac` | off | Disable voice detection / controller |
-| `--llm-backend-url` | none | Base URL of an on-prem OpenAI-compatible LLM endpoint (e.g. Ollama at `http://localhost:11434/v1`), used for gehoorverslag section classification. Never a cloud endpoint. Unset = feature runs in fail-safe fallback (no classification). |
+| `--llm-backend-url` | none | Base URL of an on-prem OpenAI-compatible LLM endpoint (e.g. Ollama at `http://localhost:11434/v1`). **Currently not called by any active feature** — reserved for the kennisondersteuning roadmap phase (translation moved to NLLB, see `--nllb-model`). Never a cloud endpoint. `scripts/init.sh` starts Ollama by default; `LLM_ENABLED=0` skips it and saves ~5–6 GB VRAM. |
 | `--llm-model` | none | Model name as known to the LLM endpoint (e.g. `llama3.1:8b`). |
 | `--llm-api-key` | none | API key for the LLM endpoint, if required (most local runtimes don't need one). |
 

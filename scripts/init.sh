@@ -33,6 +33,24 @@ echo "[init] init.sh version: $INIT_VERSION"
 log() { echo -e "[init] $*"; }
 die() { echo -e "[init] ❌ $*" >&2; exit 1; }
 
+# Modelroutering per kanaal (generiek, per taal): true zodra batch_model_registry.json
+# (projectroot, git-getrackt) minstens één taal-vermelding bevat. Gebruikt om te
+# bepalen of transformers/ct2-transformers-converter geinstalleerd moeten worden en of
+# scripts/prepare_batch_model_registry.py iets te doen heeft. Fail-safe: ontbrekend of
+# kapot bestand telt als "geen vermeldingen", nooit een harde fout.
+registry_has_entries() {
+  local registry_file="$APP_DIR/batch_model_registry.json"
+  [[ -f "$registry_file" ]] || return 1
+  python -c "
+import json, sys
+try:
+    data = json.load(open('$registry_file', encoding='utf-8'))
+except Exception:
+    sys.exit(1)
+sys.exit(0 if data else 1)
+" 2>/dev/null
+}
+
 IS_SOURCED=0
 if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
   IS_SOURCED=1
@@ -124,23 +142,33 @@ redirect_home_cache_to_workspace() {
 
 # --- deps ---
 install_deps() {
-  local marker="$WORKSPACE/.os_deps_installed"
-  if [[ -f "$marker" ]]; then
-    log "OS deps al gedaan → skip"
-    return 0
-  fi
-
-  log "Install OS deps..."
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -y >/dev/null
-  apt-get install -y git curl ffmpeg python3-venv >/dev/null
-  apt-get install -y python3.11 python3.11-venv >/dev/null
+  # Controleert wat er ECHT aanwezig is i.p.v. een markeerbestand. De apt-pakketten
+  # staan op de container-schijf, die bij elke nieuwe pod én bij stop/start van
+  # dezelfde pod leeg begint; het oude markeerbestand (/workspace/.os_deps_installed)
+  # stond op het blijvende netwerkvolume. Gevolg: op een schone container werd de
+  # installatie overgeslagen terwijl o.a. python3.11 (waar de .venv naar verwijst;
+  # de image heeft standaard 3.12) en ffmpeg ontbraken -> server startte niet.
+  local missing=()
+  command -v git      >/dev/null 2>&1 || missing+=(git)
+  command -v curl     >/dev/null 2>&1 || missing+=(curl)
+  command -v ffmpeg   >/dev/null 2>&1 || missing+=(ffmpeg)
   # pciutils (lspci) -- de Ollama-installer gebruikt dit om de NVIDIA-GPU te
   # detecteren en de CUDA-runtime te installeren. Zonder lspci installeert
   # Ollama stilzwijgend CPU-only, ook als nvidia-smi prima werkt.
-  apt-get install -y pciutils >/dev/null
+  command -v lspci    >/dev/null 2>&1 || missing+=(pciutils)
+  command -v python3.11 >/dev/null 2>&1 || missing+=(python3.11)
+  python3.11 -c "import ensurepip, venv" >/dev/null 2>&1 || missing+=(python3.11-venv)
+  python3 -c "import ensurepip, venv" >/dev/null 2>&1 || missing+=(python3-venv)
 
-  touch "$marker"
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    log "OS deps aanwezig → skip"
+    return 0
+  fi
+
+  log "Install ontbrekende OS deps: ${missing[*]}"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -y >/dev/null
+  apt-get install -y "${missing[@]}" >/dev/null
 }
 
 # --- repo ---
@@ -291,11 +319,29 @@ PY
   log "Install project + deps (editable) via pyproject.toml..."
   pip install -e .
 
-  if [[ "${NLLB_ENABLED}" == "1" ]]; then
-    log "Install NLLB-vertaal-dependencies (transformers voor de tokenizer -- ctranslate2 zelf is al een dep via faster-whisper; langid voor de al-Nederlands-check bij tolk-vertaling)..."
-    pip install transformers langid
+  NEED_TRANSFORMERS=0
+  [[ "${NLLB_ENABLED}" == "1" ]] && NEED_TRANSFORMERS=1
+  registry_has_entries && NEED_TRANSFORMERS=1
+  if [[ "$NEED_TRANSFORMERS" == "1" ]]; then
+    # transformers is nodig voor de NLLB-tokenizer, en voor ct2-transformers-converter
+    # zodra batch_model_registry.json een taal-vermelding bevat (zie
+    # ChannelTranscriptionConfig.batch_model_path/TranscriptionEngine.get_batch_asr_for_channel())
+    # -- ctranslate2 zelf is al een dep via faster-whisper. Gepind (<5): een ongepinde
+    # install trok op 2026-09-18 transformers==5.15.0 binnen, dat eist torch>=2.5 en
+    # schakelt zonder foutmelding zijn PyTorch-backend uit tegen het hier gepinde
+    # torch==2.4.1+cu121 (install_pytorch_compatible hierboven, vastgezet voor de rest
+    # van de CUDA/ctranslate2/pyannote-stack) -- ct2-transformers-converter faalt
+    # daardoor pas verderop, bij het echte laden van WhisperForConditionalGeneration
+    # (geconstateerd tijdens de Somalisch-modelroutering-PoC-test op RunPod). 4.49 is
+    # de laatste bevestigd torch>=2.0-compatibele lijn met large-v3-turbo-ondersteuning.
+    log "Install transformers (NLLB-tokenizer en/of ct2-transformers-converter)..."
+    pip install "transformers>=4.46,<5"
   else
-    log "NLLB_ENABLED=0 → transformers/langid-install skip"
+    log "NLLB_ENABLED=0 en geen batch_model_registry.json-vermeldingen → transformers-install skip"
+  fi
+  if [[ "${NLLB_ENABLED}" == "1" ]]; then
+    log "Install langid (al-Nederlands-check bij tolk-vertaling)..."
+    pip install langid
   fi
 
   install_nemo_sortformer
@@ -305,8 +351,22 @@ PY
   python -c "import torchaudio; print('torchaudio', torchaudio.__version__)" || die "torchaudio import faalde"
   python -c "import faster_whisper; print('faster_whisper OK')" || die "faster-whisper import faalde"
   python -c "import onnxruntime; print('onnxruntime OK')" || die "onnxruntime import faalde"
+  if [[ "$NEED_TRANSFORMERS" == "1" ]]; then
+    # Meer dan alleen 'import transformers' -- die slaagt ook als transformers zijn
+    # PyTorch-backend zelf stilzwijgend heeft uitgeschakeld (torch-versie te oud voor
+    # de geïnstalleerde transformers-versie). ct2-transformers-converter faalt dan pas
+    # verderop, na een volledige HF-download, bij WhisperForConditionalGeneration.from_pretrained()
+    # -- dit forceert diezelfde backend-check hier, offline en vóór de download. Relevant
+    # zodra batch_model_registry.json een taal-vermelding bevat.
+    python -c "
+import ctranslate2, transformers
+from transformers import WhisperForConditionalGeneration
+WhisperForConditionalGeneration.from_pretrained  # triggert transformers' backend-guard zonder te downloaden
+print('ctranslate2', ctranslate2.__version__, '/ transformers', transformers.__version__, '(PyTorch-backend OK)')
+" || die "ctranslate2/transformers import faalde, of transformers' PyTorch-backend is uitgeschakeld (torch-versie te oud voor deze transformers-versie) -- nodig voor modelroutering-conversie"
+  fi
   if [[ "${NLLB_ENABLED}" == "1" ]]; then
-    python -c "import ctranslate2, transformers, langid; print('ctranslate2', ctranslate2.__version__, '/ transformers', transformers.__version__)" || die "ctranslate2/transformers/langid import faalde"
+    python -c "import langid; print('langid OK')" || die "langid import faalde"
   fi
 
   if [[ "${DIARIZATION}" == "1" ]]; then
@@ -378,9 +438,18 @@ PY
 }
 
 startlive() {
-  # IMPORTANT: --start should NOT do setup. It assumes repo+venv are already ready.
+  # IMPORTANT: --start should NOT do setup. It assumes repo+venv are already ready
+  # (op het netwerkvolume). Wat NIET op het volume staat, maar op de container-
+  # schijf die bij een nieuwe/herstarte pod leeg begint, wordt hier wel hersteld:
+  # de ~/.cache-symlink (anders downloadt HF alle modellen opnieuw naar de kleine
+  # container-schijf) en ontbrekende apt-pakketten (o.a. python3.11 voor de .venv).
+  # Beide zijn idempotent en kosten niets als alles al in orde is.
+  redirect_home_cache_to_workspace
+  install_deps
   [[ -d "$APP_DIR/.git" ]] || die "Repo niet gevonden in $APP_DIR. Run eerst: bash scripts/init.sh --setup"
   [[ -d "$VENV_DIR" ]] || die "Venv niet gevonden in $VENV_DIR. Run eerst: bash scripts/init.sh --setup"
+  "$VENV_DIR/bin/python" -c "import sys" >/dev/null 2>&1 \
+    || die "Venv-python werkt niet ($VENV_DIR/bin/python) -- ontbrekend systeem-python? Run: bash scripts/init.sh --setup-start"
 
   # RunPod's "Open Web Terminal" heeft een eigen idle-timeout, los van de pod
   # zelf -- valt die verbinding weg, dan verdween voorheen ook meteen de hele
@@ -446,6 +515,29 @@ startlive() {
     log "NLLB_ENABLED=0 → /translate draait in fallback-modus (geen vertaling)"
   fi
 
+  # Modelroutering per kanaal (generiek, per taal): elke vermelding in
+  # batch_model_registry.json (projectroot, git-getrackt) wordt hier -- vóór de server
+  # start -- geconverteerd/klaargezet, zodat een operator nooit op een live download
+  # hoeft te wachten na het configureren van een taal en klikken op "Start opname".
+  # Leeg bestand = registry_has_entries false = prepare_batch_model_registry.py wordt
+  # niet eens aangeroepen (geen ct2-transformers-converter-afhankelijkheid nodig).
+  ROUTING_ARGS=()
+  if registry_has_entries; then
+    command -v ct2-transformers-converter >/dev/null 2>&1 \
+      || die "ct2-transformers-converter niet gevonden maar batch_model_registry.json heeft vermeldingen. Run eerst: bash scripts/init.sh --setup"
+    python "$APP_DIR/scripts/prepare_batch_model_registry.py"
+    ROUTING_ARGS+=(--batch-model-registry "$APP_DIR/batch_model_registry.json")
+  else
+    log "batch_model_registry.json is leeg → geen enkele taal krijgt een specialisatie (ongewijzigd gedrag)"
+  fi
+
+  # Housekeeping vlak vóór de nieuwe server zijn log opent: de vorige serverlog wordt
+  # bewaard (gecomprimeerd in logs/) i.p.v. overschreven, losse oude logs worden
+  # gearchiveerd, oude e2e-resultaten opgeruimd. Hier pas -- niet eerder in startlive --
+  # omdat een al draaiende server (zelfde commit) hierboven al via exec tail -f is
+  # overgenomen en zijn lopende log dus nooit verplaatst wordt. Faalt nooit de start.
+  bash "$APP_DIR/scripts/housekeeping.sh" || log "housekeeping mislukt (start gaat door)"
+
   log "Start TriviasServer: host=$HOST port=$PORT model=$MODEL lang=$LANGUAGE llm_enabled=$LLM_ENABLED nllb_enabled=$NLLB_ENABLED"
   nohup python -m whisperlivekit.TriviasServer \
     --host "$HOST" --port "$PORT" \
@@ -457,6 +549,7 @@ startlive() {
     --pcm-input \
     "${DIAR_ARGS[@]}" \
     "${LLM_ARGS[@]}" \
+    "${ROUTING_ARGS[@]}" \
     "${NLLB_ARGS[@]}" \
     > "$LOG_FILE" 2>&1 &
   echo $! > "$PID_FILE"

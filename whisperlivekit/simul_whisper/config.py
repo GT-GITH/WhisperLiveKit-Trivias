@@ -51,6 +51,13 @@ class ChannelTranscriptionConfig:
     batch_temperature: list[float] = field(default_factory=lambda: [0.0, 0.2])
     batch_condition_on_previous_text: bool = False
     batch_initial_prompt: Optional[str] = None
+    # Modelroutering (fase 1 van het voorstel, batch-only): optioneel pad/HF-repo
+    # naar een taalspecifiek CTranslate2-model voor de batch-pass van dit kanaal.
+    # None (default, elk bestaand kanaal) = ongewijzigd gedrag: het server-brede
+    # standaardmodel (--model/--model-path) wordt gebruikt, exact zoals vandaag.
+    # Alleen kanalen die dit veld expliciet invullen krijgen een eigen, apart
+    # geladen batch-model (zie TranscriptionEngine.get_batch_asr_for_channel()).
+    batch_model_path: Optional[str] = None
 
 
 CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
@@ -172,3 +179,32 @@ def get_channel_config(channel_id: Optional[str]) -> ChannelTranscriptionConfig:
     if channel_id.startswith("foreign_"):
         return CHANNEL_CONFIGS["foreign"]
     return CHANNEL_CONFIGS["default"]
+
+
+def resolve_language_for_routing(channel_id: Optional[str]) -> Optional[str]:
+    """Taalcode voor modelroutering-doeleinden (TranscriptionEngine.get_batch_asr_for_channel()):
+    voor "foreign_<code>"-kanalen is dat de suffix (dezelfde conventie als app.js's
+    getChannelId() en TriviasServer.py's _resolve_channel_language() -- de taal van een
+    foreign_*-kanaal zit al in de channel_id zelf, nooit in deze config). Voor overige
+    kanalen (employee/lawyer/interpreter/default) de vaste taal uit hun CHANNEL_CONFIGS-
+    vermelding (bv. altijd "nl")."""
+    if not channel_id:
+        return None
+    if channel_id.startswith("foreign_"):
+        return channel_id[len("foreign_"):]
+    return get_channel_config(channel_id).language
+
+
+def strip_dialect_suffix(lang: Optional[str]) -> Optional[str]:
+    """Whisper kent geen apart taaltoken per dialect -- een dialect-gekwalificeerde
+    routeringscode (bv. "ar_ma" voor Marokkaans-Arabisch, "ar_dz" voor Algerijns-
+    Arabisch; zie resolve_language_for_routing() hierboven en batch_model_registry.json)
+    moet vóór een daadwerkelijke ASR-aanroep worden teruggebracht tot de kale
+    basistaalcode ("ar"). Codes zonder underscore (het overgrote merendeel)
+    blijven ongewijzigd. Gebruikt door zowel de live- als de batch-taalresolutie
+    (audio_processor.py, TriviasServer.py._resolve_channel_language()) -- de
+    routeringscode zelf (channel_id, resolve_language_for_routing()) blijft overal
+    ongestript, alleen wat richting het model gaat wordt hier gecorrigeerd."""
+    if not lang:
+        return lang
+    return lang.split("_", 1)[0]
