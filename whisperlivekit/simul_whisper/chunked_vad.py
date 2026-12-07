@@ -201,6 +201,19 @@ COVERAGE_MIN_VOICED_S = 0.3
 COVERAGE_PAD_S = 0.2        # marge rond een onbedekt stuk bij het opnieuw decoderen
 
 
+def coverage_clips(regions: List[Tuple[float, float]], spans: List[Tuple[float, float]],
+                   duration_s: float) -> List[Tuple[float, float]]:
+    """Wat er per onbedekt stuk opnieuw gedecodeerd wordt. Grenst het aan tekst, dan tot
+    aan die tekst: de tolerantie bepaalt of een stuk telt, niet waar het begint. Anders
+    wordt het eerste woord aangesneden ("Nereye götürürdüm?", yt4)."""
+    def pad(edge, text_edges):
+        near = any(abs(abs(edge - t) - COVERAGE_TEXT_TOL_S) < 0.01 for t in text_edges)
+        return COVERAGE_TEXT_TOL_S if near else COVERAGE_PAD_S
+    return merge_intervals(
+        [(max(0.0, a - pad(a, [e for _, e in spans if e <= a])),
+          min(duration_s, b + pad(b, [s for s, _ in spans if s >= b]))) for a, b in regions], max_gap=0.0)
+
+
 def uncovered_regions(evidence: List[Tuple[float, float]], spans: List[Tuple[float, float]],
                       min_s: float = COVERAGE_MIN_S,
                       tol_s: float = COVERAGE_TEXT_TOL_S,

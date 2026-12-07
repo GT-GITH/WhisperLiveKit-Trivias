@@ -138,6 +138,16 @@ def test_uncovered_regions_ignores_short_and_covered():
     assert cv.uncovered_regions(evidence, [(19.9, 23.1)]) == []
 
 
+def test_coverage_clip_runs_up_to_neighbouring_text():
+    text = [(96.34, 97.20), (98.64, 100.5)]
+    regions = cv.uncovered_regions([(90.0, 109.0)], text, min_s=0.6)
+    assert (97.5, 98.34) in [(round(a, 2), round(b, 2)) for a, b in regions]
+    (a, b), = cv.coverage_clips([(97.5, 98.34)], text, 120.0)
+    assert abs(a - 97.2) < 1e-6 and abs(b - 98.64) < 1e-6
+    (a, b), = cv.coverage_clips([(50.0, 51.0)], text, 120.0)  # los stuk: gewone marge
+    assert abs(a - 49.8) < 1e-6 and abs(b - 51.2) < 1e-6
+
+
 def test_word_tail_is_not_a_region():
     # "Stop" uitgeschreven tot 332.48; VAD incl. marge tot 333.4, echte spraak tot 332.8.
     ev, text = [(331.6, 333.4)], [(331.7, 332.48)]

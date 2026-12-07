@@ -18,8 +18,8 @@ from whisperlivekit.backend_support import (faster_backend_available,
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
 from whisperlivekit.simul_whisper.chunked_vad import (
-    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, frame_probs, intervals_from_probs,
-    merge_intervals, speech_after, to_clip_timestamps, uncovered_regions, uncovered_tails)
+    COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, coverage_clips, frame_probs, intervals_from_probs,
+    speech_after, to_clip_timestamps, uncovered_regions, uncovered_tails)
 
 # Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
 # de dekkingscontrole (alleen de standaard-VAD bepaalt wat Whisper hoort).
@@ -29,6 +29,7 @@ COVERAGE_ENABLED = os.environ.get("TRIVIAS_COVERAGE", "1") != "0"
 # praktijk 1-3, de grens voorkomt alleen een eindeloze lus.
 MAX_RESUME_ROUNDS = 10
 from whisperlivekit.simul_whisper.segment_split import split_on_word_gaps
+from whisperlivekit.simul_whisper.word_times import pauses, refine_segments
 from whisperlivekit.simul_whisper.simul_whisper import AlignAtt
 from whisperlivekit.timed_objects import ASRToken, ChangeSpeaker, Transcript
 from whisperlivekit.warmup import load_file
@@ -176,6 +177,11 @@ class BatchFasterWhisperASR:
                 break
             segments = sorted(segments + new, key=lambda s: s.start)
 
+        # Vóór de dekkingscontrole: die vergelijkt spraak met de teksttijden, en te vroege
+        # teksttijden lieten het eind van een al uitgeschreven woord als gemist lijken.
+        if word_timestamps:
+            refine_segments(segments, pauses(probs, audio_f32), duration_s)
+
         # Dekkingscontrole (zie chunked_vad.COVERAGE_VAD_THRESHOLD): spraak-aanwijzing
         # zonder tekst apart decoderen. ALLEEN TOEVOEGEN: de segmenten hierboven blijven
         # ongewijzigd, er komt alleen tekst bij waar nu geen tekst staat. Die tekst krijgt
@@ -204,11 +210,11 @@ class BatchFasterWhisperASR:
             regions = uncovered_regions(spans_at(SPEECH_PAD_S), [(s.start, s.end) for s in segments],
                                         voiced=spans_at(0.0))
             if regions:
-                dur = len(audio_f32) / 16000
-                padded = merge_intervals(
-                    [(max(0.0, a - COVERAGE_PAD_S), min(dur, b + COVERAGE_PAD_S)) for a, b in regions],
-                    max_gap=0.0)
-                new = run(padded)
+                new = run(coverage_clips(regions, [(s.start, s.end) for s in segments], duration_s))
+                if word_timestamps:
+                    # Zonder pauzes: juist hier is de spraakdetectie onzeker. "Atatürk!" (yt3)
+                    # schoof zo ruim een seconde te ver door.
+                    refine_segments(new, [], duration_s)
                 coverage_ids = {id(s) for s in new}
                 logger.info(
                     f"[BATCH][COVERAGE] {len(regions)} onbedekt(e) stuk(ken) spraak-aanwijzing "
