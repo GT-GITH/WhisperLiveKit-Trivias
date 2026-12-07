@@ -92,6 +92,7 @@ def main():
     args = ap.parse_args()
     from offline_refresh import decode
     from whisperlivekit.cross_channel_gate import compute_cross_channel_gate_masks
+    from whisperlivekit.leak_model import leak_masks
     from whisperlivekit.simul_whisper import backend
     asr = backend.BatchFasterWhisperASR(model="large-v3", language="nl", beam_size=7)
     asr.temperature, asr.condition_on_previous_text, asr.initial_prompt = [0.0], False, None
@@ -100,7 +101,8 @@ def main():
     for room in (args.only.split(",") if args.only else ROOMS):
         mics, refs = build_room(chans, *ROOMS[room], zlib.crc32(room.encode()))
         for variant in args.variants.split(","):
-            masks = compute_cross_channel_gate_masks(mics, SR, session_id=room) if variant == "met" else {}
+            masks = {"zonder": lambda *a, **k: {}, "met": compute_cross_channel_gate_masks,
+                     "nieuw": leak_masks}[variant](mics, SR, session_id=room)
             for ch, mic in mics.items():
                 write_wav(tmp / "x.wav", np.where(masks[ch], mic, 0) if masks else mic)
                 multi = ch == "interpreter"

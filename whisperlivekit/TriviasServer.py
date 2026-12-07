@@ -29,6 +29,7 @@ from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
 from whisperlivekit.cross_channel_gate import compute_cross_channel_gate_masks
+from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
@@ -716,6 +717,17 @@ def _load_wav_f32(wav_path: Path) -> np.ndarray:
     return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
 
+def _speech_ms_after_gate(wav_path: Path, audio: Optional[np.ndarray], mask: Optional[np.ndarray]) -> int:
+    """Spraak in wat de decoder kreeg. Op de ruwe audio zou een kanaal waarop alleen een
+    ander doorklinkt (lek, terecht weggefilterd) de hele Ververs laten mislukken."""
+    from whisperlivekit.simul_whisper.chunked_vad import COVERAGE_VAD_THRESHOLD, speech_intervals
+    if audio is None:
+        audio = _load_wav_f32(wav_path)
+    if mask is not None and len(mask) == len(audio):
+        audio = np.where(mask, audio, 0).astype(np.float32)
+    return int(1000 * sum(b - a for a, b in speech_intervals(audio, threshold=COVERAGE_VAD_THRESHOLD)))
+
+
 def rebuild_channel_transcript(
     session_id: str, channel_id: str, wav_path: Path, engine: TranscriptionEngine,
     audio_f32: Optional[np.ndarray] = None,
@@ -852,6 +864,8 @@ def rebuild_channel_transcript(
         "language": lang,
         "multilingual": multilingual,
         "wav": wav_path.name,
+        "anti_leak_suppressed_pct": (round(100.0 * float((~gate_mask).mean()), 1)
+                                     if gate_mask is not None and len(gate_mask) else 0.0),
         "segments": sum(1 for e in entries if not str(e.get("id", "")).startswith("gap_")),
         "accepted": n_accepted,
     }
@@ -1429,6 +1443,8 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
     # alleen de cross-kanaal-arbitrage over. Elke fout hier valt terug op het
     # bestaande, ongewijzigde gedrag (de hele refresh faalt hier nooit door)
     # -- consistent fail-safe.
+    # Bij 2+ kanalen het lekmodel (leak_model.py): de oude arbitrage liet in een
+    # nagebootste kamer (tests/e2e/room_test.py) 24-199 extra woorden per kanaal door.
     audio_by_channel: Dict[str, np.ndarray] = {}
     gate_masks: Dict[str, np.ndarray] = {}
     for channel_id, wav_file in wav_files.items():
@@ -1443,7 +1459,8 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
         try:
             t0 = time.monotonic()
             gate_masks = await asyncio.to_thread(
-                compute_cross_channel_gate_masks, audio_by_channel, 16000, session_id=session_id,
+                leak_masks if len(audio_by_channel) > 1 else compute_cross_channel_gate_masks,
+                audio_by_channel, 16000, session_id=session_id,
             )
             logger.info(
                 f"[REFRESH][XGATE] session={session_id} channels={sorted(audio_by_channel)} "
@@ -1478,8 +1495,8 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
         # het oude transcript (dat kan zelf hallucinaties op stilte bevatten).
         if prov.get("segments", 0) == 0:
             try:
-                regions = await asyncio.to_thread(_speech_regions_ms, wav_file)
-                speech_ms = sum(b - a for a, b in regions)
+                speech_ms = await asyncio.to_thread(
+                    _speech_ms_after_gate, wav_file, audio_by_channel.get(channel_id), gate_masks.get(channel_id))
             except Exception as e:
                 logger.warning(f"[REFRESH] channel={channel_id} spraakcontrole mislukt: {e}")
                 speech_ms = 0
