@@ -982,6 +982,7 @@ async function openAudioStream(link, cfg, useWorklet) {
 
     recorderWorker = new Worker("/web/recorder_worker.js");
     recorderWorker.postMessage({ command: "init", config: { sampleRate: audioContext.sampleRate } });
+    console.log("[AUDIO]", link.channelId, "samplefrequentie browser:", audioContext.sampleRate);
     recorderWorker.onmessage = e => {
       // Frame: [1 byte gate-vlag][s16le PCM]. Audio wordt altijd verstuurd —
       // de vlag bepaalt alleen of de server dit fragment naar ASR doorlaat,
