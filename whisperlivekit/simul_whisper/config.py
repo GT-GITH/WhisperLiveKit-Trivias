@@ -48,7 +48,10 @@ class ChannelTranscriptionConfig:
 
     # Batch
     batch_beam_size: int = 7
-    batch_temperature: list[float] = field(default_factory=lambda: [0.0, 0.2])
+    # Alleen 0.0: een tweede poging op 0.2 loot, waardoor dezelfde opname bij opnieuw
+    # verversen andere tekst gaf, ook met vinkje ("Hızlı" werd "Kızım"). Gemeten 2026-12-07:
+    # twee runs op 0.0 zijn letterlijk gelijk, zonder verlies op de e2e- en stressscenario's.
+    batch_temperature: list[float] = field(default_factory=lambda: [0.0])
     batch_condition_on_previous_text: bool = False
     batch_initial_prompt: Optional[str] = None
     # Modelroutering (fase 1 van het voorstel, batch-only): optioneel pad/HF-repo
@@ -70,7 +73,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
         live_beams=1,
         live_decoder_type="beam",
         batch_beam_size=7,
-        batch_temperature=[0.0, 0.2],
+        batch_temperature=[0.0],
         batch_condition_on_previous_text=False,
         batch_initial_prompt=None,
     ),
@@ -82,7 +85,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
         live_audio_min_len=0.0,
         live_decoder_type="beam",
         batch_beam_size=7,
-        batch_temperature=[0.0, 0.2],
+        batch_temperature=[0.0],
         batch_condition_on_previous_text=False,
     ),
     "lawyer": ChannelTranscriptionConfig(
@@ -92,7 +95,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
         live_audio_min_len=0.0,
         live_decoder_type="beam",
         batch_beam_size=7,
-        batch_temperature=[0.0, 0.2],
+        batch_temperature=[0.0],
         batch_condition_on_previous_text=False,
     ),
 

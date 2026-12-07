@@ -1941,7 +1941,9 @@ async def vaststellen(session_id: str, request: Request):
     auth.audit("vastgesteld", user, ip=_client_ip(request), session_id=session_id, version=version,
                manifest_sha256=manifest["manifest_sha256"],
                audio_sha256={ch: a["sha256"] for ch, a in manifest["audio"].items()},
-               corrections=sum(1 for s in manifest["segments"] if s.get("correction_event_id")))
+               corrections=sum(1 for s in manifest["segments"] if s.get("correction_event_id")),
+               unconfirmed=sum(1 for s in manifest["segments"]
+                               if not s["batch_confirmed"] and not s.get("correction_event_id")))
     return {"vaststelling": _vaststelling(session_id)}
 
 

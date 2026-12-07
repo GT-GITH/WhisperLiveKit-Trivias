@@ -1945,7 +1945,7 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     // style.css. Live-scherm-markup/opmaak blijft zo ongewijzigd.
     const corr = isPlaybackMode ? item?.correction : null;
     const isConfirmedByUser = applied?.kind === "bevestigd";
-    const isUnconfirmed = isPlaybackMode && !isBatchConfirmed && !applied && !String(item?.id || "").startsWith("gap_");
+    const isUnconfirmed = isPlaybackMode && st !== "LIVE" && isUnconfirmedLine(item);
     if (isUnconfirmed) cls += " seg-unconfirmed";
     if (isNoSpeech) cls += " seg-no-speech";
     else if (applied && !isConfirmedByUser) cls += " seg-corrected";
@@ -2395,6 +2395,7 @@ async function loadSessionTranscript(sessionId) {
     playbackLines       = [];
     playbackLineById    = new Map();
     playbackSentenceMap = new Map();
+    lastUnconfirmedMs = -1;
 
     for (const seg of (data.segments || [])) {
       const id = seg.id;
@@ -3294,6 +3295,27 @@ function correctionFields(seg) {
   };
 }
 
+// Regel zonder vinkje die nog niemand beoordeeld heeft.
+function isUnconfirmedLine(l) {
+  return !l.text_batch && !!(l.text || "").trim() && l.correction?.status !== "toegepast"
+    && !String(l.id || "").startsWith("gap_");
+}
+
+function unconfirmedCount() {
+  return playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(isUnconfirmedLine).length;
+}
+
+// Loop de niet-bevestigde regels langs: elke klik opent de volgende (na de laatste weer de eerste).
+let lastUnconfirmedMs = -1;
+function gotoNextUnconfirmed() {
+  const els = [...(liveTranscriptDiv?.querySelectorAll(".seg-unconfirmed") || [])];
+  if (!els.length) { alert("Zet alle sprekers aan om de niet-bevestigde regels te zien."); return; }
+  const el = els.find(e => Number(e.dataset.startMs) > lastUnconfirmedMs) || els[0];
+  lastUnconfirmedMs = Number(el.dataset.startMs);
+  el.scrollIntoView({ block: "center" });
+  if (canCorrect()) openSegmentEditor(el);
+}
+
 function canCorrect() {
   return hasPerm("transcript.correct") && playbackVaststelling?.status !== "vastgesteld";
 }
@@ -3543,6 +3565,12 @@ function renderVaststellingBar() {
   cEl.textContent = conflicts ? `${conflicts} correctie(s) met conflict` : "";
   cEl.classList.toggle("hidden", !conflicts);
   cEl.onclick = () => showUnmatchedConflicts();
+  const open = unconfirmedCount();
+  const uEl = document.getElementById("vaststellingUnconfirmed");
+  uEl.textContent = open ? `${open} niet bevestigd` : "";
+  uEl.classList.toggle("hidden", !open || vs.status === "vastgesteld");
+  uEl.onclick = gotoNextUnconfirmed;
+  uEl.onkeydown = e => { if (e.key === "Enter") gotoNextUnconfirmed(); };
 
   const isHm = hasPerm("transcript.vaststellen");
   document.getElementById("vaststellenButton").classList.toggle("hidden", !isHm || vs.status === "vastgesteld");
@@ -3571,12 +3599,17 @@ function showUnmatchedConflicts() {
 async function vaststellenClicked() {
   const nCorr = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(l => l.correction?.status === "toegepast").length;
   const next = (playbackVaststelling?.version || 0) + 1;
+  const open = unconfirmedCount();
+  const warning = open ? `<p class="vaststelling-warning"><strong>Let op: ${open} ${open === 1 ? "regel is" : "regels zijn"} niet bevestigd.</strong>
+      Het systeem is daar niet zeker van de tekst. Vaststellen kan, maar in het verslag staat er dan
+      "niet bevestigd" achter.</p>` : "";
+  const review = open ? [{ label: "Eerst langslopen", onClick: () => { setTimeout(gotoNextUnconfirmed, 0); } }] : [];
   showModal(`Gehoor vaststellen (versie ${next})`,
-    `<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
+    `${warning}<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
       inclusief een vingerafdruk (SHA-256) van de audio. Daarna zijn correcties en Ververs niet meer
       mogelijk, tenzij iemand het gehoor met opgave van reden heropent.</p>
      <p class="meta">Wordt vastgelegd op naam van ${escapeHtml(currentUser?.full_name || currentUser?.username || "")}.</p>`,
-    [{ label: "Annuleren" }, { label: "Vaststellen", primary: true, onClick: async () => {
+    [{ label: "Annuleren" }, ...review, { label: "Vaststellen", primary: true, onClick: async () => {
       const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/vaststellen`);
       if (!r.ok) { alert(r.data.error || `Vaststellen mislukt (HTTP ${r.status})`); return false; }
       await reloadPlaybackCorrections();
