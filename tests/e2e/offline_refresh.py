@@ -59,6 +59,7 @@ def main() -> None:
     ap.add_argument("scenarios", nargs="*")
     ap.add_argument("--vad", help="andere chunked_vad.py voor de spraakdetectie")
     ap.add_argument("--wav", action="append", default=[], help="taal=pad")
+    ap.add_argument("--temperature", default="0.0,0.2", help="zoals de server: 0.0,0.2")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -71,7 +72,8 @@ def main() -> None:
 
     # Zelfde instellingen als de server (RESOLVED BATCH CONFIG in het serverlog).
     asr = backend.BatchFasterWhisperASR(model="large-v3", language="nl", beam_size=7)
-    asr.temperature, asr.condition_on_previous_text, asr.initial_prompt = [0.0, 0.2], False, None
+    asr.temperature = [float(t) for t in args.temperature.split(",")]
+    asr.condition_on_previous_text, asr.initial_prompt = False, None
 
     result = {}
     names = args.scenarios or sorted(p.name for p in (HERE / "scenarios").iterdir() if p.is_dir())
