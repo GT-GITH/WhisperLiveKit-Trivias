@@ -27,9 +27,9 @@ PER_SOUND = 4
 SHORT = {
     "nl": (["nl_NL-pim-medium", "nl_NL-ronnie-medium", "nl_BE-nathalie-medium"],
            ["Ja.", "Nee.", "Klopt.", "Twee keer.", "Nooit.", "Dat weet ik niet."]),
-    "tr": (["tr_TR-dfki-medium", "tr_TR-fahrettin-medium", "tr_TR-fettah-medium"],
+    "tr": (["tr_TR-dfki-medium"],
            ["Evet.", "Hayır.", "Doğru.", "İki kez.", "Asla.", "Bilmiyorum."]),
-    "ar": (["ar_JO-kareem-medium"], ["نعم.", "لا.", "صحيح.", "مرتين.", "أبدا.", "لا أعرف."]),
+    "ar": (["ar_JO-kareem-medium", "ar_JO-clartts-medium"], ["نعم.", "لا.", "صحيح.", "مرتين.", "أبدا.", "لا أعرف."]),
     "fa": (["fa_IR-amir-medium", "fa_IR-gyro-medium"], ["بله.", "نه.", "درسته.", "دو بار.", "هرگز.", "نمی‌دانم."]),
 }
 
