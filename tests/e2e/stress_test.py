@@ -144,6 +144,7 @@ CONDITIONS = {
     "snel_1.5+geluiden": lambda c: c.tempo(1.5).ruis(35).geluiden(-6),
     "snel_1.5+mic_ver_weg": lambda c: c.tempo(1.5).galm(0.7, -6).ruis(15).volume(-18),
     "alleen_geluid": lambda c: c.alleen_geluid(),
+    "alleen_geluid_2": lambda c: c.alleen_geluid(),  # andere volgorde: ander startgetal
 }
 
 

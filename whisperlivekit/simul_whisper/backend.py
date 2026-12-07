@@ -324,14 +324,13 @@ class BatchFasterWhisperASR:
 from whisperlivekit.hallucination_patterns import HALLUCINATION_PATTERNS  # noqa: E402
 
 
-# Los kort fragment dat Whisper zelf als "geen spraak" inschat en waarvan het eerste woord
-# onzeker is: geen vinkje (de tekst blijft staan en is terug te luisteren). Gezien
-# 2026-12-07 (sessie 1f31af74): lopen + een deur werd "Thank you." met vinkje
-# (no_speech 0.88, eerste woord 0.13; echte losse "Stop"s 0.15-0.26 en >= 0.60).
-# no_speech_prob geldt per decodeerblok, dus alleen bruikbaar als het fragment het ENIGE
-# segment van zijn blok is. Getoetst op 12 e2e-scenario's: geen uiting uit de referentie verloor zijn vinkje.
-NOISE_NO_SPEECH = 0.8
-NOISE_FIRST_WORD = 0.35
+# Los kort fragment dat Whisper zelf als "geen spraak" inschat: geen vinkje (de tekst blijft
+# staan en is terug te luisteren). no_speech_prob geldt per decodeerblok, dus alleen
+# bruikbaar als het fragment het ENIGE segment van zijn blok is.
+# Grens gemeten met tests/e2e/stress_test.py (2026-12-07): hoesten, deuren, voetstappen e.d.
+# kregen 22 verzonnen regels met vinkje, 21 daarvan >= 0.69. Echte losse antwoorden ("Ja.",
+# "Nee.", ...; nl/ar/fa, ook zacht, met ruis en ver weg) kwamen tot 0.64.
+NOISE_NO_SPEECH = 0.65
 NOISE_MAX_WORDS = 4
 
 
@@ -343,7 +342,6 @@ def isolated_noise_ids(segments) -> set:
         id(block[0]) for block in per_block.values()
         if len(block) == 1 and block[0].words and len(block[0].words) <= NOISE_MAX_WORDS
         and block[0].no_speech_prob > NOISE_NO_SPEECH
-        and block[0].words[0].probability < NOISE_FIRST_WORD
     }
 
 
