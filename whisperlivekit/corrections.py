@@ -8,8 +8,12 @@ recordings/session_<id>.corrections.jsonl (alleen toevoegen):
 
     {"event_id", "type": "correction", "ts", "user", "role", "channel_id",
      "start_ms", "end_ms", "segment_id", "original_text", "new_text", "reason",
-     "supersedes"}
+     "supersedes", "kind"}
     {"event_id", "type": "undo", "ts", "user", "role", "target"}
+
+kind: null = andere tekst; "geen_spraak" = hier is niets gezegd (new_text leeg, de regel
+valt weg uit het verslag maar staat in de bijlage); "bevestigd" = een regel zonder
+batch-bevestiging is beluisterd en klopt (new_text = de machinetekst).
 
 Een correctie gaat over een fout t.o.v. de AUDIO ("de audio zegt X, het systeem
 schreef Y"), niet over redactie voor het verslag (dat is een latere, aparte laag).
@@ -46,6 +50,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 RECORDINGS_DIR = Path("recordings")
 VERSIONS_DIR = RECORDINGS_DIR / "versions"
+
+KIND_NO_SPEECH = "geen_spraak"
+KIND_CONFIRMED = "bevestigd"
 
 # Minimale overlap (aandeel van het kortste van beide tijdvakken) om een correctie
 # na een Ververs aan een segment te koppelen.
@@ -161,7 +168,7 @@ def apply_corrections(segments: List[Dict[str, Any]], events: List[Dict[str, Any
             if ov > best_ov:
                 best_i, best_ov = i, ov
         info = {k: c.get(k) for k in ("event_id", "chain", "user", "ts", "original_text", "new_text",
-                                      "reason", "channel_id", "start_ms", "end_ms")}
+                                      "reason", "channel_id", "start_ms", "end_ms", "kind")}
         if best_i is None or best_ov < MIN_OVERLAP_FRACTION:
             unmatched.append({**info, "status": "conflict", "conflict": "segment niet meer gevonden"})
             continue
@@ -242,6 +249,7 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
             "machine_text": machine_text(s), "text": effective_text(s),
             "batch_confirmed": bool(s.get("text_batch")),
             "correction_event_id": corr.get("event_id") if corr.get("status") == "toegepast" else None,
+            "correction_kind": corr.get("kind") if corr.get("status") == "toegepast" else None,
         })
     corr_file = corrections_path(session_id)
     manifest = {

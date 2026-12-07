@@ -66,7 +66,7 @@ def main() -> None:
         spec = importlib.util.spec_from_file_location("other_vad", args.vad)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
-        for fn in ("frame_probs", "intervals_from_probs", "speech_intervals", "clips_from_speech"):
+        for fn in ("frame_probs", "intervals_from_probs", "clips_from_speech"):
             setattr(backend, fn, getattr(mod, fn))
 
     # Zelfde instellingen als de server (RESOLVED BATCH CONFIG in het serverlog).

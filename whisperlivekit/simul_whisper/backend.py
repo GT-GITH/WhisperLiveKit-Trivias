@@ -18,8 +18,8 @@ from whisperlivekit.backend_support import (faster_backend_available,
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
 from whisperlivekit.simul_whisper.chunked_vad import (
-    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, clips_from_speech, frame_probs, intervals_from_probs,
-    merge_intervals, speech_after, speech_intervals, to_clip_timestamps, uncovered_regions, uncovered_tails)
+    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, frame_probs, intervals_from_probs,
+    merge_intervals, speech_after, to_clip_timestamps, uncovered_regions, uncovered_tails)
 
 # Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
 # de dekkingscontrole (alleen de standaard-VAD bepaalt wat Whisper hoort).
@@ -189,20 +189,20 @@ class BatchFasterWhisperASR:
             # kort incrementeel venster. Offline (yt4, 16 vensters naspeeld): met 10 s
             # audio ervoor gevonden -> "İstanbulluyum." (venster van 3 s) en de intro;
             # zonder niet.
+            ctx_s = 0.0
             if vad_context_f32 is not None and len(vad_context_f32):
                 ctx_s = len(vad_context_f32) / 16000
-                evidence = [
-                    (s - ctx_s, e - ctx_s)
-                    for s, e in speech_intervals(np.concatenate([vad_context_f32, audio_f32]),
-                                                 threshold=COVERAGE_VAD_THRESHOLD)
-                    if e - ctx_s > 0
-                ]
-            else:
-                evidence = intervals_from_probs(probs, duration_s, COVERAGE_VAD_THRESHOLD)
-            # Audio vóór coverage_start_s (linkermarge van een incrementeel venster) is
-            # van het vorige venster en daar al gedekt: niet nog eens decoderen.
-            evidence = [(max(a, coverage_start_s), b) for a, b in evidence if b > coverage_start_s]
-            regions = uncovered_regions(evidence, [(s.start, s.end) for s in segments])
+                probs = frame_probs(np.concatenate([vad_context_f32, audio_f32]))
+
+            def spans_at(pad_s):
+                # Audio vóór coverage_start_s (linkermarge van een incrementeel venster) is
+                # van het vorige venster en daar al gedekt: niet nog eens decoderen.
+                found = intervals_from_probs(probs, ctx_s + duration_s, COVERAGE_VAD_THRESHOLD, pad_s)
+                return [(max(a - ctx_s, coverage_start_s), b - ctx_s) for a, b in found
+                        if b - ctx_s > coverage_start_s]
+
+            regions = uncovered_regions(spans_at(SPEECH_PAD_S), [(s.start, s.end) for s in segments],
+                                        voiced=spans_at(0.0))
             if regions:
                 dur = len(audio_f32) / 16000
                 padded = merge_intervals(

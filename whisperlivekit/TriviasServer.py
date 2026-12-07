@@ -1799,7 +1799,7 @@ async def list_corrections(session_id: str):
 @app.post("/sessions/{session_id}/corrections")
 async def add_correction(session_id: str, request: Request):
     """Correctie op één segment. Body: {channel_id, segment_id, expected_text, new_text,
-    reason?}. expected_text = de tekst die de medewerker zag: is die intussen veranderd
+    reason?, kind?}. kind: zie corrections.py (geen_spraak / bevestigd). expected_text = de tekst die de medewerker zag: is die intussen veranderd
     (andere gebruiker, Ververs), dan 409 -- niemand overschrijft ongemerkt een ander."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
@@ -1812,7 +1812,12 @@ async def add_correction(session_id: str, request: Request):
     new_text = " ".join(str(body.get("new_text") or "").split())
     expected = " ".join(str(body.get("expected_text") or "").split())
     reason = (str(body.get("reason") or "").strip() or None)
-    if not channel_id or not segment_id or not new_text:
+    kind = body.get("kind") or None
+    if kind not in (None, corrections.KIND_NO_SPEECH, corrections.KIND_CONFIRMED):
+        return JSONResponse({"error": "onbekende soort correctie"}, status_code=400)
+    if kind == corrections.KIND_NO_SPEECH:
+        new_text = ""
+    if not channel_id or not segment_id or (not new_text and kind != corrections.KIND_NO_SPEECH):
         return JSONResponse({"error": "channel_id, segment_id en new_text zijn verplicht"}, status_code=400)
 
     lock = _corr_locks.setdefault(session_id, asyncio.Lock())
@@ -1834,19 +1839,23 @@ async def add_correction(session_id: str, request: Request):
         if expected != current:
             return JSONResponse({"error": "de tekst is intussen gewijzigd; bekijk de nieuwe tekst",
                                  "current_text": current}, status_code=409)
-        if new_text == current:
-            return JSONResponse({"error": "geen wijziging"}, status_code=400)
         prev = seg.get("correction") or {}
+        if kind == corrections.KIND_CONFIRMED:
+            if seg.get("text_batch") or prev.get("status") == "toegepast" or new_text != current:
+                return JSONResponse({"error": "alleen een ongewijzigde, niet bevestigde regel kan bevestigd worden"},
+                                    status_code=400)
+        elif new_text == current:
+            return JSONResponse({"error": "geen wijziging"}, status_code=400)
         event = corrections.append_event(session_id, {
             "type": "correction", "user": user["username"], "roles": user.get("roles"),
             "channel_id": channel_id, "start_ms": seg.get("start_ms"), "end_ms": seg.get("end_ms"),
             "segment_id": segment_id, "original_text": corrections.machine_text(seg),
-            "new_text": new_text, "reason": reason, "supersedes": prev.get("event_id"),
+            "new_text": new_text, "reason": reason, "supersedes": prev.get("event_id"), "kind": kind,
         })
     # Oud/nieuw staan bewust in het logboek: bij een correctie is dat het bewijs.
     auth.audit("correctie", user, ip=_client_ip(request), session_id=session_id, channel_id=channel_id,
                segment_id=segment_id, start_ms=seg.get("start_ms"), end_ms=seg.get("end_ms"),
-               event_id=event["event_id"], old_text=current, new_text=new_text, reason=reason)
+               event_id=event["event_id"], old_text=current, new_text=new_text, reason=reason, kind=kind)
     return {"event": event}
 
 
@@ -2021,7 +2030,8 @@ async def generate_gehoorverslag(session_id: str, request: Request):
         manifest = json.loads(corrections.version_path(session_id, vs["version"]).read_text(encoding="utf-8"))
         report_segments = [{"channel_id": f["channel_id"], "start_ms": f["start_ms"], "end_ms": f["end_ms"],
                             "text_final": f["text"], "corrected": bool(f.get("correction_event_id")),
-                            "correction_event_id": f.get("correction_event_id"), "machine_text": f["machine_text"]}
+                            "correction_event_id": f.get("correction_event_id"), "machine_text": f["machine_text"],
+                            "kind": f.get("correction_kind"), "batch_confirmed": f.get("batch_confirmed")}
                            for f in manifest["segments"]]
         by = vs.get("by") or {}
         status_line = (f"Vastgestelde versie {vs['version']} -- {vs.get('at')} door "
@@ -2037,7 +2047,9 @@ async def generate_gehoorverslag(session_id: str, request: Request):
             report_segments.append({"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"),
                                     "end_ms": sg.get("end_ms"), "text_final": corrections.effective_text(sg),
                                     "corrected": applied, "machine_text": corrections.machine_text(sg),
-                                    "correction_event_id": corr.get("event_id") if applied else None})
+                                    "correction_event_id": corr.get("event_id") if applied else None,
+                                    "kind": corr.get("kind") if applied else None,
+                                    "batch_confirmed": bool(sg.get("text_batch"))})
         status_line = ("CONCEPT -- heropend na versie {v}, nog niet opnieuw vastgesteld".format(v=vs.get("version"))
                        if vs.get("status") == "heropend" else "CONCEPT -- nog niet vastgesteld")
     correction_rows = []
@@ -2045,7 +2057,10 @@ async def generate_gehoorverslag(session_id: str, request: Request):
         if rs.get("corrected"):
             ev = by_event.get(rs.get("correction_event_id")) or {}
             correction_rows.append({"start_ms": rs["start_ms"], "channel_id": rs["channel_id"],
-                                    "old": rs["machine_text"], "new": rs["text_final"],
+                                    "old": rs["machine_text"],
+                                    "new": {corrections.KIND_NO_SPEECH: "[geen spraak]",
+                                            corrections.KIND_CONFIRMED: "[beluisterd en bevestigd]"}.get(
+                                                rs.get("kind"), rs["text_final"]),
                                     "user": ev.get("user"), "ts": ev.get("ts"), "reason": ev.get("reason")})
 
     session_meta = {

@@ -38,6 +38,21 @@ def correct(s, new, user="hm1", supersedes=None, reason=None):
         "original_text": C.machine_text(s), "new_text": new, "reason": reason, "supersedes": supersedes})
 
 
+def test_no_speech_is_empty_text_but_stays_traceable():
+    setup_dir()
+    s = seg("employee", 340500, 340820, "Thank you.", batch=False)
+    ev = C.append_event(SID, {
+        "type": "correction", "user": "hm1", "channel_id": "employee", "start_ms": 340500, "end_ms": 340820,
+        "segment_id": s["id"], "original_text": "Thank you.", "new_text": "", "reason": "deur",
+        "supersedes": None, "kind": C.KIND_NO_SPEECH})
+    out, unmatched = C.apply_corrections([s], C.load_events(SID))
+    assert not unmatched and C.effective_text(out[0]) == ""
+    assert out[0]["correction"]["kind"] == C.KIND_NO_SPEECH
+    frozen = C.build_manifest(SID, 1, {"username": "hm1"}, out, {}, {}, {}, None)["segments"]
+    assert frozen[0]["machine_text"] == "Thank you." and frozen[0]["text"] == ""
+    assert frozen[0]["correction_event_id"] == ev["event_id"] and frozen[0]["correction_kind"] == "geen_spraak"
+
+
 def test_apply_and_chain_and_undo():
     setup_dir()
     segs = [seg("employee", 0, 2000, "Ik woon in Izmir."), seg("foreign_tr", 2500, 5000, "Iki kez.")]

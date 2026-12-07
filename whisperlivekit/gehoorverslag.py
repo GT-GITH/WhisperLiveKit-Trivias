@@ -151,7 +151,11 @@ def _render_segment(document: "Document", seg: Dict[str, Any]) -> None:
     label = role_label(channel_id)
     text = (seg.get("text_final") or "").strip()
     is_hoormedewerker = channel_id_to_role(channel_id) == "employee"
-    marker = " [gecorrigeerd]" if seg.get("corrected") else ""
+    if seg.get("corrected"):
+        marker = "" if seg.get("kind") == "bevestigd" else " [gecorrigeerd]"
+    else:
+        # Alleen bij expliciet False: oudere aanroepers geven dit veld niet mee.
+        marker = " [niet bevestigd -- controleer de audio]" if seg.get("batch_confirmed") is False else ""
     _add_styled_paragraph(
         document,
         f"[{_format_timestamp(seg.get('start_ms'))}] {label}: {text}{marker}",

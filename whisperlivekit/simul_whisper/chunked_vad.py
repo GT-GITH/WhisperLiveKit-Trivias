@@ -99,10 +99,11 @@ def frame_probs(audio, probs_fn: Optional[ProbsFn] = None) -> List[float]:
 
 
 def intervals_from_probs(probs: Sequence[float], duration_s: float,
-                         threshold: float = VAD_THRESHOLD) -> List[Tuple[float, float]]:
+                         threshold: float = VAD_THRESHOLD,
+                         pad_s: float = SPEECH_PAD_S) -> List[Tuple[float, float]]:
     """Start/stop-logica van Silero (zoals faster-whisper's get_speech_timestamps, zonder
     maximumduur en met een korte MIN_SILENCE_S): start bij kans >= threshold, stop na MIN_SILENCE_S onder de lage
-    drempel, daarna SPEECH_PAD_S marge aan beide kanten."""
+    drempel, daarna pad_s marge aan beide kanten."""
     frame_s = FRAME / SR
     neg = max(threshold - NEG_THRESHOLD_OFFSET, 0.01)
     raw: List[Tuple[float, float]] = []
@@ -121,7 +122,7 @@ def intervals_from_probs(probs: Sequence[float], duration_s: float,
                 start = silence = None
     if start is not None:
         raw.append((start, duration_s))
-    return merge_intervals([(max(0.0, s - SPEECH_PAD_S), min(duration_s, e + SPEECH_PAD_S))
+    return merge_intervals([(max(0.0, s - pad_s), min(duration_s, e + pad_s))
                             for s, e in raw], max_gap=0.0)
 
 
@@ -193,14 +194,20 @@ def uncovered_tails(clips: List[Tuple[float, float]], spans: List[Tuple[float, f
 COVERAGE_VAD_THRESHOLD = 0.35
 COVERAGE_MIN_S = 0.6        # kortere onbedekte aanwijzing: niet opnieuw decoderen
 COVERAGE_TEXT_TOL_S = 0.3   # tekst "dekt" ook zoveel ervoor/erna (woordgrenzen zijn onscherp)
+# Een stuk dat aan bestaande tekst grenst, telt alleen met zoveel ECHTE spraak (zonder de
+# VAD-marge) erin. Anders wordt de uitklank van een al uitgeschreven woord apart gedecodeerd
+# (door de gebruiker beluisterd, 2026-12-07: "Bitcoin" -> "coin.", "Stop" -> "Hope.").
+COVERAGE_MIN_VOICED_S = 0.3
 COVERAGE_PAD_S = 0.2        # marge rond een onbedekt stuk bij het opnieuw decoderen
 
 
 def uncovered_regions(evidence: List[Tuple[float, float]], spans: List[Tuple[float, float]],
                       min_s: float = COVERAGE_MIN_S,
-                      tol_s: float = COVERAGE_TEXT_TOL_S) -> List[Tuple[float, float]]:
+                      tol_s: float = COVERAGE_TEXT_TOL_S,
+                      voiced: Optional[List[Tuple[float, float]]] = None) -> List[Tuple[float, float]]:
     """Stukken spraak-aanwijzing (evidence) waar geen tekst (spans, verruimd met tol_s)
-    overheen ligt, van minstens min_s. Begin, midden en staart tellen allemaal."""
+    overheen ligt, van minstens min_s. Begin, midden en staart tellen allemaal.
+    voiced: dezelfde spraak zonder VAD-marge, zie COVERAGE_MIN_VOICED_S."""
     covered = merge_intervals([(s - tol_s, e + tol_s) for s, e in spans], max_gap=0.0)
     out: List[Tuple[float, float]] = []
     for s, e in evidence:
@@ -216,7 +223,13 @@ def uncovered_regions(evidence: List[Tuple[float, float]], spans: List[Tuple[flo
                 if ce < pe:
                     nxt.append((ce, pe))
             pieces = nxt
-        out.extend(p for p in pieces if p[1] - p[0] >= min_s)
+        for ps, pe in pieces:
+            if pe - ps < min_s:
+                continue
+            touches_text = (ps, pe) != (s, e)
+            if touches_text and voiced is not None and speech_after(voiced, ps, pe) < COVERAGE_MIN_VOICED_S:
+                continue
+            out.append((ps, pe))
     return out
 
 

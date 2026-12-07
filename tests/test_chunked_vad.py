@@ -138,6 +138,16 @@ def test_uncovered_regions_ignores_short_and_covered():
     assert cv.uncovered_regions(evidence, [(19.9, 23.1)]) == []
 
 
+def test_word_tail_is_not_a_region():
+    # "Stop" uitgeschreven tot 332.48; VAD incl. marge tot 333.4, echte spraak tot 332.8.
+    ev, text = [(331.6, 333.4)], [(331.7, 332.48)]
+    assert cv.uncovered_regions(ev, text, voiced=[(332.0, 332.8)]) == []
+    # Echt gemist woord direct na de tekst: wel.
+    assert len(cv.uncovered_regions(ev, text, voiced=[(332.0, 333.2)])) == 1
+    # Los kort woord zonder tekst in de buurt: altijd.
+    assert cv.uncovered_regions([(216.4, 217.5)], text, voiced=[(216.8, 217.1)]) == [(216.4, 217.5)]
+
+
 def test_uncovered_regions_no_text_at_all():
     # Standaard-VAD vond niets, ruimere VAD wel: het hele stuk is onbedekt.
     assert cv.uncovered_regions([(212.5, 213.9)], []) == [(212.5, 213.9)]

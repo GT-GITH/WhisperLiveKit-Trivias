@@ -1880,7 +1880,10 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     // Correctielaag: een toegepaste correctie vervangt de getoonde tekst (de machinetekst
     // blijft in de data en in de geschiedenis). Alleen bij terugluisteren.
     const machineTxt = (item?.text_batch || item?.text || item?.text_live || "").trim();
-    const rawTxt = (isPlaybackMode && item?.text_corrected) ? item.text_corrected.trim() : machineTxt;
+    const applied = isPlaybackMode && item?.correction?.status === "toegepast" ? item.correction : null;
+    const isNoSpeech = applied?.kind === "geen_spraak";
+    const rawTxt = isNoSpeech ? `[geen spraak${applied.reason ? `: ${applied.reason}` : ""}]`
+      : (applied && item.text_corrected) ? item.text_corrected.trim() : machineTxt;
     if (!rawTxt) continue;
 
     const sp = item?.speaker ?? item?.speaker_id ?? item?.spk;
@@ -1941,23 +1944,29 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     // CSS) buiten .doc-view -- alleen daar krijgen ze grid-kolommen, zie
     // style.css. Live-scherm-markup/opmaak blijft zo ongewijzigd.
     const corr = isPlaybackMode ? item?.correction : null;
-    if (corr?.status === "toegepast") cls += " seg-corrected";
+    const isConfirmedByUser = applied?.kind === "bevestigd";
+    const isUnconfirmed = isPlaybackMode && !isBatchConfirmed && !applied && !String(item?.id || "").startsWith("gap_");
+    if (isUnconfirmed) cls += " seg-unconfirmed";
+    if (isNoSpeech) cls += " seg-no-speech";
+    else if (applied && !isConfirmedByUser) cls += " seg-corrected";
+    const unconfirmedBadge = isUnconfirmed
+      ? `<span class="seg-unconfirmed-badge" title="Het systeem is niet zeker van deze tekst. Luister terug.">niet bevestigd</span>` : "";
     if (corr?.status === "conflict") cls += " seg-conflict";
     const corrBadge = !corr ? "" : corr.status === "conflict"
       ? `<span class="seg-corr-badge conflict" title="Correctie moet opnieuw beoordeeld worden">conflict</span>`
-      : `<span class="seg-corr-badge" title="Gecorrigeerd door ${escapeHtml(corr.user || "")} -- klik voor de geschiedenis">gecorrigeerd</span>`;
+      : `<span class="seg-corr-badge" title="Gecorrigeerd door ${escapeHtml(corr.user || "")} -- klik voor de geschiedenis">${isNoSpeech ? "geen spraak" : isConfirmedByUser ? "beluisterd" : "gecorrigeerd"}</span>`;
     const editIcon = (isPlaybackMode && canCorrect() && item?.id && !String(item.id).startsWith("gap_"))
       ? `<span class="seg-edit" title="Corrigeren (op basis van de audio)"><svg class="icon"><use href="#icon-pencil"></use></svg></span>` : "";
 
     const textSpan    = `<span class="seg-text">${prefix}${escapeHtml(rawTxt)}</span>`;
-    const actionsSpan = (confirmedBadge || translateIcon || corrBadge || editIcon)
-      ? `<span class="seg-actions">${corrBadge}${confirmedBadge}${translateIcon}${editIcon}</span>` : "";
+    const actionsSpan = (confirmedBadge || translateIcon || corrBadge || editIcon || unconfirmedBadge)
+      ? `<span class="seg-actions">${unconfirmedBadge}${corrBadge}${confirmedBadge}${translateIcon}${editIcon}</span>` : "";
 
     htmlParts.push(`<div class="${cls} seg-clickable"${idAttr}${audioAttr}>${timeLabel}${roleLabel}${textSpan}${actionsSpan}</div>`);
   }
 
   const hasLiveContent = (lines || []).some(item => (item?.text || item?.text_live) && !item?.text_batch && item?.speaker !== -2);
-  if (hasLiveContent || (bufferTranscription && bufferTranscription.trim())) {
+  if (!isPlaybackMode && (hasLiveContent || (bufferTranscription && bufferTranscription.trim()))) {
     htmlParts.push(`<div class="live-indicator"><span class="live-dot"></span> Spreekt…</div>`);
   }
 
@@ -3281,7 +3290,7 @@ function correctionFields(seg) {
   const c = seg.correction || null;
   return {
     correction: c,
-    text_corrected: (c && c.status === "toegepast") ? (seg.text_corrected || null) : null,
+    text_corrected: (c && c.status === "toegepast") ? (seg.text_corrected ?? null) : null,
   };
 }
 
@@ -3366,18 +3375,21 @@ function openSegmentEditor(segEl) {
   if (!segEl || segEl.querySelector(".seg-editor")) return;
   const line = findPlaybackLine(segEl.dataset.id);
   if (!line) return;
-  const current = (line.text_corrected || line.text_batch || line.text || "").trim();
+  const applied = line.correction?.status === "toegepast";
+  const current = ((applied ? line.text_corrected : null) ?? (line.text_batch || line.text || "")).trim();
   const machine = (line.text_batch || line.text || "").trim();
   const textEl = segEl.querySelector(".seg-text");
   const original = textEl.innerHTML;
   textEl.innerHTML = `
     <div class="seg-editor">
-      ${line.text_corrected ? `<div class="seg-editor-orig">Automatisch: ${escapeHtml(machine)}</div>` : ""}
+      ${applied ? `<div class="seg-editor-orig">Automatisch: ${escapeHtml(machine)}</div>` : ""}
       <textarea aria-label="Verbeterde tekst">${escapeHtml(current)}</textarea>
-      <input type="text" placeholder="Reden (optioneel), bv. 'getal verkeerd verstaan'" aria-label="Reden">
+      <input type="text" placeholder="Toelichting (optioneel), bv. 'getal verkeerd verstaan' of 'deur'" aria-label="Toelichting">
       <div class="seg-editor-row">
         <button type="button" class="refresh-button" data-act="save">Opslaan</button>
         <button type="button" class="refresh-button button-secondary" data-act="listen">Beluister fragment</button>
+        ${!line.text_batch && !applied ? `<button type="button" class="refresh-button button-secondary" data-act="confirm" title="Beluisterd: de tekst klopt">Tekst klopt</button>` : ""}
+        ${line.correction?.kind === "geen_spraak" && applied ? "" : `<button type="button" class="refresh-button button-secondary" data-act="nospeech" title="Hier is niets gezegd: de regel komt niet in het verslag, wel in de correctiebijlage">Geen spraak</button>`}
         <button type="button" class="refresh-button button-secondary" data-act="cancel">Annuleren</button>
         <span class="seg-editor-hint">Corrigeer alleen wat er volgens de audio gezegd is.</span>
       </div>
@@ -3411,13 +3423,10 @@ function openSegmentEditor(segEl) {
     if (ev.key === "Escape") close();
     if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) textEl.querySelector("[data-act=save]").click();
   });
-  textEl.querySelector("[data-act=save]").addEventListener("click", async () => {
-    const newText = ta.value.trim();
-    if (!newText) { errEl.textContent = "De tekst mag niet leeg zijn."; return; }
-    if (newText === current) { close(); return; }
+  const submit = async (newText, kind) => {
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
       channel_id: line.channelId, segment_id: line.id, expected_text: current,
-      new_text: newText, reason: textEl.querySelector("input").value.trim() || null,
+      new_text: newText, reason: textEl.querySelector("input").value.trim() || null, kind,
     });
     if (!r.ok) {
       errEl.textContent = r.data.error || `Opslaan mislukt (HTTP ${r.status})`;
@@ -3428,7 +3437,23 @@ function openSegmentEditor(segEl) {
     }
     stopEditorFragment();
     await reloadPlaybackCorrections();
+  };
+  textEl.querySelector("[data-act=save]").addEventListener("click", () => {
+    const newText = ta.value.trim();
+    if (!newText) { errEl.textContent = "De tekst mag niet leeg zijn. Is er niets gezegd, kies dan \"Geen spraak\"."; return; }
+    if (newText === current) { close(); return; }
+    return submit(newText, null);
   });
+  textEl.querySelector("[data-act=nospeech]")?.addEventListener("click", () => submit("", "geen_spraak"));
+  textEl.querySelector("[data-act=confirm]")?.addEventListener("click", () => {
+    if (ta.value.trim() !== current) { errEl.textContent = "Je hebt de tekst gewijzigd; kies Opslaan."; return; }
+    return submit(current, "bevestigd");
+  });
+}
+
+// Wat een correctie inhoudt, als leesbare tekst (geschiedenis en conflicten).
+function correctionResultText(c) {
+  return c.kind === "geen_spraak" ? "[geen spraak]" : c.kind === "bevestigd" ? "[beluisterd en bevestigd]" : (c.new_text || "");
 }
 
 // --- geschiedenis / conflict ---
@@ -3444,7 +3469,7 @@ async function showCorrectionDetails(segEl) {
     ? `<li class="undo"><div class="meta">${escapeHtml(e.user || "")} · ${escapeHtml(formatIso(e.ts))}</div>Ongedaan gemaakt</li>`
     : `<li><div class="meta">${escapeHtml(e.user || "")} · ${escapeHtml(formatIso(e.ts))}</div>
          <div><span class="corr-old">${escapeHtml(e.original_text || "")}</span></div>
-         <div>${escapeHtml(e.new_text || "")}</div>
+         <div>${escapeHtml(correctionResultText(e))}</div>
          ${e.reason ? `<div class="meta">Reden: ${escapeHtml(e.reason)}</div>` : ""}</li>`).join("");
   const buttons = [{ label: "Sluiten" }];
   if (canCorrect()) {
@@ -3465,7 +3490,7 @@ function showConflictDialog(corr, line) {
     <p>${escapeHtml(corr.conflict || "Deze correctie past niet meer op het transcript.")}
        De correctie is daarom <strong>niet</strong> toegepast; beoordeel hem opnieuw aan de hand van de audio.</p>
     <p class="meta">Eerder gecorrigeerd door ${escapeHtml(corr.user || "")} (${escapeHtml(formatIso(corr.ts))}):</p>
-    <p><span class="corr-old">${escapeHtml(corr.original_text || "")}</span><br>${escapeHtml(corr.new_text || "")}</p>
+    <p><span class="corr-old">${escapeHtml(corr.original_text || "")}</span><br>${escapeHtml(correctionResultText(corr))}</p>
     ${current !== null && line ? `<p class="meta">Huidige automatische tekst:</p><p>${escapeHtml(current)}</p>` : ""}`;
   const buttons = [{ label: "Sluiten" }];
   if (canCorrect()) {
@@ -3474,11 +3499,12 @@ function showConflictDialog(corr, line) {
       if (!r.ok) { alert(r.data.error || "Mislukt"); return false; }
       await reloadPlaybackCorrections();
     } });
-    if (line) {
+    // "Beluisterd" gold voor andere tekst: niet ongezien overnemen.
+    if (line && corr.kind !== "bevestigd") {
       buttons.unshift({ label: "Correctie opnieuw toepassen", primary: true, onClick: async () => {
         const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
           channel_id: line.channelId, segment_id: line.id, expected_text: (current || "").trim(),
-          new_text: corr.new_text, reason: corr.reason || null,
+          new_text: corr.new_text, reason: corr.reason || null, kind: corr.kind || null,
         });
         if (!r.ok) { alert(r.data.error || "Mislukt"); return false; }
         await reloadPlaybackCorrections();
@@ -3530,7 +3556,7 @@ function showUnmatchedConflicts() {
   const rows = [
     ...inline.map(l => `<li>${formatMs(l.start_ms || 0)} -- klik in het transcript op het rode label "conflict".</li>`),
     ...loose.map(c => `<li>${formatMs(c.start_ms || 0)} -- ${escapeHtml(c.conflict || "")}:
-        <span class="corr-old">${escapeHtml(c.original_text || "")}</span> → ${escapeHtml(c.new_text || "")}
+        <span class="corr-old">${escapeHtml(c.original_text || "")}</span> → ${escapeHtml(correctionResultText(c))}
         ${canCorrect() ? `<button type="button" class="refresh-button button-secondary" data-drop="${escapeHtml(c.event_id)}">Laten vervallen</button>` : ""}</li>`),
   ].join("");
   showModal("Correcties met conflict", `<p>Deze correcties zijn niet toegepast. Vaststellen kan pas als ze beoordeeld zijn.</p><ul class="corr-history">${rows}</ul>`, [{ label: "Sluiten" }]);
