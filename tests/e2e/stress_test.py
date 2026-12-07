@@ -190,12 +190,14 @@ def main():
     ap.add_argument("--langs", default="nl,tr,ar,fa")
     ap.add_argument("--only", help="condities, komma-gescheiden")
     ap.add_argument("--keep", help="map om de gemaakte WAV's te bewaren (terugluisteren)")
+    ap.add_argument("--temperature", default="0.0")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     from offline_refresh import decode
     from whisperlivekit.simul_whisper import backend
     asr = backend.BatchFasterWhisperASR(model="large-v3", language="nl", beam_size=7)
-    asr.temperature, asr.condition_on_previous_text, asr.initial_prompt = [0.0, 0.2], False, None
+    asr.temperature = [float(t) for t in args.temperature.split(",")]
+    asr.condition_on_previous_text, asr.initial_prompt = False, None
 
     result = {}
     tmp = Path(args.keep or tempfile.mkdtemp())

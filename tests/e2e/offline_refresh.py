@@ -59,7 +59,7 @@ def main() -> None:
     ap.add_argument("scenarios", nargs="*")
     ap.add_argument("--vad", help="andere chunked_vad.py voor de spraakdetectie")
     ap.add_argument("--wav", action="append", default=[], help="taal=pad")
-    ap.add_argument("--temperature", default="0.0,0.2", help="zoals de server: 0.0,0.2")
+    ap.add_argument("--temperature", default="0.0", help="zoals de server: 0.0")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
