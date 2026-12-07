@@ -1,4 +1,4 @@
-"""Tests voor whisperlivekit/simul_whisper/chunked_vad.py (zonder model: nep-detector).
+"""Tests voor whisperlivekit/simul_whisper/chunked_vad.py (zonder model: nep-kansen).
 
 Draai: `python tests/test_chunked_vad.py`.
 """
@@ -15,7 +15,7 @@ SR = 16000
 
 
 class FakeAudio:
-    """Alleen len() en slicing nodig; de nep-detector kijkt naar de offset."""
+    """Alleen len() en slicing nodig; de nep-kansfunctie kijkt naar de offset."""
     def __init__(self, seconds):
         self.n = int(seconds * SR)
         self.offset = 0
@@ -30,22 +30,25 @@ class FakeAudio:
         return a
 
 
-def make_detector(truth, deaf_after_s=None):
-    """truth: echte spraak [(s,e)] in absolute seconden. deaf_after_s: simuleer
-    Silero-verdoving -- spraak die later dan deaf_after_s na het BEGIN van het stuk
-    valt, wordt niet gezien (zoals na lange muziek)."""
-    def detect(chunk):
-        c0, c1 = chunk.offset / SR, (chunk.offset + chunk.n) / SR
+def make_probs(truth, deaf_after_s=None, cold_s=0.0):
+    """truth: echte spraak [(s,e)] in absolute seconden -> kans 0.9 binnen, 0 erbuiten.
+    deaf_after_s: spraak later dan dit na het BEGIN van het stuk wordt niet gezien
+    (verdoving na lange muziek). cold_s: spraak binnen deze tijd na het begin van het
+    stuk wordt niet gezien (koude toestand)."""
+    def probs(chunk):
         out = []
-        for s, e in truth:
-            s2, e2 = max(s, c0), min(e, c1)
-            if e2 <= s2:
-                continue
-            if deaf_after_s is not None and s2 - c0 > deaf_after_s:
-                continue
-            out.append({"start": int((s2 - c0) * SR), "end": int((e2 - c0) * SR)})
+        for i in range(-(-chunk.n // cv.FRAME)):
+            rel = i * cv.FRAME / SR
+            t = chunk.offset / SR + rel
+            heard = rel >= cold_s and (deaf_after_s is None or rel <= deaf_after_s)
+            out.append(0.9 if heard and any(s <= t < e for s, e in truth) else 0.0)
         return out
-    return detect
+    return probs
+
+
+def near(got, want, tol=0.04):
+    return len(got) == len(want) and all(
+        abs(a - c) <= tol and abs(b - d) <= tol for (a, b), (c, d) in zip(got, want))
 
 
 def test_merge_intervals():
@@ -54,24 +57,29 @@ def test_merge_intervals():
     assert cv.merge_intervals([(3, 3)]) == []
 
 
-def test_overlapping_chunks_union():
-    truth = [(12.0, 18.0), (40.0, 41.0)]
-    clips = cv.speech_clips(FakeAudio(60), detector=make_detector(truth))
-    assert clips == [(12.0, 18.0), (40.0, 41.0)], clips
+def test_intervals_with_padding():
+    got = cv.speech_intervals(FakeAudio(60), probs_fn=make_probs([(12.0, 18.0), (40.0, 41.0)]))
+    assert near(got, [(11.6, 18.4), (39.6, 41.4)]), got
 
 
 def test_deafness_beyond_context_is_recovered_by_short_chunks():
-    # Spraak op 305-316 s na 300 s "muziek": een detector die alleen de eerste 6 s
-    # van elk stuk goed hoort, vindt het toch dankzij stukken van 10 s / hop 5 s.
-    truth = [(305.0, 316.0)]
-    clips = cv.speech_clips(FakeAudio(330), detector=make_detector(truth, deaf_after_s=6.0))
-    assert clips == [(305.0, 316.0)], clips
+    # Spraak op 305-316 s na 300 s "muziek": hoort elk stuk alleen de eerste 6 s goed,
+    # dan wordt alles toch gevonden dankzij stukken van 10 s die 5 s opschuiven.
+    got = cv.speech_intervals(FakeAudio(330), probs_fn=make_probs([(305.0, 316.0)], deaf_after_s=6.0))
+    assert near(got, [(304.6, 316.4)]), got
+
+
+def test_speech_only_heard_at_end_of_chunk_is_kept():
+    # Sessie 1f31af74: spraak vanaf 93.2 s werd alleen gezien door het stuk dat rond 95 s
+    # eindigt (het volgende stuk was nog koud) en viel weg. Moet bewaard blijven.
+    got = cv.speech_intervals(FakeAudio(120), probs_fn=make_probs([(80.0, 91.0), (93.4, 110.0)], cold_s=8.7))
+    assert near(got, [(79.6, 91.4), (93.0, 110.4)]), got
 
 
 def test_first_clip_near_start_snaps_to_zero():
-    # VAD mist het eerste woord (spraak vanaf 0, gedetecteerd vanaf 0.53 s): de clip
+    # VAD mist het eerste woord (spraak vanaf 0, pas gedetecteerd op 1.2 s): de clip
     # moet vanaf 0 beginnen, anders slaat Whisper het hele eerste stuk over.
-    clips = cv.speech_clips(FakeAudio(16), detector=make_detector([(0.53, 15.7)]))
+    clips = cv.clips_from_speech(cv.speech_intervals(FakeAudio(16), probs_fn=make_probs([(1.2, 15.7)])))
     assert clips[0][0] == 0.0, clips
 
 
@@ -93,40 +101,29 @@ def test_tail_of_silence_is_not_resumed():
     assert cv.uncovered_tails(clips, [(0.0, 18.16)], speech) == []
 
 
-def make_open_end_detector(truth, min_silence_s=2.0):
-    """Zoals Silero: een spraakstuk dat < min_silence_s voor het einde van het stuk
-    audio eindigt, blijft open tot het einde van dat stuk."""
-    inner = make_detector(truth)
-
-    def detect(chunk):
-        c1 = (chunk.offset + chunk.n) / SR
-        out = []
-        for t in inner(chunk):
-            e = (chunk.offset + t["end"]) / SR
-            if c1 - e < min_silence_s:
-                t = {"start": t["start"], "end": chunk.n}
-            out.append(t)
-        return out
-    return detect
+def test_no_false_speech_at_chunk_boundary():
+    # Spraak stopt < 2 s voor een stukgrens (~20 s): het einde moet het echte einde zijn.
+    got = cv.speech_intervals(FakeAudio(40), probs_fn=make_probs([(11.3, 18.66)]))
+    assert near(got, [(10.9, 19.06)]), got
 
 
-def test_open_end_at_chunk_boundary_is_not_speech():
-    # Echte spraak 11.3-18.66 (dan stilte). Stuk [10,20] ziet het einde niet -> "tot 20";
-    # stuk [15,25] wel. Uitkomst moet het echte einde zijn, niet 20.0.
-    got = cv.speech_intervals(FakeAudio(40), detector=make_open_end_detector([(11.3, 18.66)]))
-    assert got == [(11.3, 18.66)], got
+def test_speech_until_end_of_audio_is_kept():
+    got = cv.speech_intervals(FakeAudio(20), probs_fn=make_probs([(16.0, 20.0)]))
+    assert near(got, [(15.6, 20.0)]), got
 
 
-def test_open_end_at_final_chunk_is_kept():
-    # Spraak loopt door tot het einde van de audio: geen volgend stuk -> niet inkorten.
-    got = cv.speech_intervals(FakeAudio(20), detector=make_open_end_detector([(16.0, 20.0)]))
-    assert got == [(16.0, 20.0)], got
+def test_pause_is_not_speech_but_stays_one_clip():
+    got = cv.speech_intervals(FakeAudio(10), probs_fn=make_probs([(1.0, 3.0), (4.5, 6.0)]))
+    assert near(got, [(0.6, 3.4), (4.1, 6.4)]), got
+    assert near(cv.clips_from_speech(got), [(0.0, 6.4)]), got
 
 
-def test_speech_intervals_not_merged_over_pauses():
-    truth = [(1.0, 3.0), (4.0, 6.0)]  # 1 s pauze: één decodeer-clip, twee spraakstukken
-    assert cv.speech_intervals(FakeAudio(10), detector=make_detector(truth)) == truth
-    assert cv.speech_clips(FakeAudio(10), detector=make_detector(truth)) == [(1.0, 6.0)]
+def test_low_threshold_hysteresis():
+    # Tussen lage en hoge drempel: houdt lopende spraak vast, start geen nieuwe.
+    n = lambda sec: int(sec / 0.032)
+    probs = [0.4] * n(3) + [0.6] * n(1) + [0.4] * n(3) + [0.0] * n(4)
+    assert near(cv.intervals_from_probs(probs, len(probs) * 0.032), [(2.6, 7.4)], tol=0.1)
+    assert near(cv.intervals_from_probs(probs, len(probs) * 0.032, threshold=0.35), [(0.0, 7.4)], tol=0.1)
 
 
 def test_uncovered_regions_begin_middle_tail():

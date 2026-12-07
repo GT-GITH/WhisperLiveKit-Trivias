@@ -8,22 +8,36 @@ spraakkans 0.0 met 200 s voorafgaande context, 0.3-0.75 met 10 s context. Een
 lagere drempel hielp niet (0.25 vond nog niets). Het refresh-pad (VAD over het
 hele bestand) miste daardoor meer dan het incrementele pad (VAD per venster).
 
-Daarom: VAD per kort, overlappend stuk (elk stuk begint met een frisse toestand),
-en een tijdstip telt als spraak zodra één stuk er spraak ziet (vereniging). De
+Daarom: de spraakkans per frame (32 ms) wordt berekend in korte, overlappende stukken
+(elk stuk begint met een frisse toestand) en per frame telt de hoogste kans. Pas daarna
+bepaalt één doorlopende start/stop-logica waar spraak begint en eindigt. De
 uitkomst gaat als clip_timestamps naar faster-whisper i.p.v. vad_filter. Bijkomend:
 faster-whisper plakt de spraakstukken dan niet meer aan elkaar -- dat aaneenplakken
 was de oorzaak van tijdstempels die over stiltes heen liepen (zie segment_split.py).
 
-De detector is injecteerbaar zodat de samenvoeglogica zonder model te testen is.
+
+Waarom samenvoegen per frame en niet per spraakstuk (2026-12-07, sessie 1f31af74, door de
+gebruiker naluisterend bevestigd): eerst liep de start/stop-logica per stuk van 10 s.
+Silero sluit spraak pas na 2 s stilte af, dus aan het eind van elk stuk bleef valse
+"spraak" openstaan, en daarom telden de laatste 2,5 s van elk stuk niet mee. Echte spraak
+die alleen dáár gezien werd, viel weg ("Listen closely. Take a", 93,2-94,9 s: kans
+0,4-0,8 in stuk [85,95], < 0,35 in het koude stuk [90,100]). Kansen per frame hebben geen
+openstaand einde, dus er hoeft niets weggegooid te worden.
+
+De kansfunctie is injecteerbaar zodat de logica zonder model te testen is.
 """
 
 from __future__ import annotations
 
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 SR = 16000
-CHUNK_S = 10.0
-HOP_S = 5.0
+FRAME = 512          # samples per Silero-kans (32 ms)
+CHUNK_FRAMES = 312   # ~10 s per stuk
+# ~1,25 s opschuiven: elk frame wordt in ~8 stukken beoordeeld. Silero is gevoelig voor waar
+# een stuk begint: een zacht kort woord ("Bencil.", yt4 216 s) haalde bij 2,5 en 5 s
+# opschuiven 0,33 en bij 1,25 s 0,41. Kost ~12 ms CPU per seconde audio.
+HOP_FRAMES = 39
 # Zelfde samenvoeggedrag als faster-whisper's eigen VadOptions-default
 # (min_silence_duration_ms=2000): spraak met < 2 s ertussen is één clip.
 MERGE_GAP_S = 2.0
@@ -34,27 +48,24 @@ MERGE_GAP_S = 2.0
 # op 0 s begon -> 1 van 11 zinnen; zelfde venster vanaf 0 s -> alle 11). Midden in het
 # venster speelt dit niet: daar heeft het overlappende vorige stuk de toestand al warm.
 EDGE_SNAP_S = 1.0  # begint de eerste clip binnen deze tijd na het begin: vanaf 0
-# Silero (VadOptions: min_silence_duration_ms=2000, speech_pad_ms=400) sluit een
-# spraakstuk pas af na 2 s stilte. Eindigt een stuk audio < 2 s na de laatste spraak, dan
-# blijft het spraakstuk open tot het einde van dat stuk -- valse "spraak" over stilte.
-# Bewezen 2026-11-15: stuk [10,20] gaf spraak tot 20.0 s, het overlappende stuk [15,25]
-# tot 18.66 s, audio erna digitaal stil (-180 dBFS); zelfde bij 30.0/29.4 en 140.0/139.3.
-# Die valse staarten lieten het hervatten stilte decoderen ("***", "Altyazı M.K.", "Oldu.").
-# Moet < CHUNK_S - HOP_S blijven zodat elk tijdstip door een vertrouwd deel gedekt is.
-TRAIL_UNTRUSTED_S = 2.5
+# Drempels en marge als faster-whisper's VadOptions.
+VAD_THRESHOLD = 0.5
+NEG_THRESHOLD_OFFSET = 0.15  # spraak stopt pas onder (drempel - dit)
+# Kort (VadOptions: 2 s), zodat een pauze niet als spraak telt: anders lieten het hervatten
+# en de dekkingscontrole Whisper stilte decoderen, en dat geeft verzonnen tekst.
+# clips_from_speech() voegt pauzes < MERGE_GAP_S weer samen voor het decoderen.
+MIN_SILENCE_S = 0.3
+SPEECH_PAD_S = 0.4
 
-Detector = Callable[["object"], List[dict]]  # audio-stuk -> [{"start": sample, "end": sample}]
+ProbsFn = Callable[["object"], Sequence[float]]  # audio-stuk -> spraakkans per frame
 
 
-def _default_detector(threshold: Optional[float] = None):
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-    # zelfde drempel/padding als faster-whisper's vad_filter, tenzij een andere drempel
-    # gevraagd wordt (dekkingscontrole, zie COVERAGE_VAD_THRESHOLD)
-    opts = VadOptions() if threshold is None else VadOptions(threshold=threshold)
+def _silero_probs(chunk):
+    import numpy as np
+    from faster_whisper.vad import get_vad_model
 
-    def detect(chunk):
-        return get_speech_timestamps(chunk, opts)
-    return detect
+    pad = -len(chunk) % FRAME
+    return get_vad_model()(np.pad(chunk, (0, pad))).ravel().tolist()
 
 
 def merge_intervals(intervals: List[Tuple[float, float]], max_gap: float = MERGE_GAP_S) -> List[Tuple[float, float]]:
@@ -70,38 +81,57 @@ def merge_intervals(intervals: List[Tuple[float, float]], max_gap: float = MERGE
     return out
 
 
-def speech_clips(audio, sr: int = SR, chunk_s: float = CHUNK_S, hop_s: float = HOP_S,
-                 detector: Optional[Detector] = None) -> List[Tuple[float, float]]:
-    """Spraakintervallen in seconden (absoluut in `audio`), gesorteerd en disjunct."""
-    return clips_from_speech(speech_intervals(audio, sr, chunk_s, hop_s, detector))
-
-
-def speech_intervals(audio, sr: int = SR, chunk_s: float = CHUNK_S, hop_s: float = HOP_S,
-                     detector: Optional[Detector] = None,
-                     threshold: Optional[float] = None) -> List[Tuple[float, float]]:
-    """De gedetecteerde spraak zelf (vereniging over de stukken, NIET samengevoegd over
-    pauzes). speech_clips() voegt dit samen tot decodeer-clips; uncovered_tails() heeft
-    juist dit nodig om echte spraak van stilte binnen een clip te onderscheiden.
-    threshold: Silero-drempel (standaard die van faster-whisper, 0.5)."""
-    detect = detector or _default_detector(threshold)
-    n, hop = int(chunk_s * sr), int(hop_s * sr)
-    total = len(audio)
-    found: List[Tuple[float, float]] = []
+def frame_probs(audio, probs_fn: Optional[ProbsFn] = None) -> List[float]:
+    """Spraakkans per frame: de hoogste uit alle overlappende stukken."""
+    fn = probs_fn or _silero_probs
+    total = -(-len(audio) // FRAME)
+    probs = [0.0] * total
     off = 0
     while off < total:
-        last = off + n >= total
-        # Niet-laatste stukken tellen maar tot TRAIL_UNTRUSTED_S voor hun einde (zie daar);
-        # het overlappende volgende stuk beoordeelt dat deel midden in zijn eigen bereik.
-        limit = total / sr if last else (off + n) / sr - TRAIL_UNTRUSTED_S
-        for t in detect(audio[off:off + n]):
-            s, e = (off + t["start"]) / sr, min(total, off + t["end"]) / sr
-            e = min(e, limit)
-            if e > s:
-                found.append((s, e))
-        if last:
+        chunk = audio[off * FRAME:(off + CHUNK_FRAMES) * FRAME]
+        for i, p in enumerate(fn(chunk), start=off):
+            if p > probs[i]:
+                probs[i] = p
+        if off + CHUNK_FRAMES >= total:
             break
-        off += hop
-    return merge_intervals(found, max_gap=0.0)
+        off += HOP_FRAMES
+    return probs
+
+
+def intervals_from_probs(probs: Sequence[float], duration_s: float,
+                         threshold: float = VAD_THRESHOLD) -> List[Tuple[float, float]]:
+    """Start/stop-logica van Silero (zoals faster-whisper's get_speech_timestamps, zonder
+    maximumduur en met een korte MIN_SILENCE_S): start bij kans >= threshold, stop na MIN_SILENCE_S onder de lage
+    drempel, daarna SPEECH_PAD_S marge aan beide kanten."""
+    frame_s = FRAME / SR
+    neg = max(threshold - NEG_THRESHOLD_OFFSET, 0.01)
+    raw: List[Tuple[float, float]] = []
+    start = silence = None
+    for i, p in enumerate(probs):
+        t = i * frame_s
+        if p >= threshold:
+            silence = None
+            if start is None:
+                start = t
+        elif p < neg and start is not None:
+            if silence is None:
+                silence = t
+            if t - silence >= MIN_SILENCE_S:
+                raw.append((start, silence))
+                start = silence = None
+    if start is not None:
+        raw.append((start, duration_s))
+    return merge_intervals([(max(0.0, s - SPEECH_PAD_S), min(duration_s, e + SPEECH_PAD_S))
+                            for s, e in raw], max_gap=0.0)
+
+
+def speech_intervals(audio, threshold: Optional[float] = None,
+                     probs_fn: Optional[ProbsFn] = None) -> List[Tuple[float, float]]:
+    """De gedetecteerde spraak in seconden (absoluut in `audio`), gesorteerd en disjunct.
+    clips_from_speech() voegt dit samen tot decodeer-clips; uncovered_tails() heeft
+    juist dit nodig om echte spraak van stilte binnen een clip te onderscheiden."""
+    return intervals_from_probs(frame_probs(audio, probs_fn), len(audio) / SR,
+                                VAD_THRESHOLD if threshold is None else threshold)
 
 
 def clips_from_speech(speech: List[Tuple[float, float]]) -> List[Tuple[float, float]]:

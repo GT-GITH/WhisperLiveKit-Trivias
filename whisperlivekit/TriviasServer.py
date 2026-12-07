@@ -1683,13 +1683,14 @@ def _speech_regions_ms(path: Path) -> list:
     """Spraakstukken in de AUDIO van één kanaal (Silero, chunked_vad), los van wat er
     uitgeschreven is. Drempel = die van de dekkingscontrole (0.35, gevoeliger dan de
     standaard): bij twijfel liever spraak laten horen dan overslaan."""
-    from whisperlivekit.simul_whisper.chunked_vad import speech_intervals, COVERAGE_VAD_THRESHOLD
+    from whisperlivekit.simul_whisper.chunked_vad import COVERAGE_VAD_THRESHOLD, merge_intervals, speech_intervals
     st = path.stat()
     key = (str(path), st.st_size, st.st_mtime)
     if key not in _speech_regions_cache:
         audio = _load_wav_f32(path)
+        # Pauzes < 2 s blijven hoorbaar (merge_intervals), anders klinkt het gehakt.
         regions = [[int(a * 1000), int(b * 1000)]
-                   for a, b in speech_intervals(audio, threshold=COVERAGE_VAD_THRESHOLD)]
+                   for a, b in merge_intervals(speech_intervals(audio, threshold=COVERAGE_VAD_THRESHOLD))]
         _speech_regions_cache[key] = regions
         logger.info(f"[SPEECH REGIONS] {path.name}: {len(regions)} spraakstuk(ken)")
     return _speech_regions_cache[key]

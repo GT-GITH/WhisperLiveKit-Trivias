@@ -18,8 +18,8 @@ from whisperlivekit.backend_support import (faster_backend_available,
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
 from whisperlivekit.simul_whisper.chunked_vad import (
-    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, clips_from_speech, merge_intervals, speech_after,
-    speech_intervals, to_clip_timestamps, uncovered_regions, uncovered_tails)
+    COVERAGE_PAD_S, COVERAGE_VAD_THRESHOLD, clips_from_speech, frame_probs, intervals_from_probs,
+    merge_intervals, speech_after, speech_intervals, to_clip_timestamps, uncovered_regions, uncovered_tails)
 
 # Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
 # de dekkingscontrole (alleen de standaard-VAD bepaalt wat Whisper hoort).
@@ -125,7 +125,9 @@ class BatchFasterWhisperASR:
         twee talen spreekt: met één detectie dwong Whisper de eerste taal op alles af
         en vertaalde de andere taal stilzwijgend (e2e gehoor_tr_dienstweigeraar
         2026-12-06: Turkse tolkzinnen als verzonnen Nederlands in de Ververs)."""
-        speech = speech_intervals(audio_f32)
+        probs = frame_probs(audio_f32)
+        duration_s = len(audio_f32) / 16000
+        speech = intervals_from_probs(probs, duration_s)
         clips = clips_from_speech(speech)
         if not clips:
             logger.info("[BATCH][VAD] geen spraak gevonden in dit fragment (standaarddrempel)")
@@ -196,7 +198,7 @@ class BatchFasterWhisperASR:
                     if e - ctx_s > 0
                 ]
             else:
-                evidence = speech_intervals(audio_f32, threshold=COVERAGE_VAD_THRESHOLD)
+                evidence = intervals_from_probs(probs, duration_s, COVERAGE_VAD_THRESHOLD)
             # Audio vóór coverage_start_s (linkermarge van een incrementeel venster) is
             # van het vorige venster en daar al gedekt: niet nog eens decoderen.
             evidence = [(max(a, coverage_start_s), b) for a, b in evidence if b > coverage_start_s]
@@ -214,12 +216,12 @@ class BatchFasterWhisperASR:
                     f"onbevestigd: {[(round(s.start, 2), round(s.end, 2), s.text[:30]) for s in new]}"
                 )
                 segments = sorted(segments + new, key=lambda s: s.start)
-        return segments, coverage_ids
+        return segments, coverage_ids, isolated_noise_ids(segments)
 
     def transcribe(self, audio_f32: np.ndarray, word_timestamps: bool = False, language_override: str | None = None,
                    coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None) -> dict:
         lang = language_override if language_override is not None else self.language
-        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps, coverage_start_s,
+        segments, coverage_ids, noise_ids = self._decode(audio_f32, lang, word_timestamps, coverage_start_s,
                                               vad_context_f32)
 
         texts = []
@@ -252,6 +254,7 @@ class BatchFasterWhisperASR:
                         "compression_ratio": getattr(s, "compression_ratio", None),
                         "no_speech_prob": getattr(s, "no_speech_prob", None),
                         "coverage": id(s) in coverage_ids,
+                        "likely_noise": id(s) in noise_ids,
                     })
 
         full_text = " ".join([t for t in texts if t]).strip()
@@ -281,7 +284,7 @@ class BatchFasterWhisperASR:
         doorgeven (i.p.v. ze te middelen) maakt een latere gate-beslissing per zin
         mogelijk, preciezer dan de huidige per-venster aanpak."""
         lang = language_override if language_override is not None else self.language
-        segments, coverage_ids = self._decode(audio_f32, lang, word_timestamps=True,
+        segments, coverage_ids, noise_ids = self._decode(audio_f32, lang, word_timestamps=True,
                                               multilingual=multilingual)
 
         result = []
@@ -302,6 +305,7 @@ class BatchFasterWhisperASR:
                     "compression_ratio": getattr(s, "compression_ratio", None),
                     "no_speech_prob": getattr(s, "no_speech_prob", None),
                     "coverage": id(s) in coverage_ids,
+                    "likely_noise": id(s) in noise_ids,
                 })
         return result
 
@@ -312,6 +316,29 @@ class BatchFasterWhisperASR:
 # De lijst zelf staat in whisperlivekit/hallucination_patterns.py (gedeeld met de
 # live-weergave in tokens_alignment); hier doorgegeven onder dezelfde naam.
 from whisperlivekit.hallucination_patterns import HALLUCINATION_PATTERNS  # noqa: E402
+
+
+# Los kort fragment dat Whisper zelf als "geen spraak" inschat en waarvan het eerste woord
+# onzeker is: geen vinkje (de tekst blijft staan en is terug te luisteren). Gezien
+# 2026-12-07 (sessie 1f31af74): lopen + een deur werd "Thank you." met vinkje
+# (no_speech 0.88, eerste woord 0.13; echte losse "Stop"s 0.15-0.26 en >= 0.60).
+# no_speech_prob geldt per decodeerblok, dus alleen bruikbaar als het fragment het ENIGE
+# segment van zijn blok is. Getoetst op 12 e2e-scenario's: geen uiting uit de referentie verloor zijn vinkje.
+NOISE_NO_SPEECH = 0.8
+NOISE_FIRST_WORD = 0.35
+NOISE_MAX_WORDS = 4
+
+
+def isolated_noise_ids(segments) -> set:
+    per_block: dict = {}
+    for s in segments:
+        per_block.setdefault(getattr(s, "seek", None), []).append(s)
+    return {
+        id(block[0]) for block in per_block.values()
+        if len(block) == 1 and block[0].words and len(block[0].words) <= NOISE_MAX_WORDS
+        and block[0].no_speech_prob > NOISE_NO_SPEECH
+        and block[0].words[0].probability < NOISE_FIRST_WORD
+    }
 
 
 def gate_batch_sentence(seg: dict) -> tuple[bool, str]:
@@ -334,6 +361,8 @@ def gate_batch_sentence(seg: dict) -> tuple[bool, str]:
         return False, "hallucination_pattern"
     if seg.get("coverage"):
         return False, "coverage_redecode (onbevestigd: alleen door ruimere VAD gevonden)"
+    if seg.get("likely_noise"):
+        return False, "likely_noise (onbevestigd: los fragment, waarschijnlijk geen spraak)"
     return evaluate_batch_segment(
         seg.get("avg_logprob"), seg.get("compression_ratio"), seg.get("no_speech_prob"),
         seg.get("text") or "",
