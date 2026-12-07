@@ -5,6 +5,7 @@ scoort het Ververs-pad, zonder server of microfoon. Deterministisch per conditie
 
     .venv/bin/python tests/e2e/stress_test.py --out /tmp/stress.json
     ... --langs nl,tr --only snel_1.5,ruis_10dB
+    ... --langs kort_nl,kort_tr,kort_ar,kort_fa        (korte antwoorden, TTS)
 
 Grenzen: alleen het Ververs-pad, één kanaal; versnelde spraak is geen echt snel gesproken
 spraak (geen ingeslikte klanken), dus de tempocijfers zijn eerder te gunstig.
@@ -78,11 +79,11 @@ class Clip:
         return np.resize(np.roll(a, int(self.rng.integers(len(a)))), len(self.audio))
 
     def stemmen(self, snr):  # geroezemoes: zes stemmen tegelijk
-        others = [l for l in ("nl", "tr", "ar", "fa") if l != self.lang]
+        others = [l for l in ("nl", "tr", "ar", "fa") if l != self.lang.split("_")[-1]]
         return self._add(sum(self._other_voice(l) for l in others * 2), snr)
 
     def tweede_spreker(self, snr):  # één verstaanbare andere spreker door alles heen
-        return self._add(self._other_voice("tr" if self.lang == "nl" else "nl"), snr)
+        return self._add(self._other_voice("tr" if self.lang.endswith("nl") else "nl"), snr)
 
     def geluiden(self, level_db, every_s=4.0):  # deur, voetstappen, hoest..., ook in de pauzes
         files = sorted((BASE / "geluiden").glob("*.wav"))
@@ -203,7 +204,7 @@ def main():
             clip = CONDITIONS[cond](Clip(lang, zlib.crc32(f"{cond}/{lang}".encode())))
             path = tmp / f"{cond}_{lang}.wav"
             write_wav(path, clip.audio)
-            rows = decode(asr, path, lang, False)
+            rows = decode(asr, path, lang.split("_")[-1], False)
             if not args.keep:
                 path.unlink()
             sc = score(clip.utts, rows)
