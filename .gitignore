@@ -133,6 +133,7 @@ test_*.py
 /tests/e2e/scenarios/
 /tests/e2e/tts_voices/
 /tests/e2e/results/
+/tests/e2e/stress/
 launch.json
 .DS_Store
 test/*
