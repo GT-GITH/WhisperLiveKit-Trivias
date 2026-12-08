@@ -1895,7 +1895,7 @@ class AudioProcessor:
                 if not has_any_final:
                     # We wachten NIET meer op FINAL; we gaan batch gewoon doen op het window.
                     # Live fallback blijft dan leeg / best-effort.
-                    logger.warning(
+                    logger.debug(
                         f"[BATCH][WORKER] no FINAL content yet for job {job['job_id']} ({reason}) "
                         f"-> proceeding with batch-only (live fallback empty)"
                     )
