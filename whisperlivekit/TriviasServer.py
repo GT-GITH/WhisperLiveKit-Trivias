@@ -28,7 +28,6 @@ from whisperlivekit import AudioProcessor, TranscriptionEngine, parse_args
 from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
-from whisperlivekit.cross_channel_gate import compute_cross_channel_gate_masks
 from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
@@ -709,7 +708,7 @@ def _resolve_channel_language(channel_id: str, session_id: Optional[str] = None)
 def _load_wav_f32(wav_path: Path) -> np.ndarray:
     """Lees een s16le-mono WAV volledig in als float32 in [-1, 1]. Gedeeld door
     rebuild_channel_transcript() (single-channel pad) en refresh_transcript()
-    (multi-channel upfront-load voor compute_cross_channel_gate_masks), zodat
+    (multi-channel upfront-load voor leak_masks), zodat
     de int16->float32-conversielogica maar op één plek staat."""
     with wave.open(str(wav_path), "rb") as wf:
         n_frames = wf.getnframes()
@@ -742,11 +741,11 @@ def rebuild_channel_transcript(
     en dus preciezer.
 
     audio_f32: optioneel al-ingeladen audio (het multi-channel refresh-pad laadt
-    alle kanalen van de sessie al vooraf voor compute_cross_channel_gate_masks()
+    alle kanalen van de sessie al vooraf voor leak_masks()
     en geeft ze hier door om een dubbele disk-read + conversie te vermijden).
     None -> laad zelf via _load_wav_f32(wav_path) (single-channel pad, ongewijzigd).
 
-    gate_mask: optionele boolean keep-mask van compute_cross_channel_gate_masks()
+    gate_mask: optionele boolean keep-mask van leak_masks()
     (cross-kanaal akoestisch-lek-onderdrukking), zelfde lengte als audio_f32.
     Exact dezelfde kopieer-en-nul-aanpak als de live gate
     (audio_processor.py _consume_gate_mask() + de zero-ing rond ~1908-1921): de
@@ -1437,10 +1436,9 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
 
     # Anti-lek-gate: laad ALLE kanalen vooraf (cross-kanaal-arbitrage kan niet
     # per kanaal los bepaald worden) en bereken de gate-masks, VOORDAT de
-    # sequentiële decode-loop hieronder start. Ook bij een sessie met maar 1
-    # kanaal de moeite waard: compute_cross_channel_gate_masks() past dan nog
-    # wel de eigen-kanaal-ruisdrempel toe (net als live altijd doet), slaat
-    # alleen de cross-kanaal-arbitrage over. Elke fout hier valt terug op het
+    # sequentiële decode-loop hieronder start. Bij 1 kanaal wordt er niets gedempt:
+    # de vaste volumedrempel die hier stond, wiste op een zachte microfoon 1047 van
+    # de 1067 woorden (AMI, tests/e2e/ami_test.py). Elke fout hier valt terug op het
     # bestaande, ongewijzigde gedrag (de hele refresh faalt hier nooit door)
     # -- consistent fail-safe.
     # Bij 2+ kanalen het lekmodel (leak_model.py): de oude arbitrage liet in een
@@ -1455,12 +1453,11 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
                 f"[REFRESH][XGATE] session={session_id} channel={channel_id} "
                 f"kon WAV niet laden voor anti-lek-gate: {e}"
             )
-    if audio_by_channel:
+    if len(audio_by_channel) > 1:
         try:
             t0 = time.monotonic()
             gate_masks = await asyncio.to_thread(
-                leak_masks if len(audio_by_channel) > 1 else compute_cross_channel_gate_masks,
-                audio_by_channel, 16000, session_id=session_id,
+                leak_masks, audio_by_channel, 16000, session_id=session_id,
             )
             logger.info(
                 f"[REFRESH][XGATE] session={session_id} channels={sorted(audio_by_channel)} "

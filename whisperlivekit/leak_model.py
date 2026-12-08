@@ -26,6 +26,11 @@ DECAY_DB_PER_S = 80.0     # uitsterven van galm (RT60 = 0,75 s)
 MAX_GAIN_DB = -7.0        # lekt er meer, dan niet ingrijpen: bij -5 dB vielen eigen woorden weg
 MIN_EVIDENCE_S = 3.0
 FLOOR_DB = 8.0            # zoveel boven de kamerruis telt als spraak (alleen voor de marge)
+# Twee stemmen vallen zelden in dezelfde toonhoogtes samen: een zachte spreker die in het
+# totaal verdwijnt onder een luide, steekt er per band vaak nog bovenuit.
+BAND_EDGES_HZ = (100, 250, 450, 750, 1200, 1900, 3000, 4600, 7000)
+BAND_TOLERANCE_DB = 7.0
+MIN_BANDS = 1
 BLOCK_S, CONTEXT_S = 600, 10  # zie leak_masks()
 OPEN_MS, MARGIN_MS = 80, 200  # kortste eigen spraak; marge eromheen
 BRIDGE_MS = 600           # kortere gaten tussen eigen spraak blijven open: geen gaten in een zin
@@ -37,6 +42,21 @@ def level_db(audio: np.ndarray, sr: int = 16000) -> np.ndarray:
     n = -(-len(audio) // hop)
     power = np.add.reduceat(audio.astype(np.float64) ** 2, np.arange(0, len(audio), hop)) / hop if n else np.zeros(0)
     return 10 * np.log10(ndimage.uniform_filter1d(power, 3) + 1e-10)
+
+
+def band_levels_db(audio: np.ndarray, sr: int = 16000) -> np.ndarray:
+    """(banden, frames): niveau per toonhoogteband, zelfde raster als level_db()."""
+    hop, win = sr * HOP_MS // 1000, sr * 3 * HOP_MS // 1000
+    n = -(-len(audio) // hop)
+    x = np.pad(audio.astype(np.float32), (hop, win))
+    window = np.hanning(win).astype(np.float32)
+    bins = [int(round(f * win / sr)) for f in BAND_EDGES_HZ]
+    out = np.zeros((len(bins) - 1, n))
+    for k in range(0, n, 4000):  # in stukken: een blok van 10 minuten past anders niet zuinig in het geheugen
+        idx = np.arange(k, min(n, k + 4000))[:, None] * hop + np.arange(win)
+        power = np.abs(np.fft.rfft(x[idx] * window, axis=1)) ** 2 / win ** 2
+        out[:, k:k + 4000] = np.add.reduceat(power[:, :bins[-1]], bins[:-1], axis=1).T
+    return 10 * np.log10(out + 1e-12)
 
 
 def find_lag(a: np.ndarray, b: np.ndarray) -> Tuple[int, float]:
@@ -97,6 +117,12 @@ def _block_masks(audio_by_channel: Dict[str, np.ndarray], sr: int = 16000, sessi
     wide = np.array([smear(g) for g in grid])
     loud = np.array([g > np.percentile(g, 95) - 20 for g in grid])
     expected = np.zeros_like(grid)
+    bands = np.full((len(names), len(BAND_EDGES_HZ) - 1, total), -120.0)
+    for i, c in enumerate(names):
+        at = pos[c] - base
+        bands[i, :, at:at + len(levels[c])] = band_levels_db(audio_by_channel[c], sr)
+    bands_wide = np.array([[smear(b) for b in x] for x in bands])
+    bands_expected = np.zeros_like(bands)
     for i, c in enumerate(names):
         for j, d in enumerate(names):
             if i == j:
@@ -109,6 +135,10 @@ def _block_masks(audio_by_channel: Dict[str, np.ndarray], sr: int = 16000, sessi
             logger.info(f"[LEAK] session={session_id} {d} klinkt op {c} door met {gain:.1f} dB")
             if gain <= MAX_GAIN_DB:
                 expected[i] += 10 ** ((wide[j] + gain) / 10)
+                for b in range(bands.shape[1]):
+                    strong = frames & (bands[j, b] > np.percentile(bands[j, b][frames], 50))
+                    band_gain = float(np.median((bands[i, b] - bands[j, b])[strong]))
+                    bands_expected[i, b] += 10 ** ((bands_wide[j, b] + band_gain) / 10)
     for i, c in enumerate(names):
         own = grid[i] > 10 * np.log10(expected[i] + 1e-12) + tolerance_db
         own = ndimage.binary_opening(own, np.ones(OPEN_MS // HOP_MS))
@@ -118,6 +148,10 @@ def _block_masks(audio_by_channel: Dict[str, np.ndarray], sr: int = 16000, sessi
         floor = min(np.percentile(heard, 10), np.percentile(heard, 95) - 30)
         speech = ndimage.binary_opening(own & (grid[i] > floor + FLOOR_DB), np.ones(OPEN_MS // HOP_MS))
         speech = ndimage.binary_dilation(speech, np.ones(2 * MARGIN_MS // HOP_MS + 1))
+        floors = np.percentile(bands[i][:, grid[i] > -99], 10, axis=1)[:, None]
+        above = (bands[i] > 10 * np.log10(bands_expected[i] + 1e-13) + BAND_TOLERANCE_DB) & (bands[i] > floors + FLOOR_DB)
+        voice = ndimage.binary_opening(above.sum(axis=0) >= MIN_BANDS, np.ones(OPEN_MS // HOP_MS))
+        speech |= ndimage.binary_dilation(voice, np.ones(2 * MARGIN_MS // HOP_MS + 1))
         own |= speech | ndimage.binary_closing(speech, np.ones(BRIDGE_MS // HOP_MS))
         at = pos[c] - base
         keep[c] = np.repeat(own[at:at + len(levels[c])], sr * HOP_MS // 1000)[:len(audio_by_channel[c])]
