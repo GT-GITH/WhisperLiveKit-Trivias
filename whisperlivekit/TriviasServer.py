@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from whisperlivekit import AudioProcessor, TranscriptionEngine, parse_args
 from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
+from whisperlivekit import no_text
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
 from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
@@ -2121,6 +2122,8 @@ async def translate_segment(payload: TranslateRequest):
     if nllb_backend is None:
         return JSONResponse({"error": "vertaalfunctie niet geconfigureerd (geen --nllb-model)"}, status_code=503)
 
+    if no_text.is_marker(payload.text):
+        return JSONResponse({"error": "geen tekst om te vertalen (alleen opname)"}, status_code=422)
     channel_id = payload.channel_id or ""
     if channel_id.startswith("foreign_"):
         source_language = _resolve_channel_language(channel_id)

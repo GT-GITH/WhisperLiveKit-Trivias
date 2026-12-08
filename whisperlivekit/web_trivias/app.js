@@ -60,8 +60,8 @@ const LANGUAGES = [
   { code: "de", label: "Duits" },
   { code: "tr", label: "Turks" },
   { code: "so", label: "Somalisch" },
-  { code: "ti", label: "Tigrinya" },
-  { code: "ku", label: "Koerdisch" },
+  { code: "ti", label: "Tigrinya (alleen opname, geen tekst)" },
+  { code: "ku", label: "Koerdisch (alleen opname, geen tekst)" },
   { code: "sr", label: "Servisch" },
   { code: "bs", label: "Bosnisch" },
 ];
