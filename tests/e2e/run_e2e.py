@@ -75,9 +75,12 @@ def server_log_errors(path: str | None, offset: int, patterns: dict = SERVER_LOG
     if not path or offset < 0:
         return {}
     try:
-        with open(path, "rb") as f:
-            f.seek(offset)
-            text = f.read().decode("utf-8", errors="replace")
+        data = Path(path).read_bytes()
+        if len(data) < offset:  # logboek is tussendoor doorgerold naar <path>.1
+            data = Path(path + ".1").read_bytes()[offset:] + data
+        else:
+            data = data[offset:]
+        text = data.decode("utf-8", errors="replace")
     except OSError:
         return {}
     counts = {name: text.count(pat) for name, pat in patterns.items()}

@@ -33,6 +33,7 @@ from whisperlivekit.timed_objects import (ASRToken, ChangeSpeaker, FrontData,
 from whisperlivekit.tokens_alignment import TokensAlignment
 
 import logging
+from whisperlivekit.server_logging import spoken
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.DEBUG)
 
@@ -334,10 +335,11 @@ class AudioProcessor:
         # signaal per stilte.
         self._batch_close_signalled_for: Optional[float] = None
         self._batch_idle_signalled_for: Optional[float] = None  # idem voor de gedwongen sluiting
-        # [DIAG][LIVEFEED] (2026-11-15): tellers per ~5 s stream-tijd -- wat gaat er
+        # [DIAG][LIVEFEED] (2026-11-15): tellers per ~10 s stream-tijd -- wat gaat er
         # naar de live-pass (client-gate, VAC-stilte, niveau). Puur observerend.
         self._diag_feed = {"t0": 0.0, "n": 0, "gate_closed": 0, "in_silence": 0,
-                           "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0}
+                           "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0,
+                                   "steps": 0, "tokens": 0, "busy_s": 0.0, "max_step_s": 0.0, "max_lag_s": 0.0}
         self.state: State = State()
         self.lock: asyncio.Lock = asyncio.Lock()
         self.sep: str = " "  # Default separator
@@ -488,7 +490,7 @@ class AudioProcessor:
             logger.warning(f"[TRANSCRIPT][PERSIST] failed: {e}")
 
     def _diag_log_feed(self, num_samples: int, gate_mask, asr_pcm_array, chunk_sample_end: int) -> None:
-        """[DIAG][LIVEFEED]: per ~5 s stream-tijd een samenvatting van wat de live-pass
+        """[DIAG][LIVEFEED]: per ~10 s stream-tijd een samenvatting van wat de live-pass
         kreeg. Onderzoek live-stilstand bij muziek (2026-11-15): de live-decoder gaf
         aanhoudend 'no speech, stop' over een buffer vol muziek; de vraag is of de
         client-gate en/of de VAC die muziek als geluid doorlaten. Geen gedragswijziging."""
@@ -503,16 +505,19 @@ class AudioProcessor:
                 d["fed"] += num_samples
             d["sum_sq"] += float(np.sum(np.square(asr_pcm_array, dtype=np.float64)))
             now_s = chunk_sample_end / self.sample_rate
-            if now_s - d["t0"] >= 5.0 and d["n"] > 0:
+            if now_s - d["t0"] >= 10.0 and d["n"] > 0:
                 rms = (d["sum_sq"] / d["n"]) ** 0.5
                 logger.info(
                     f"[DIAG][LIVEFEED] channel={self.channel_id} t={d['t0']:.0f}-{now_s:.0f}s "
                     f"gate_dicht={d['gate_closed'] / d['n']:.0%} vac_stilte={d['in_silence'] / d['n']:.0%} "
                     f"naar_live={d['fed'] / d['n']:.0%} rms_asr={20 * np.log10(rms + 1e-9):.1f}dB "
-                    f"stilte_begin={d['sil_begin']} stilte_eind={d['sil_end']}"
+                    f"stilte_begin={d['sil_begin']} stilte_eind={d['sil_end']} "
+                    f"stappen={d['steps']} tokens={d['tokens']} rekentijd={d['busy_s']:.1f}s "
+                    f"langste_stap={d['max_step_s']:.2f}s achterstand_max={d['max_lag_s']:.1f}s"
                 )
                 self._diag_feed = {"t0": now_s, "n": 0, "gate_closed": 0, "in_silence": 0,
-                                   "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0}
+                                   "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0,
+                                   "steps": 0, "tokens": 0, "busy_s": 0.0, "max_step_s": 0.0, "max_lag_s": 0.0}
         except Exception as e:  # diagnostiek mag nooit de audio-pijplijn raken
             logger.debug(f"[DIAG][LIVEFEED] mislukt: {e}")
 
@@ -809,7 +814,7 @@ class AudioProcessor:
             f"len={(job['end_ms']-job['start_ms'])/1000.0:.2f}s reason={reason} "
             f"state_end_buffer_ms={state_end_buffer_ms} last_tok_end_ms={last_tok_end_ms}"
         )
-        logger.info(f"[BATCH][QUEUE] size={self._batch_queue.qsize()}")
+        logger.debug(f"[BATCH][QUEUE] size={self._batch_queue.qsize()}")
 
 
     def _get_last_speech_end_ms(self, fallback_ms: int) -> int:
@@ -864,7 +869,7 @@ class AudioProcessor:
         if (not self._batch_ready_to_close) and (window_len_ms >= BATCH_TARGET_WINDOW_MS):
             self._batch_ready_to_close = True
             self._batch_ready_at_ms = window_end_ms
-            logger.info(
+            logger.debug(
                 f"[BATCH][WINDOW] ready_to_close=True at {window_end_ms}ms "
                 f"(start={window_start_ms}ms len={window_len_ms/1000.0:.2f}s)"
             )
@@ -883,7 +888,7 @@ class AudioProcessor:
 
         # Enqueue alleen als window ook echt lang genoeg is (behalve bij gedwongen sluiting)
         if window_len_ms < BATCH_TARGET_WINDOW_MS and not (force and window_len_ms >= BATCH_IDLE_CLOSE_MIN_SPEECH_MS):
-            logger.info(
+            logger.debug(
                 f"[BATCH][WINDOW] ready_to_close but len too short: {window_len_ms/1000.0:.2f}s"
             )
             return
@@ -1123,7 +1128,7 @@ class AudioProcessor:
                                 new_tokens, current_audio_processed_upto = await asyncio.to_thread(
                                     self.transcription.start_silence
                                 )
-                                logger.info(
+                                logger.debug(
                                     f"[DIAG][LIVE_PERF] start_silence_duration="
                                     f"{time() - _diag_start_silence_t0:.3f}s"
                                 )
@@ -1173,7 +1178,7 @@ class AudioProcessor:
                         # We willen de doorlopende live transcriptie intact houden
                         # en batch later laten corrigeren.
                         if item.duration >= SILENCE_RESET_THRESHOLD:
-                            logger.info(
+                            logger.debug(
                                 f"[Decoder reset] skip hard reset after silence "
                                 f"{item.duration:.2f}s (threshold={SILENCE_RESET_THRESHOLD}s)"
                             )
@@ -1275,12 +1280,19 @@ class AudioProcessor:
                         # rechtstreeks te correleren met de al bestaande lag-regel
                         # hierboven (transcription_lag_s) om te zien of de lag-groei
                         # samenvalt met een groeiende process_iter-duur.
-                        logger.info(
-                            f"[DIAG][LIVE_PERF] process_iter_duration={time() - _diag_process_iter_start:.3f}s "
+                        _step_s = time() - _diag_process_iter_start
+                        _d = self._diag_feed  # samengevat in [DIAG][LIVEFEED]
+                        _d["steps"] += 1
+                        _d["busy_s"] += _step_s
+                        _d["max_step_s"] = max(_d["max_step_s"], _step_s)
+                        _d["max_lag_s"] = max(_d["max_lag_s"], transcription_lag_s)
+                        logger.debug(
+                            f"[DIAG][LIVE_PERF] process_iter_duration={_step_s:.3f}s "
                             f"lag={transcription_lag_s:.2f}s"
                         )
 
                     new_tokens = new_tokens or []
+                    self._diag_feed["tokens"] += len(new_tokens)
 
                 # Tweede lek gevonden (2026-07-19, na eerste end_buffer-klem):
                 # _get_last_speech_end_ms() (gebruikt door _flush_final_batch_tail/
@@ -1300,7 +1312,7 @@ class AudioProcessor:
                         logger.warning(
                             f"[DIAG][TOKEN_CLAMP] channel={self.channel_id} "
                             f"token.end {_tok_end:.2f}s geklemd naar {_token_ceiling:.2f}s "
-                            f"(text={getattr(_tok, 'text', '?')!r})"
+                            f"(text={spoken(getattr(_tok, 'text', '?'))})"
                         )
                         _tok.end = _token_ceiling
                         _tok_start = getattr(_tok, "start", None)
@@ -1353,14 +1365,14 @@ class AudioProcessor:
                         _lt = new_tokens[-1]
                         _diag_last_tok_info = (
                             f"start={getattr(_lt, 'start', '?')} end={getattr(_lt, 'end', '?')} "
-                            f"text={getattr(_lt, 'text', '?')!r}"
+                            f"text={spoken(getattr(_lt, 'text', '?'))}"
                         )
                     logger.warning(
                         f"[DIAG][END_BUFFER_JUMP] channel={self.channel_id} "
                         f"end_buffer {self.state.end_buffer:.2f}s -> {_diag_new_end:.2f}s "
                         f"BRON={_diag_winner_name}={_diag_winner_val:.2f}s "
                         f"(alle kandidaten={[(n, round(v, 2)) for n, v in _diag_labeled_candidates]}, "
-                        f"buffer_text={buffer_text[:60]!r}, new_tokens_count={len(new_tokens)}, "
+                        f"buffer_text={spoken(buffer_text[:60])}, new_tokens_count={len(new_tokens)}, "
                         f"laatste_new_token=[{_diag_last_tok_info}])"
                     )
 
@@ -1810,7 +1822,7 @@ class AudioProcessor:
             sha1 = _sha1_pcm16(audio_f32)
             actual_end_ms = int(round((end_frame / self.sample_rate) * 1000.0))
 
-            logger.info(
+            logger.debug(
                 f"[BATCH][SLICE][DBG] wav={Path(self._wav_path).name} "
                 f"ms={start_ms}..{end_ms} "
                 f"frames={start_frame}..{end_frame} n={n_frames} "
@@ -1930,7 +1942,7 @@ class AudioProcessor:
                 audio_f32, decoded_end_ms = await asyncio.to_thread(
                     self._read_wav_slice_float32, decode_start_ms, decode_end_ms
                 )
-                logger.info(
+                logger.debug(
                     f"[DIAG][BATCH_PERF] job={job['job_id']} wav_read_duration="
                     f"{time() - _batch_perf_t0:.3f}s"
                 )
@@ -1941,7 +1953,7 @@ class AudioProcessor:
                 # niet-gedecodeerd staartstuk toch als "afgehandeld" geboekt en later uit
                 # de live-tekst gesnoeid zonder vervanging.
                 real_window_end_ms = min(end_ms, decoded_end_ms) if decoded_end_ms is not None else end_ms
-                logger.info(
+                logger.debug(
                     f"[BATCH][DECODE][DBG] job={job['job_id']} "
                     f"window={start_ms}..{end_ms} decode={decode_start_ms}..{decode_end_ms} "
                     f"samples={(0 if audio_f32 is None else audio_f32.size)} reason={reason}"
@@ -2009,7 +2021,7 @@ class AudioProcessor:
                     "auto" if self.channel_language2
                     else self.channel_language
                 )
-                logger.info(
+                logger.debug(
                     "[BATCH][LANG] job=%s channel=%s lang_used=%s (override=%s init=%s)",
                     job["job_id"], self.channel_id,
                     _lang_override if _lang_override else getattr(self.batch_asr, "language", None),
@@ -2034,13 +2046,14 @@ class AudioProcessor:
                     coverage_start_s=(start_ms - decode_start_ms) / 1000.0,
                     vad_context_f32=vad_ctx_f32,
                 )
-                logger.info(
+                logger.debug(
                     f"[DIAG][BATCH_PERF] job={job['job_id']} transcribe_duration="
                     f"{time() - _batch_perf_t0:.3f}s"
                 )
+                transcribe_s = time() - _batch_perf_t0
                 batch_txt = result["text"]
                 sentence_segments = result.get("sentence_segments", [])
-                logger.info(
+                logger.debug(
                     f"[BATCH][SENTENCES] job={job['job_id']} "
                     f"num_sentences={len(sentence_segments)} "
                     f"segments={[(s['text'][:30], s['start'], s['end']) for s in sentence_segments[:10]]}"
@@ -2064,12 +2077,12 @@ class AudioProcessor:
                         logger.info(
                             f"[BATCH][FILTER] job={job['job_id']} {n_marked} hallucinatie-zin(nen) "
                             f"gemarkeerd als '{UNRELIABLE_TEXT_MARKER}': "
-                            f"{[(round(s['start'], 2), round(s['end'], 2), s['hallucination_text'][:40]) for s in marked if s.get('unreliable')]}"
+                            f"{[(round(s['start'], 2), round(s['end'], 2), spoken(s['hallucination_text'][:40])) for s in marked if s.get('unreliable')]}"
                         )
                         sentence_segments = marked
                         batch_txt = " ".join(s["text"] for s in marked if not s.get("unreliable")).strip()
 
-                logger.info(
+                logger.debug(
                     f"[BATCH][TEXT][DBG] job={job['job_id']} "
                     f"len_live={len(live_text)} len_batch={len(batch_txt)}"
                 )
@@ -2092,7 +2105,7 @@ class AudioProcessor:
                             f"[BATCH][REJECTED] job={job['job_id']} zin "
                             f"{sent.get('start')}..{sent.get('end')}s reason={why} "
                             f"logprob={sent.get('avg_logprob')} compr={sent.get('compression_ratio')} "
-                            f"text='{(sent.get('text') or '')[:80]}'"
+                            f"text={spoken((sent.get('text') or '')[:80])}"
                         )
                 accepted_txt = " ".join(s_["text"] for s_, ok, _ in sentence_decisions if ok).strip()
                 use_batch_as_final = bool(accepted_txt)
@@ -2103,7 +2116,7 @@ class AudioProcessor:
                 else:
                     final_txt = live_text
 
-                logger.info(
+                logger.debug(
                     f"[BATCH][GATE][DBG] job={job['job_id']} "
                     f"use_batch={use_batch_as_final} "
                     f"avg_logprob={batch_avg_logprob} "
@@ -2141,7 +2154,7 @@ class AudioProcessor:
                         # niet-gedecodeerde stuk alsnog moet ophalen
                         self._batch_last_close_end_ms = real_window_end_ms
 
-                logger.info(
+                logger.debug(
                     f"[BATCH][APPLY][DBG] job={job['job_id']} group_id={group_id} "
                     f"applied_text_batch={'yes' if batch_txt else 'no'} use_batch={use_batch_as_final}"
                 )
@@ -2191,7 +2204,11 @@ class AudioProcessor:
 
                 logger.info(
                     f"[BATCH][WORKER] BATCHGROUP overwrite id={group_id} job={job['job_id']} "
-                    f"window={start_ms}..{end_ms} "
+                    f"channel={self.channel_id} lang={_lang_override or getattr(self.batch_asr, 'language', None)} "
+                    f"window={start_ms}..{end_ms} gedecodeerd_tot={real_window_end_ms} duur={transcribe_s:.2f}s "
+                    f"zinnen={len(sentence_decisions)} bevestigd={sum(1 for _, ok, _ in sentence_decisions if ok)} "
+                    f"tekens_live={len(live_text)} tekens_batch={len(batch_txt)} "
+                    f"logprob={batch_avg_logprob} compr={batch_compression} wachtrij={self._batch_queue.qsize()} "
                     f"pad_left={pad_left_ms}ms "
                     f"pad_right={BATCH_CONTEXT_PAD_RIGHT_MS}ms "
                     f"use_batch={use_batch_as_final} reason={reason}"

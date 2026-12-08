@@ -36,6 +36,7 @@ from whisperlivekit.warmup import load_file
 from whisperlivekit.whisper import load_model, tokenizer
 from whisperlivekit.whisper.audio import TOKENS_PER_SECOND
 
+from whisperlivekit.server_logging import spoken
 logger = logging.getLogger(__name__)
 
 
@@ -171,7 +172,7 @@ class BatchFasterWhisperASR:
                 "[BATCH][RESUME] onbedekte spraak na losse eindtijdstempel opnieuw gedecodeerd: "
                 f"{[(round(a, 2), round(b, 2), f'spraak {speech_after(speech, a, b):.1f}s') for a, b in tails]} "
                 f"-> {len(new)} segment(en) "
-                f"{[(round(s.start, 2), round(s.end, 2), s.text[:30]) for s in new]}"
+                f"{[(round(s.start, 2), round(s.end, 2), spoken(s.text[:30])) for s in new]}"
             )
             if not new:
                 break
@@ -219,7 +220,7 @@ class BatchFasterWhisperASR:
                 logger.info(
                     f"[BATCH][COVERAGE] {len(regions)} onbedekt(e) stuk(ken) spraak-aanwijzing "
                     f"{[(round(a, 2), round(b, 2)) for a, b in regions]} -> {len(new)} segment(en), "
-                    f"onbevestigd: {[(round(s.start, 2), round(s.end, 2), s.text[:30]) for s in new]}"
+                    f"onbevestigd: {[(round(s.start, 2), round(s.end, 2), spoken(s.text[:30])) for s in new]}"
                 )
                 segments = sorted(segments + new, key=lambda s: s.start)
         return segments, coverage_ids, isolated_noise_ids(segments)

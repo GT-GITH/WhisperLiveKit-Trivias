@@ -20,6 +20,7 @@ from .decoder_state import MLXDecoderState
 from .decoders import MLXBeamSearchDecoder, MLXGreedyDecoder, MLXInference
 
 DEC_PAD = 50257
+from whisperlivekit.server_logging import spoken
 logger = logging.getLogger(__name__)
 
 
@@ -320,7 +321,7 @@ class MLXAlignAtt:
         """Trim context if too long."""
         logger.info("Trimming context")
         c = len(self.state.context.as_token_ids()) - len(self.state.context.prefix_token_ids)
-        logger.info(f"Context text: {self.state.context.as_text()}")
+        logger.debug(f"Context text: {self.state.context.as_text()}")
         l = sum(t.shape[1] for t in self.state.tokens) + c
         if self.cfg.static_init_prompt is None:
             after = 0
@@ -333,7 +334,7 @@ class MLXAlignAtt:
             logger.debug(f"len {l}, c {c}, max_context_tokens {self.max_context_tokens}")
             if t == 0:
                 break
-        logger.info(f"Context after trim: {self.state.context.text} (len: {l})")
+        logger.debug(f"Context after trim: {self.state.context.text} (len: {l})")
 
     def refresh_segment(self, complete=False):
         """Refresh segment state."""
@@ -669,7 +670,7 @@ class MLXAlignAtt:
         new_tokens = mx.repeat(new_tokens, self.cfg.beam_size, axis=0)
         self.state.tokens.append(new_tokens)
 
-        logger.info(f"Output: {self.tokenizer.decode(new_hypothesis)}")
+        logger.debug(f"Output: {self.tokenizer.decode(new_hypothesis)}")
 
         self._clean_cache()
 
@@ -681,7 +682,7 @@ class MLXAlignAtt:
         
         for word, word_tokens in zip(split_words, split_tokens):
             if replacement_char in word:
-                logger.warning(f"[UTF-8 Filter] Skipping: {repr(word)}")
+                logger.warning(f"[UTF-8 Filter] Skipping: {spoken(word)}")
                 timestamp_idx += len(word_tokens)
                 continue
 

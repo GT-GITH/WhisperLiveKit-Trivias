@@ -27,6 +27,7 @@ from .eow_detection import fire_at_boundary, load_cif
 from .token_buffer import TokenBuffer
 
 DEC_PAD = 50257
+from whisperlivekit.server_logging import DEBUG_LOG, spoken
 logger = logging.getLogger(__name__)
 
 # Bovengrens voor nieuwe TEKST-tokens per seconde audio in één infer()-aanroep (zie de
@@ -79,7 +80,7 @@ LIVE_FIRST_TOKEN_MAX_BUFFER_S = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MAX_
 # ontbreken/falen mag de transcriptie nooit raken, dus altijd een stille
 # no-op bij een fout (bv. lokaal zonder GPU tijdens ontwikkelen).
 _last_gpu_diag_log = 0.0
-_GPU_DIAG_INTERVAL_S = 2.0
+_GPU_DIAG_INTERVAL_S = 2.0 if DEBUG_LOG else 30.0
 
 
 def _diag_log_gpu_state() -> None:
@@ -316,9 +317,9 @@ class AlignAtt:
         self.state.tokens = [self.state.initial_tokens]
 
     def trim_context(self):
-        logger.info("Trimming context")
+        logger.debug("Trimming context")
         c = len(self.state.context.as_token_ids()) - len(self.state.context.prefix_token_ids)
-        logger.info(f"Context text: {self.state.context.as_text()}")
+        logger.debug(f"Context text: {self.state.context.as_text()}")
         l = sum(t.shape[1] for t in self.state.tokens) + c
         if self.cfg.static_init_prompt is None:
             after = 0
@@ -331,7 +332,7 @@ class AlignAtt:
             logger.debug(f"len {l}, c {c}, max_context_tokens {self.max_context_tokens}")
             if t == 0:
                 break
-        logger.info(f"Context after trim: {self.state.context.text} (len: {l})")
+        logger.debug(f"Context after trim: {self.state.context.text} (len: {l})")
 
 
     def logits(
@@ -474,7 +475,7 @@ class AlignAtt:
             # cumulative_time_offset buiten _hard_reset_live_decoder om (audio_processor.py)
             # loopt via dit pad -- removed_len hoort exact de duur van het verwijderde
             # segment te zijn, nooit meer.
-            logger.info(
+            logger.debug(
                 f"[DIAG][OFFSET_TRIM] cumulative_time_offset += {removed_len:.2f}s -> "
                 f"{self.state.cumulative_time_offset:.2f}s (segments resterend: {len(self.state.segments)})"
             )
@@ -614,7 +615,7 @@ class AlignAtt:
         # van beide (dan is de oorzaak elders, bv. GPU-contentie met de
         # batch-worker).
         _diag_total_tokens = sum(t.shape[1] for t in self.state.tokens)
-        logger.info(
+        logger.debug(
             f"[DIAG][LIVE_PERF] encoder_duration={end_encode - beg_encode:.3f}s "
             f"segments_len={_diag_segments_len_s:.2f}s state_tokens_items={len(self.state.tokens)} "
             f"state_tokens_total={_diag_total_tokens}"
@@ -752,7 +753,7 @@ class AlignAtt:
                 if first_lp < LIVE_FIRST_TOKEN_MIN_LOGPROB:
                     logger.info(
                         f"[LIVE][FIRST_TOKEN] onzeker begin van segment, wacht op meer audio: "
-                        f"token={self.tokenizer.decode([current_tokens[0, -1].item()])!r} "
+                        f"token={spoken(self.tokenizer.decode([current_tokens[0, -1].item()]))} "
                         f"logprob={first_lp:.2f} drempel={LIVE_FIRST_TOKEN_MIN_LOGPROB} "
                         f"buffer={self.segments_len():.2f}s"
                     )
@@ -858,7 +859,7 @@ class AlignAtt:
         # de tegenhanger voor het token-decode-gedeelte, apart gemeten zodat een
         # groeiende looptijd hier (i.t.t. de encoder-duur) op een groeiende
         # decoder-context (state.tokens) i.p.v. een groeiende audiobuffer wijst.
-        logger.info(
+        logger.debug(
             f"[DIAG][LIVE_PERF] decode_loop_duration={time() - _diag_decode_loop_start:.3f}s "
             f"tokens_produced_this_chunk={tokens_produced_this_chunk} "
             f"current_tokens_len={current_tokens.shape[1]}"
@@ -898,7 +899,7 @@ class AlignAtt:
         )
         self.state.tokens.append(new_tokens)
 
-        logger.info(f"Output: {self.tokenizer.decode(new_hypothesis)}")
+        logger.debug(f"Output: {self.tokenizer.decode(new_hypothesis)}")
         
         self._clean_cache()
 
@@ -911,7 +912,7 @@ class AlignAtt:
         for word, word_tokens in zip(split_words, split_tokens):
             # Skip words containing incomplete UTF-8 from client output
             if replacement_char in word:
-                logger.warning(f"[UTF-8 Filter] Skipping incomplete word from client output: {repr(word)}")
+                logger.warning(f"[UTF-8 Filter] Skipping incomplete word from client output: {spoken(word)}")
                 timestamp_idx += len(word_tokens)
                 continue
 

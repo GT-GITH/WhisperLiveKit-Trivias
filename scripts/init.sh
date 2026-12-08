@@ -460,7 +460,14 @@ startlive() {
   # herverbinden niet blind een tweede server/poort-conflict/model-herlaad
   # veroorzaakt, maar gewoon weer aanhaakt bij de al-draaiende server.
   PID_FILE="$WORKSPACE/trivias.pid"
+  # Logboek: de server schrijft zelf naar LOG_FILE, met een maximale grootte (zie
+  # whisperlivekit/server_logging.py). OUT_FILE vangt alleen wat daarbuiten valt (bv. een
+  # crash bij het opstarten). Gesproken tekst staat er standaard NIET in; op een testserver
+  # aanzetten: touch $WORKSPACE/.trivias_debug_log (en herstarten).
   LOG_FILE="$WORKSPACE/trivias.log"
+  OUT_FILE="$WORKSPACE/trivias.out"
+  export TRIVIAS_LOG_FILE="$LOG_FILE"
+  if [[ -f "$WORKSPACE/.trivias_debug_log" ]]; then export TRIVIAS_DEBUG_LOG="${TRIVIAS_DEBUG_LOG:-1}"; fi
   COMMIT_FILE="$WORKSPACE/trivias.commit"
   cd "$APP_DIR"
   current_commit="$(git rev-parse HEAD 2>/dev/null || echo "")"
@@ -468,7 +475,7 @@ startlive() {
     running_commit="$(cat "$COMMIT_FILE" 2>/dev/null || echo "")"
     if [[ -n "$current_commit" && "$running_commit" == "$current_commit" ]]; then
       log "TriviasServer draait al (PID $(cat "$PID_FILE"), zelfde code) -- niet opnieuw gestart. Logs volgen ($LOG_FILE):"
-      exec tail -f "$LOG_FILE"
+      exec tail -F "$OUT_FILE" "$LOG_FILE"
     fi
     # Draait nog, maar met oudere code dan wat nu op schijf staat (bv. na een
     # git pull) -- zonder deze check zou "--start" stilzwijgend blijven
@@ -539,6 +546,7 @@ startlive() {
   bash "$APP_DIR/scripts/housekeeping.sh" || log "housekeeping mislukt (start gaat door)"
 
   log "Start TriviasServer: host=$HOST port=$PORT model=$MODEL lang=$LANGUAGE llm_enabled=$LLM_ENABLED nllb_enabled=$NLLB_ENABLED"
+  if [[ -f "$OUT_FILE" ]]; then mv -f "$OUT_FILE" "$OUT_FILE.vorige"; fi
   nohup python -m whisperlivekit.TriviasServer \
     --host "$HOST" --port "$PORT" \
     --model "$MODEL" --language "$LANGUAGE" \
@@ -551,12 +559,12 @@ startlive() {
     "${LLM_ARGS[@]}" \
     "${ROUTING_ARGS[@]}" \
     "${NLLB_ARGS[@]}" \
-    > "$LOG_FILE" 2>&1 &
+    > "$OUT_FILE" 2>&1 &
   echo $! > "$PID_FILE"
   echo "$current_commit" > "$COMMIT_FILE"
   disown
   log "TriviasServer gestart op de achtergrond (PID $(cat "$PID_FILE"), commit ${current_commit:0:12}, log: $LOG_FILE) -- blijft nu draaien ook als deze terminal wegvalt. Logs volgen:"
-  exec tail -f "$LOG_FILE"
+  exec tail -F "$OUT_FILE" "$LOG_FILE"
 }
 
 gpustat() {

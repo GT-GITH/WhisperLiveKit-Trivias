@@ -143,6 +143,10 @@ Results are merged before transmission. The tradeoff is tuned by `--frame-thresh
 
 Because this path reads the raw WAVs directly, it bypasses the live client-side anti-leak gate (`web_trivias/leak_gate.js`, a causal light version of `leak_model.py`; no fixed volume threshold), which only ever suppresses samples in the ASR-facing copy during live streaming and is never persisted. For sessions with 2+ channels, `refresh_transcript()` therefore also runs a non-causal, server-side equivalent (`whisperlivekit/cross_channel_gate.py`, `compute_cross_channel_gate_masks()`): channels are aligned via envelope cross-correlation (no shared sub-second start timestamp exists on disk, so timing offset between independently-started channel WebSockets is measured from the audio itself) and arbitrated per-frame (since 2026-12-07 sessions with 2+ channels use `whisperlivekit/leak_model.py` instead: it measures how loudly each speaker leaks into each other mic and mutes only sound fully explained by that leak, so a soft speaker talking over a loud one is kept), always failing safe to no suppression when alignment confidence is too low. As with the live gate, only the in-memory copy passed to `transcribe_full()` is ever masked — the WAV on disk is untouched.
 
+### Technical log
+
+`whisperlivekit/server_logging.py`: one size-limited log file (`TRIVIAS_LOG_FILE`), written on a background thread. By default INFO **without any spoken text**; wrap speech in INFO+ log lines in `spoken()` (`tests/test_server_logging.py` checks this). `TRIVIAS_DEBUG_LOG=1` (on the pod: `touch /workspace/.trivias_debug_log`) logs everything including speech — test recordings only. The audit log (`auth.py`) is separate.
+
 ### Model sharing
 
 Models are loaded once into `TranscriptionEngine` (singleton per server process). Each WebSocket connection gets its own `DecoderState` (session-scoped beam state, buffers, timing) but shares the underlying model weights.

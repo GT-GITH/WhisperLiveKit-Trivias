@@ -13,7 +13,6 @@ import numpy as np
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Dict, Any, Optional, Iterable
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import html as _html
@@ -36,51 +35,14 @@ from whisperlivekit.llm_backend import LLMBackend, build_llm_backend
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
 
-from whisperlivekit import async_logging
+from whisperlivekit import server_logging
+from whisperlivekit.server_logging import spoken
 from whisperlivekit.web_trivias.web_interface import get_inline_ui_html
 
 
 # ====== Logging setup ======
-root_logger = logging.getLogger()
-root_logger.setLevel(logging.DEBUG)
-
+server_logging.configure()
 logger = logging.getLogger("trivias.server")
-logger.setLevel(logging.DEBUG)
-
-logging.getLogger("whisperlivekit.tokens_alignment").setLevel(logging.DEBUG)
-logging.getLogger("whisperlivekit.audio_processor").setLevel(logging.DEBUG)
-logging.getLogger("whisperlivekit.backend").setLevel(logging.DEBUG)
-logging.getLogger("whisperlivekit.simul_whisper").setLevel(logging.DEBUG)
-
-# voorkom enorme numba debug spam
-logging.getLogger("numba").setLevel(logging.WARNING)
-logging.getLogger("numba.core.byteflow").setLevel(logging.WARNING)
-
-LOG_FILE = "trivias_stt.log"
-LOG_FORMAT = "%(asctime)s - %(levelname)s - %(name)s - %(message)s"
-
-# voorkom dubbele file handlers op herimport / herstart in dezelfde process
-_existing_file_handler = None
-for h in root_logger.handlers:
-    if isinstance(h, RotatingFileHandler):
-        try:
-            if getattr(h, "baseFilename", "").endswith(LOG_FILE):
-                _existing_file_handler = h
-                break
-        except Exception:
-            pass
-
-if _existing_file_handler is None and not async_logging.is_active(root_logger):
-    file_handler = RotatingFileHandler(
-        LOG_FILE,
-        maxBytes=10 * 1024 * 1024,
-        backupCount=5,
-        encoding="utf-8",
-    )
-    file_handler.setLevel(logging.DEBUG)
-    file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
-    root_logger.addHandler(file_handler)
-async_logging.enable(root_logger)
 
 # ====== CLI args (zelfde als basic_server) ======
 args = parse_args()
@@ -184,7 +146,7 @@ class SessionManager:
             channels[channel_id] = {"language": language, "language2": language2}
         self._sessions[session_id] = meta
         self._persist(session_id)
-        logger.info(f"[SESSION] {session_id} ÔåÆ {meta}")
+        logger.info(f"[SESSION] {session_id} kanaal={channel_id} taal={language} taal2={language2}")
         return meta
 
     def get(self, session_id: str) -> Optional[Dict[str, Any]]:
@@ -840,7 +802,7 @@ def rebuild_channel_transcript(
             logger.info(
                 f"[REFRESH][REJECTED] session={session_id} channel={channel_id} "
                 f"ms={start_ms}..{end_ms} reason={reason} "
-                f"text='{(seg.get('hallucination_text') or seg['text'])[:80]}'"
+                f"text={spoken((seg.get('hallucination_text') or seg['text'])[:80])}"
             )
         entries.append({
             "type": "segment_update",
@@ -2538,6 +2500,7 @@ def main():
         "port": args.port,
         "reload": False,
         "log_level": "info",
+        "log_config": None,  # uvicorn-regels in hetzelfde logboek (server_logging)
         "lifespan": "on",
     }
 
