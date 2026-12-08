@@ -98,28 +98,16 @@ function getChannelId(cfg) {
   return cfg.roleId;
 }
 
-// === Noise gate presets ===
-
-const GATE_PRESETS = [
-  { label: "Uit",    value: 0     },
-  { label: "Laag",   value: 0.005 },
-  { label: "Normaal",value: 0.015 },
-  { label: "Streng", value: 0.03  },
-];
-
-// === Cross-kanaal anti-lek arbitrage ===
-// Onderdrukt ASR op een kanaal wanneer een ander kanaal duidelijk luider is
-// (waarschijnlijk akoestisch lek van diens spreker in deze microfoon).
-// Raakt nooit de WAV-opname — die krijgt altijd de volledige, ongewijzigde audio.
+// === Live lekfilter (zie leak_gate.js) ===
+// Houdt andermans stem weg bij de live herkenning van dit kanaal.
+// Raakt nooit de WAV-opname -- die krijgt altijd de volledige, ongewijzigde audio.
 
 const CROSS_GATE_STORAGE_KEY = "trivias_cross_gate_enabled";
-const ARBITRATION_MARGIN = 0.4;  // eigen RMS moet >= 40% van de luidste andere kanaal zijn
-const CLOSE_HOLD_MS      = 100;  // verdenking moet dit lang aanhouden vóór ASR-onderdrukking
-const STALE_MS           = 200;  // negeer peers waarvan we >200ms niets meer hoorden
+const leakGate = new LeakGate();
 
 let crossGateEnabled = true;
 
-// uid → { rms, gateOpen1, lastUpdate, suspectSince, combinedGateOpen }
+// uid → { rms, combinedGateOpen } (voor de meters)
 const channelAudioState = new Map();
 
 function loadCrossGateEnabled() {
@@ -132,65 +120,6 @@ function loadCrossGateEnabled() {
 
 function saveCrossGateEnabled() {
   localStorage.setItem(CROSS_GATE_STORAGE_KEY, crossGateEnabled ? "1" : "0");
-}
-
-// Combineert de eigen stilte-gate (stage 1) met cross-kanaal arbitrage (stage 2).
-// Bij twijfel (geen duidelijk dominant ander kanaal) blijft dit kanaal altijd open.
-//
-// LET OP: eerder stond hier ook een afkoelperiode vóór heropenen (REOPEN_HOLD_MS),
-// bedoeld om flikkeren te voorkomen. Die bleek in de praktijk een echte bug te
-// bevatten: de hersteltimer werd bij ELKE korte "verdacht"-meting gereset, dus bij
-// RMS-niveaus die rond de arbitragemarge schommelen kon een kanaal permanent dicht
-// blijven hangen -- precies het omgekeerde van "bij twijfel altijd open". Dat
-// voelde voor de gebruiker aan als een kanaal dat het gewoon niet meer deed.
-// Teruggezet naar direct heropenen; alleen CLOSE_HOLD_MS (sneller dicht bij
-// verdenking) blijft staan, die heeft dit risico niet.
-//
-// VEILIGHEIDSNET (2026-07-19): elk kanaal beoordeelt zijn eigen RMS tegen een
-// momentopname van de ander (tot STALE_MS oud), onafhankelijk van elkaar. Bij
-// snel fluctuerende, dicht bij elkaar liggende volumes (bv. een zin die
-// uitdooft) kunnen beide kanalen elkaar -- op net iets andere momenten,
-// tegen elkaars stale snapshot -- als "verdacht" bestempelen en allebei
-// dichtgaan. Gezien in een echte sessie: 11+ seconden lang waren BEIDE
-// kanalen tegelijk onderdrukt, waardoor een echt gesproken zin nergens meer
-// binnenkwam. Daarom hieronder een expliciete garantie: als geen enkel ander
-// actief kanaal op dit moment open staat voor ASR, mag dit kanaal ook nooit
-// dicht -- er blijft altijd minstens één kanaal open.
-function computeCombinedGate(uid, state) {
-  if (!state.gateOpen1) return false; // eigen stilte-gate heeft altijd voorrang
-  if (!crossGateEnabled) return true;
-
-  const now = Date.now();
-  let maxPeerRms = 0;
-  let anyPeerCombinedOpen = false;
-  for (const [otherUid, peer] of channelAudioState.entries()) {
-    if (otherUid === uid) continue;
-    if (!peer.gateOpen1) continue;
-    if (now - peer.lastUpdate > STALE_MS) continue;
-    if (peer.rms > maxPeerRms) maxPeerRms = peer.rms;
-    if (peer.combinedGateOpen) anyPeerCombinedOpen = true;
-  }
-
-  const suspected = maxPeerRms > 0 && state.rms < maxPeerRms * ARBITRATION_MARGIN;
-
-  let open;
-  if (!suspected) {
-    state.suspectSince = null;
-    open = true;
-  } else {
-    if (state.suspectSince == null) state.suspectSince = now;
-    open = (now - state.suspectSince) < CLOSE_HOLD_MS;
-  }
-
-  if (!open && !anyPeerCombinedOpen) {
-    // Geen enkel ander kanaal staat momenteel open -- dit kanaal alsnog
-    // sluiten zou alle kanalen tegelijk laten dichtvallen. Nooit doen.
-    open = true;
-    state.suspectSince = null;
-  }
-
-  state.combinedGateOpen = open;
-  return open;
 }
 
 // === Channel config management ===
@@ -239,7 +168,7 @@ function loadChannelConfigs() {
     }
   } catch (e) { /* ignore */ }
   channelConfigs = [
-    { uid: "ch_default", roleId: "employee", deviceId: "", language: "nl", language2: null, gateThreshold: 0.015 },
+    { uid: "ch_default", roleId: "employee", deviceId: "", language: "nl", language2: null },
   ];
 }
 
@@ -254,7 +183,6 @@ function addChannelConfig() {
     deviceId: "",
     language: "nl",
     language2: null,
-    gateThreshold: 0.015,
   });
   saveChannelConfigs();
   renderChannelConfigs();
@@ -344,12 +272,6 @@ function renderChannelConfigs() {
             ${buildLangOptions(cfg.language2 || "ar")}
           </select>
         </div>
-        <div class="channel-field">
-          <label>Ruispoort</label>
-          <select class="channel-select ch-gate">
-            ${GATE_PRESETS.map(p => `<option value="${p.value}"${p.value === (cfg.gateThreshold ?? 0.015) ? " selected" : ""}>${p.label}</option>`).join("")}
-          </select>
-        </div>
       </div>
       <button class="ch-remove" title="Kanaal verwijderen"><svg class="icon"><use href="#icon-close"></use></svg></button>
     `;
@@ -384,11 +306,6 @@ function renderChannelConfigs() {
     div.querySelector(".ch-lang2").addEventListener("change", e => {
       const c = channelConfigs.find(x => x.uid === cfg.uid);
       if (c) { c.language2 = e.target.value; saveChannelConfigs(); }
-    });
-
-    div.querySelector(".ch-gate").addEventListener("change", e => {
-      const c = channelConfigs.find(x => x.uid === cfg.uid);
-      if (c) { c.gateThreshold = parseFloat(e.target.value); saveChannelConfigs(); }
     });
 
     div.querySelector(".ch-remove").addEventListener("click", () => removeChannelConfig(cfg.uid));
@@ -939,11 +856,6 @@ function buildWebSocketUrl(sessionId, channelId, cfg) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const params = new URLSearchParams({ session_id: sessionId, channel_id: channelId, lang: cfg.language || "nl", gate_framed: "1" });
   if (cfg.language2) params.set("lang2", cfg.language2);
-  // [DIAG][GATE] onderzoek (2026-08-24): gateThreshold is een pure clientinstelling die tot
-  // nu toe nergens server-side zichtbaar was, waardoor een sessie met (bleek achteraf)
-  // aanhoudende 100%-ASR-onderdrukking niet te herleiden was tot een te streng ingestelde
-  // drempel vs. een echte fout in de gate-logica. Alleen zichtbaar maken, geen gedragswijziging.
-  params.set("gate_threshold", String(cfg.gateThreshold ?? 0));
   // Elk kanaal opent zijn eigen WS-verbinding maar deelt dezelfde session_id;
   // de backend merget case_ref/person_ref per sessie (SessionManager.create_or_update),
   // dus het is onschadelijk dat elk kanaal dezelfde waarde meestuurt.
@@ -996,26 +908,23 @@ async function openAudioStream(link, cfg, useWorklet) {
       sendAudioFrame(link, framed, pcm.length);
     };
 
-    // Noise gate instellen op de worklet
-    workletNode.port.postMessage({ threshold: cfg.gateThreshold ?? 0 });
-
-    channelAudioState.set(cfg.uid, { rms: 0, gateOpen1: false, lastUpdate: 0, suspectSince: null, combinedGateOpen: true });
+    channelAudioState.set(cfg.uid, { rms: 0, combinedGateOpen: true });
 
     let lastActivity = Date.now();
     workletNode.port.onmessage = e => {
       lastActivity = Date.now();
-      const { buffer: pcmData, rms, gateOpen } = e.data; // pcmData: Float32Array
+      const { buffer: pcmData, rms } = e.data; // pcmData: Float32Array
 
       const state = channelAudioState.get(cfg.uid);
+      const durationMs = pcmData.length / audioContext.sampleRate * 1000;
+      const gateOpen = leakGate.push(cfg.uid, rms, durationMs, performance.now()) || !crossGateEnabled;
       if (state) {
         state.rms = rms;
-        state.gateOpen1 = gateOpen;
-        state.lastUpdate = Date.now();
+        state.combinedGateOpen = gateOpen;
       }
-      const combinedGate = state ? computeCombinedGate(cfg.uid, state) : gateOpen;
 
       const ab = pcmData.buffer;
-      recorderWorker.postMessage({ command: "record", buffer: ab, gateOpen: combinedGate }, [ab.slice(0)]);
+      recorderWorker.postMessage({ command: "record", buffer: ab, gateOpen }, [ab.slice(0)]);
     };
 
     watchdog = setInterval(() => {
@@ -1063,6 +972,7 @@ function cleanupChannelConnection(uid) {
 
   activeConnections.delete(uid);
   channelAudioState.delete(uid);
+  leakGate.remove(uid);
   updateConnectionStatus();
 }
 

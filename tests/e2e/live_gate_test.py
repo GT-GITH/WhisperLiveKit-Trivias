@@ -7,7 +7,9 @@ Alle kanalen lopen hier exact gelijk; in de browser zit er enkele ms tussen.
 """
 
 import argparse
+import subprocess
 import sys
+import tempfile
 import wave
 from pathlib import Path
 
@@ -54,11 +56,22 @@ def live_masks(mics, threshold, cross=True):
     return {c: np.repeat(out[i], N) for i, c in enumerate(chans)}
 
 
+def new_masks(mics, jitter_ms):
+    """Het echte web_trivias/leak_gate.js, via node."""
+    k, d = min(len(a) for a in mics.values()) // N, Path(tempfile.mkdtemp())
+    rms = np.array([np.sqrt(np.mean(a[:k * N].reshape(k, N).astype(np.float64) ** 2, axis=1)) for a in mics.values()])
+    rms.T.astype("<f4").tofile(d / "in.f32")
+    subprocess.run(["node", HERE / "leak_gate_run.js", d / "in.f32", str(len(mics)), d / "out.u8", str(jitter_ms)], check=True)
+    out = np.fromfile(d / "out.u8", np.uint8).reshape(k, -1).astype(bool)
+    return {c: np.repeat(out[:, i], N) for i, c in enumerate(mics)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("root", type=Path)
-    ap.add_argument("--thresholds", default="0.015,0.005,0")
+    ap.add_argument("--thresholds", default="0.015,0,-1", help="-1 = leak_gate.js")
     ap.add_argument("--gain-db", type=float, default=0, help="alle microfoons harder/zachter")
+    ap.add_argument("--jitter", type=float, default=20)
     ap.add_argument("--seconds", type=int, default=600)
     args = ap.parse_args()
     for f in sorted(args.root.glob("*.*-3.wav")):
@@ -70,14 +83,14 @@ def main():
             mics["ABCD"[i]] = pcm.astype(np.float32) / 32768 * 10 ** (args.gain_db / 20)
         ws = {c: words(args.root, meeting, c, args.seconds - 1) for c in mics}
         for th in map(float, args.thresholds.split(",")):
-            for cross in (True, False):
-                masks, row = live_masks(mics, th, cross), []
+            for cross in ("nieuw",) if th < 0 else (True, False):
+                masks, row = new_masks(mics, args.jitter) if th < 0 else live_masks(mics, th, cross), []
                 for c, m in masks.items():
                     n = len(m)
                     leak = np.any([span_mask(ws[d], n)[:n] for d in mics if d != c], axis=0) & ~span_mask(ws[c], n, 0.3)
                     lost = sum(b > a and m[int(a * SR):int(b * SR)].mean() < 0.5 for a, b, _ in ws[c])
                     row.append(f"{c}: weg {lost}/{len(ws[c])} lek {100 * m[leak].mean():.0f}%")
-                print(f"{meeting}/{kind} drempel {th} kruis {'aan' if cross else 'uit'} |", " | ".join(row), flush=True)
+                print(f"{meeting}/{kind} drempel {th} kruis {cross} |", " | ".join(row), flush=True)
     print("KLAAR")
 
 

@@ -23,7 +23,7 @@ def get_inline_ui_html():
     """
     Retourneert de volledige webinterface met:
     - CSS inline
-    - app.js inline
+    - leak_gate.js + app.js inline
     - pcm_worklet.js & recorder_worker.js als blobs in JS
     """
     try:
@@ -36,6 +36,8 @@ def get_inline_ui_html():
             css_content = f.read()
         with base.joinpath("app.js").open("r", encoding="utf-8") as f:
             js_content = f.read()
+        with base.joinpath("leak_gate.js").open("r", encoding="utf-8") as f:
+            js_content = f.read() + chr(10) + js_content
 
         # Audio worklet & worker
         with base.joinpath("pcm_worklet.js").open("r", encoding="utf-8") as f:
