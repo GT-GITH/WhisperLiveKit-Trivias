@@ -169,6 +169,19 @@ def test_live_line_with_known_hallucination_is_dropped():
     print("OK test_live_line_with_known_hallucination_is_dropped")
 
 
+def test_late_word_of_confirmed_sentence_does_not_hide_the_next_one():
+    """Nagekomen punt van de vorige (al definitieve) zin staat vooraan de live-regel:
+    alleen die punt vervalt, de nieuwe zin blijft zichtbaar."""
+    ASRToken = sys.modules["whisperlivekit.timed_objects"].ASRToken
+    ta = _make_alignment()
+    ta.suppressed_ranges_ms.append((12200, 24000))
+    ta.new_tokens = [ASRToken(start=23.6, end=23.7, text="."),
+                     ASRToken(start=26.9, end=27.0, text=" Het"),
+                     ASRToken(start=27.1, end=27.2, text=" kan")]
+    lines, _, _ = ta.get_lines()
+    assert [l.text.strip() for l in lines if not l.is_silence()] == ["Het kan"], lines
+
+
 def test_segment_to_dict_keeps_unknown_speaker():
     """Zonder diarization (speaker -1) mag de browser geen '[1]' tonen: to_dict()
     geeft -1 door i.p.v. het oude 'backward compatible' 1."""
@@ -178,6 +191,7 @@ def test_segment_to_dict_keeps_unknown_speaker():
 
 if __name__ == "__main__":
     tests = [
+        test_late_word_of_confirmed_sentence_does_not_hide_the_next_one,
         test_live_line_with_known_hallucination_is_dropped,
         test_segment_to_dict_keeps_unknown_speaker,
         test_suppressed_range_only_prunes_overlapping_segments,

@@ -573,7 +573,9 @@ class AudioProcessor:
         self.current_silence.is_starting=False
         self.current_silence.has_ended=True
         self.current_silence.compute_duration()
-        if self.current_silence.duration >  SILENCE_TOKEN_MIN_DURATION:
+        # Het pauzeteken in de live-regels komt uit transcription_processor, op volgorde met
+        # de woorden. Hier (bij binnenkomst) zou het bij achterstand midden in een zin vallen.
+        if not self.transcription_queue and self.current_silence.duration > SILENCE_TOKEN_MIN_DURATION:
             self.state.new_tokens.append(self.current_silence)
         await self._push_silence_event(self.current_silence)
         self.current_silence = None
@@ -1142,6 +1144,9 @@ class AudioProcessor:
                         asr_processing_logs += f" + Silence of = {item.duration:.2f}s"
                         cumulative_pcm_duration_stream_time += item.duration
                         current_audio_processed_upto = cumulative_pcm_duration_stream_time
+                        if item.duration > SILENCE_TOKEN_MIN_DURATION:
+                            async with self.lock:
+                                self.state.new_tokens.append(item)
 
                         # Laat het lopende segment netjes afsluiten
                         self.transcription.end_silence(

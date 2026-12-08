@@ -447,6 +447,23 @@ class TokensAlignment:
         return segments, diarization_buffer
 
 
+    def _drop_confirmed_head(self) -> None:
+        """Woorden vooraan de lopende live-regel die al door definitieve tekst vervangen zijn,
+        horen niet meer bij die regel. Zonder dit verdween de hele regel (zie "Prune" in
+        get_lines) als een nagekomen punt of woord van de vorige zin vooraan stond: live
+        11 s leeg tijdens spraak (e2e nl_lange_pauze, 2026-12-08)."""
+        ranges = list(self.suppressed_ranges_ms) + [
+            (round((g.start or 0) * 1000), round((g.end or 0) * 1000)) for g in self.batch_groups
+        ]
+        n = 0
+        for t in self.current_line_tokens:
+            start, end = round((t.start or 0) * 1000), round((t.end or t.start or 0) * 1000)
+            if not any(end >= a and start < b for a, b in ranges):
+                break
+            n += 1
+        if n:
+            self.current_line_tokens = self.current_line_tokens[n:]
+
     def get_lines(
             self, 
             diarization: bool = False,
@@ -460,6 +477,7 @@ class TokensAlignment:
             diarization_buffer = ''
             for token in self.new_tokens:
                 if token.is_silence():
+                    self._drop_confirmed_head()
                     if self.current_line_tokens:
                         self.validated_segments.append(Segment().from_tokens(self.current_line_tokens))
                         self.current_line_tokens = []
@@ -484,6 +502,8 @@ class TokensAlignment:
                         if all(r == stripped for r in recent):
                             continue
                     self.current_line_tokens.append(token)
+
+            self._drop_confirmed_head()
 
             # tokens_alignment.py (in get_lines, non-diarization pad)
             # Start with validated FINAL segments + canonical batch groups
