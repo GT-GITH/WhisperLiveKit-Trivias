@@ -121,4 +121,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # In een thread, zoals de server: in de hoofdthread faalde ctranslate2 na torch met
+    # 'cudaErrorInvalidDevice'.
+    from concurrent.futures import ThreadPoolExecutor
+    ThreadPoolExecutor(1).submit(main).result()
