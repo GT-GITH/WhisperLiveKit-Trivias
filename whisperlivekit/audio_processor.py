@@ -533,15 +533,15 @@ class AudioProcessor:
             self._batch_idle_signalled_for = start
             await self.transcription_queue.put(BatchCloseSignal(speech_end_ms=round(start * 1000.0), force=True))
 
-    async def _push_silence_event(self) -> None:
+    async def _push_silence_event(self, event: Silence) -> None:
         if self.transcription_queue:
-            await self.transcription_queue.put(self.current_silence)
+            await self.transcription_queue.put(event)
         if self.args.diarization and self.diarization_queue:
-            await self.diarization_queue.put(self.current_silence)
+            await self.diarization_queue.put(event)
         if self.translation_queue:
-            await self.translation_queue.put(self.current_silence)
+            await self.translation_queue.put(event)
 
-    async def _begin_silence(self) -> None:
+    async def _begin_silence(self, at_sample: Optional[int] = None) -> None:
         if self.current_silence:
             return
         # [DIAG] spooklijn/ontbrekend-vinkje-onderzoek (2026-07-19): stond hier voorheen
@@ -554,12 +554,15 @@ class AudioProcessor:
         # Stop zelfs een venster dat volledig buiten de WAV viel (nul vinkje op de laatste
         # zin). self.total_pcm_samples is de bewezen betrouwbare grond -- puur een
         # optelsom van daadwerkelijk ontvangen/weggeschreven PCM-bytes, nooit voor de WAV
-        # uit.
-        now = self.total_pcm_samples / self.sample_rate
+        # uit. at_sample: einde van de audio die al naar de live-pass is gestuurd.
+        now = (self.total_pcm_samples if at_sample is None else at_sample) / self.sample_rate
         self.current_silence = Silence(
             is_starting=True, start=now
         )
-        await self._push_silence_event()
+        # Een eigen object voor het begin: _end_silence() wijzigt current_silence. Bij
+        # achterstand las transcription_processor anders twee keer "stilte voorbij" en
+        # telde de pauze dubbel in de live-klok (en sloeg start_silence() over).
+        await self._push_silence_event(Silence(is_starting=True, start=now))
 
     async def _end_silence(self) -> None:
         if not self.current_silence:
@@ -572,7 +575,7 @@ class AudioProcessor:
         self.current_silence.compute_duration()
         if self.current_silence.duration >  SILENCE_TOKEN_MIN_DURATION:
             self.state.new_tokens.append(self.current_silence)
-        await self._push_silence_event()
+        await self._push_silence_event(self.current_silence)
         self.current_silence = None
 
     def _hard_reset_live_decoder(self, reason: str) -> None:
@@ -655,6 +658,38 @@ class AudioProcessor:
             await self.transcription_queue.put(pcm_chunk.copy())
         if self.args.diarization and self.diarization_queue:
             await self.diarization_queue.put(pcm_chunk.copy())
+
+    async def _feed_live(self, asr_pcm_array: np.ndarray, chunk_sample_start: int) -> None:
+        """Verdeel een blok audio over spraak en stilte voor de live-pass.
+
+        Invariant: verstuurde audio + stilteduren = ontvangen audio, ongeacht de
+        blokgrootte. Voorheen begon de stilte op het begin van het blok terwijl de spraak
+        daarvoor ook al was verstuurd: bij blokken van 1 s liep de live-klok 10-23 s voor
+        na 575 s opname (gemeten 2026-12-08; bij 100 ms geen verschil)."""
+        res = self.vac(asr_pcm_array) if self.args.vac else None
+        if res is not None:
+            if "start" in res and self.current_silence:
+                self._diag_feed["sil_end"] += 1
+                await self._end_silence()
+
+            if "end" in res and not self.current_silence:
+                self._diag_feed["sil_begin"] += 1
+                # VAC telt samples vanaf zijn eigen start; bij hervatten is dat het einde
+                # van de bestaande WAV -> naar de absolute audioklok omrekenen.
+                vac_end = res.get("end")
+                if vac_end is not None:
+                    vac_end += self._resume_samples
+                pre_silence_chunk = self._slice_before_silence(
+                    asr_pcm_array, chunk_sample_start, vac_end
+                )
+                silence_start = chunk_sample_start
+                if pre_silence_chunk is not None and pre_silence_chunk.size > 0:
+                    await self._enqueue_active_audio(pre_silence_chunk)
+                    silence_start += pre_silence_chunk.size
+                await self._begin_silence(at_sample=silence_start)
+
+        if not self.current_silence:
+            await self._enqueue_active_audio(asr_pcm_array)
 
     def _slice_before_silence(self, pcm_array: np.ndarray, chunk_sample_start: int, silence_sample: Optional[int]) -> Optional[np.ndarray]:
         if silence_sample is None:
@@ -2439,32 +2474,8 @@ class AudioProcessor:
         else:
             asr_pcm_array = pcm_array
 
-        res = None
-        if self.args.vac:
-            res = self.vac(asr_pcm_array)
-
-        if res is not None:
-            if "start" in res and self.current_silence:
-                self._diag_feed["sil_end"] += 1
-                await self._end_silence()
-
-            if "end" in res and not self.current_silence:
-                self._diag_feed["sil_begin"] += 1
-                # VAC telt samples vanaf zijn eigen start; bij hervatten is dat het einde
-                # van de bestaande WAV -> naar de absolute audioklok omrekenen.
-                vac_end = res.get("end")
-                if vac_end is not None:
-                    vac_end += self._resume_samples
-                pre_silence_chunk = self._slice_before_silence(
-                    asr_pcm_array, chunk_sample_start, vac_end
-                )
-                if pre_silence_chunk is not None and pre_silence_chunk.size > 0:
-                    await self._enqueue_active_audio(pre_silence_chunk)
-                await self._begin_silence()
-
-        if not self.current_silence:
-            await self._enqueue_active_audio(asr_pcm_array)
-        else:
+        await self._feed_live(asr_pcm_array, chunk_sample_start)
+        if self.current_silence:
             await self._maybe_signal_batch_close(chunk_sample_end)
         self._diag_log_feed(num_samples, gate_mask, asr_pcm_array, chunk_sample_end)
 
