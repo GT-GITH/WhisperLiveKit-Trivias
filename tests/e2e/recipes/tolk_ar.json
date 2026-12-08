@@ -1,0 +1,32 @@
+{
+  "name": "tolk_ar",
+  "description": "Tolk wisselt elke beurt tussen Arabisch en Nederlands: echte stemmen (FLEURS), pauzes van 0,4 tot 3 s. Voor de live taalkeuze (live_replay.py).",
+  "channels": {
+    "interpreter": {
+      "lang": "nl",
+      "lang2": "ar"
+    }
+  },
+  "timeline": [
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 30}, "gap_before_ms": 1000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 30}, "gap_before_ms": 2000, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 31}, "gap_before_ms": 600, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 31}, "gap_before_ms": 3000, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 32}, "gap_before_ms": 1000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 32}, "gap_before_ms": 400, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 33}, "gap_before_ms": 2000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 33}, "gap_before_ms": 800, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 34}, "gap_before_ms": 1000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 34}, "gap_before_ms": 2000, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 35}, "gap_before_ms": 600, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 35}, "gap_before_ms": 3000, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 36}, "gap_before_ms": 1000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 36}, "gap_before_ms": 400, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 37}, "gap_before_ms": 2000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 37}, "gap_before_ms": 800, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 38}, "gap_before_ms": 1000, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 38}, "gap_before_ms": 2000, "meta": {"lang": "nl"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "ar_eg", "index": 39}, "gap_before_ms": 600, "meta": {"lang": "ar"}},
+    {"channel": "interpreter", "source": {"dataset": "fleurs", "config": "nl_nl", "index": 39}, "gap_before_ms": 3000, "meta": {"lang": "nl"}}
+  ]
+}
