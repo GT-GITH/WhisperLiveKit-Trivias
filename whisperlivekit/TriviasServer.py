@@ -36,6 +36,7 @@ from whisperlivekit.llm_backend import LLMBackend, build_llm_backend
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
 
+from whisperlivekit import async_logging
 from whisperlivekit.web_trivias.web_interface import get_inline_ui_html
 
 
@@ -69,7 +70,7 @@ for h in root_logger.handlers:
         except Exception:
             pass
 
-if _existing_file_handler is None:
+if _existing_file_handler is None and not async_logging.is_active(root_logger):
     file_handler = RotatingFileHandler(
         LOG_FILE,
         maxBytes=10 * 1024 * 1024,
@@ -79,6 +80,7 @@ if _existing_file_handler is None:
     file_handler.setLevel(logging.DEBUG)
     file_handler.setFormatter(logging.Formatter(LOG_FORMAT))
     root_logger.addHandler(file_handler)
+async_logging.enable(root_logger)
 
 # ====== CLI args (zelfde als basic_server) ======
 args = parse_args()
