@@ -694,8 +694,8 @@ class AlignAtt:
             result = self.logits(tokens_for_logits, encoder_feature, return_cross_attn=True)
             logits, cross_attns = result
             
-            # Accumulate cross-attention from this forward pass
-            accumulated_cross_attns.append(cross_attns)
+            # Alleen de uitlijnkoppen bewaren, niet alle lagen en koppen (VRAM)
+            accumulated_cross_attns.append(self._alignment_attention(cross_attns))
 
             if new_segment and self.tokenizer.no_speech is not None:
                 probs_at_sot = logits[:, self.state.prompt_sot_index, :].float().softmax(dim=-1)
@@ -944,67 +944,32 @@ class AlignAtt:
 
         return timestamped_words
 
+    def _alignment_attention(self, cross_attns: List[torch.Tensor]) -> Optional[torch.Tensor]:
+        """Aandacht van de uitlijnkoppen uit een decoderstap: (batch, koppen, tokens, audio).
+        cross_attns: per laag (batch, koppen, tokens, audio), of zonder batch."""
+        heads = {}
+        for layer, attn_mat in enumerate(cross_attns):
+            for rank, head_id in self.state.align_source.get(layer, []):
+                a = attn_mat if attn_mat.dim() == 4 else attn_mat.unsqueeze(0)
+                if self.cfg.beam_size == 1:
+                    a = a[:1]
+                heads[rank] = F.softmax(a[:, head_id], dim=-1)
+        return torch.stack([heads[r] for r in sorted(heads)], dim=1) if heads else None
+
     def _process_cross_attention(
-        self, 
-        cross_attns: List[torch.Tensor], 
+        self,
+        alignment_attns: List[Optional[torch.Tensor]],
         content_mel_len: int
     ) -> torch.Tensor:
-        """
-        Process cross-attention weights from decoder layers for alignment.
-        
-        Args:
-            cross_attns: List of cross-attention tensors from each decoder layer.
-                         Each tensor has shape (batch, n_head, seq_len, audio_len)
-            content_mel_len: Length of actual audio content in mel frames
-            
-        Returns processed attention tensor for alignment, shape (batch, seq_len, content_mel_len)
-        """
-        attn_of_alignment_heads = [[] for _ in range(self.state.num_align_heads)]
-        num_decoder_layers = len(self.model.decoder.blocks)
+        """Uitlijning van het LAATSTE token, shape (batch, 1, content_mel_len).
 
-        if cross_attns and isinstance(cross_attns[0], list):
-            flattened_attns: List[torch.Tensor] = [attn for layer_list in cross_attns for attn in layer_list]
-        else:
-            flattened_attns = cross_attns
-        
-        for idx, attn_mat in enumerate(flattened_attns):
-            layer_rank = idx % num_decoder_layers
-            # attn_mat shape: (batch, n_head, seq_len, audio_len) or (n_head, seq_len, audio_len) for batch=1
-            align_heads_in_layer = self.state.align_source.get(layer_rank, [])
-            if len(align_heads_in_layer) == 0:
-                continue
-            
-            attn_mat = F.softmax(attn_mat, dim=-1)
-            
-            for align_head_rank, head_id in align_heads_in_layer:
-                if self.cfg.beam_size == 1:
-                    # (n_head, seq_len, audio_len) when squeezed
-                    if attn_mat.dim() == 4:
-                        a = attn_mat[0, head_id, :, :]  # (seq_len, audio_len)
-                    else:
-                        a = attn_mat[head_id, :, :]
-                    a = a.unsqueeze(0)  # (1, seq_len, audio_len)
-                else:
-                    # attn_mat: (batch, n_head, seq_len, audio_len)
-                    a = attn_mat[:, head_id, :, :]  # (batch, seq_len, audio_len)
-                attn_of_alignment_heads[align_head_rank].append(a)
-        
-        tmp = []
-        for mat in attn_of_alignment_heads:
-            if mat:
-                t = torch.cat(mat, dim=1)  # (batch, total_seq_len, audio_len)
-                tmp.append(t)
-        
-        if not tmp:
+        Genormaliseerd over alle tokens van deze infer-aanroep. Het mediaanfilter werkt per
+        token; voorheen werd het bij elk nieuw token voor alle tokens opnieuw berekend,
+        terwijl alleen de laatste rij gebruikt wordt."""
+        mats = [a for a in alignment_attns if a is not None]
+        if not mats:
             return torch.zeros(self.cfg.beam_size, 1, content_mel_len, device=self.device)
-        
-        # stck al heads: (batch, num_align_heads, seq_len, audio_len)
-        attn_of_alignment_heads = torch.stack(tmp, dim=1)
-        
-        std, mean = torch.std_mean(attn_of_alignment_heads, dim=-2, keepdim=True, unbiased=False)
-        attn_of_alignment_heads = (attn_of_alignment_heads - mean) / (std + 1e-8)
-        
-        attn_of_alignment_heads = median_filter(attn_of_alignment_heads, 7)
-        attn_of_alignment_heads = attn_of_alignment_heads.mean(dim=1)
-        attn_of_alignment_heads = attn_of_alignment_heads[:, :, :content_mel_len]
-        return attn_of_alignment_heads
+        attn = torch.cat(mats, dim=2)
+        std, mean = torch.std_mean(attn, dim=-2, keepdim=True, unbiased=False)
+        last = median_filter((attn[:, :, -1:] - mean) / (std + 1e-8), 7)
+        return last.mean(dim=1)[:, :, :content_mel_len]
