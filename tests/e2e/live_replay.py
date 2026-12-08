@@ -49,10 +49,10 @@ def replay(engine, audio, lang, step_s, frame_threshold, hold_s):
         nonlocal pending, clock
         if not pending:
             return
-        block = np.concatenate(pending)
+        for block in pending:  # los aanleveren, zoals de server
+            clock += len(block) / SR
+            proc.insert_audio_chunk(block, clock)
         pending = []
-        clock += len(block) / SR
-        proc.insert_audio_chunk(block, clock)
         if decode:
             emit(proc.process_iter()[0], now)
 

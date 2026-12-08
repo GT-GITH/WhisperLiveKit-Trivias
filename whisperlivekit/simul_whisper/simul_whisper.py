@@ -166,6 +166,7 @@ class AlignAtt:
         self.logger = logging.getLogger("whisperlivekit.simul_whisper.AlignAtt")
         self.logger.setLevel(logging.DEBUG)
         self.logger.debug("🔥 AlignAtt logger ACTIVE, DEBUG level 🔥")
+        self._segment_open = False  # audio ontvangen sinds de laatste infer()?
         # Shared model reference (can be shared across sessions)
         self.model = loaded_model
         self.mlx_encoder = mlx_encoder
@@ -460,7 +461,15 @@ class AlignAtt:
 
     def insert_audio(self, segment=None):
         if segment is not None:
-            self.state.segments.append(segment)
+            # Eén segment per decodeerstap: hieronder verdwijnt per weggegooid segment ook één
+            # stuk tekst (state.tokens). Losse blokken tussen twee stappen zouden de tekst
+            # dus te vroeg wissen; na 30 s was de context leeg en kwamen er halve woorden
+            # ("posit", "tevred", gemeten 2026-12-08).
+            if self._segment_open and self.state.segments:
+                self.state.segments[-1] = torch.cat([self.state.segments[-1], segment])
+            else:
+                self.state.segments.append(segment)
+            self._segment_open = True
 
         removed_len = 0
         # len of audio is bigger than buffer_len. Going to remove the first segment
@@ -534,6 +543,8 @@ class AlignAtt:
             logger.debug(f"applied minseglen {self.cfg.audio_min_len} > {self.segments_len()}.")
             input_segments = torch.cat(self.state.segments, dim=0)
             return []
+
+        self._segment_open = False
 
         # input_segments is concatenation of audio, it's one array
         if len(self.state.segments) > 1:
