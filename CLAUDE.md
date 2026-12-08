@@ -157,7 +157,7 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 |-----------|---------|-------|
 | `--model` | `base` | tiny / small / medium / large-v3 |
 | `--language` | `auto` | ISO 639-1 code or `auto` |
-| `--frame-threshold` | `25` | AlignAtt sensitivity; lower = lower latency |
+| `--frame-threshold` | `25` | AlignAtt sensitivity; lower = lower latency. **Ignored by TriviasServer**: `live_frame_threshold` in `simul_whisper/config.py` (40) is used. `TRIVIAS_LIVE_MIN_STEP_S` (0.5) = minimum new audio per live decode step. Compare settings with `tests/e2e/live_replay.py` |
 | `--audio-max-len` | `30.0` | Live buffer cap in seconds |
 | `--backend-policy` | `simulstreaming` | `simulstreaming` or `local_agreement` |
 | `--backend` | `auto` | `faster-whisper` / `mlx-whisper` / `whisper` / `openai-api` |

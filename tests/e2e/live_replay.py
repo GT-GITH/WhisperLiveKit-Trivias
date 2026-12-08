@@ -45,7 +45,7 @@ def replay(engine, audio, lang, step_s, frame_threshold, hold_s):
             if t.text.strip():
                 delays.append(now - t.end)
 
-    def flush(now):
+    def flush(now, decode=True):
         nonlocal pending, clock
         if not pending:
             return
@@ -53,7 +53,8 @@ def replay(engine, audio, lang, step_s, frame_threshold, hold_s):
         pending = []
         clock += len(block) / SR
         proc.insert_audio_chunk(block, clock)
-        emit(proc.process_iter()[0], now)
+        if decode:
+            emit(proc.process_iter()[0], now)
 
     for a in range(0, len(audio), CHUNK):
         x = audio[a:a + CHUNK]
@@ -68,7 +69,7 @@ def replay(engine, audio, lang, step_s, frame_threshold, hold_s):
             n = min(max(int(res["end"]) - a, 0), len(x))
             if n:
                 pending.append(x[:n])
-            flush(now)
+            flush(now, decode=False)  # de stilte zelf decodeert de rest
             silence_from, closed = a + n, False
         if silence_from is not None:
             if not closed and now - silence_from / SR >= hold_s:

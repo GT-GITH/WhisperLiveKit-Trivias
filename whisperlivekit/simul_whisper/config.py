@@ -35,7 +35,7 @@ class ChannelTranscriptionConfig:
     task: TaskType = "transcribe"
 
     # Live / SimulStreaming
-    live_frame_threshold: int = 25
+    live_frame_threshold: int = 40  # 0,8 s vooruit; zie tests/e2e/live_replay.py
     live_audio_min_len: float = 0.0
     live_audio_max_len: float = 30.0
     live_beams: int = 1
@@ -67,7 +67,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "default": ChannelTranscriptionConfig(
         language="nl",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_audio_max_len=30.0,
         live_beams=1,
@@ -81,7 +81,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "interpreter": ChannelTranscriptionConfig(
         language="nl",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="beam",
         batch_beam_size=7,
@@ -91,7 +91,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "lawyer": ChannelTranscriptionConfig(
         language="nl",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="beam",
         batch_beam_size=7,
@@ -103,7 +103,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "employee": ChannelTranscriptionConfig(
         language="nl",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,
@@ -111,7 +111,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "foreign_nl": ChannelTranscriptionConfig(
         language="nl",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,
@@ -119,7 +119,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "foreign_ar": ChannelTranscriptionConfig(
         language="ar",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,
@@ -127,7 +127,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "foreign_fa": ChannelTranscriptionConfig(
         language="fa",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,
@@ -135,7 +135,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "foreign_ru": ChannelTranscriptionConfig(
         language="ru",
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,
@@ -155,7 +155,7 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
     "foreign": ChannelTranscriptionConfig(
         language=None,
         task="transcribe",
-        live_frame_threshold=25,
+        live_frame_threshold=40,
         live_audio_min_len=0.0,
         live_decoder_type="greedy",
         batch_initial_prompt=None,

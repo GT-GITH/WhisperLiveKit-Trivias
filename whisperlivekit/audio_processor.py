@@ -81,6 +81,10 @@ BATCH_TARGET_WINDOW_MS = int(os.environ.get("TRIVIAS_BATCH_WINDOW_MS", "30000"))
 BATCH_MIN_WINDOW_MS    = 15_000   # (nu nog niet gebruikt, maar handig)
 BATCH_HARD_CAP_MS      = 45_000   # (nu nog niet gebruikt, maar handig)
 
+# Minimale hoeveelheid nieuwe audio per live-decodeerstap (s); 0 = zo vaak als het kan.
+# Een stilte sluit altijd meteen af, ongeacht deze ondergrens.
+LIVE_MIN_STEP_S = float(os.environ.get("TRIVIAS_LIVE_MIN_STEP_S", "0.5"))
+
 # Een batch-venster mag alleen sluiten op een ECHTE pauze, niet op elke VAD-stilte.
 # De VAC (FixedVADIterator) meldt al stilte na 100 ms -- een ademhaling midden in
 # een zin. Sloot een venster daarop (bewezen met de e2e-suite, 2026-11-15), dan
@@ -340,6 +344,7 @@ class AudioProcessor:
         self._diag_feed = {"t0": 0.0, "n": 0, "gate_closed": 0, "in_silence": 0,
                            "fed": 0, "sum_sq": 0.0, "sil_begin": 0, "sil_end": 0,
                                    "steps": 0, "tokens": 0, "busy_s": 0.0, "max_step_s": 0.0, "max_lag_s": 0.0}
+        self._live_undecoded = 0  # samples in de live-buffer sinds de laatste decodeerstap
         self.state: State = State()
         self.lock: asyncio.Lock = asyncio.Lock()
         self.sep: str = " "  # Default separator
@@ -1124,6 +1129,7 @@ class AudioProcessor:
                             self._decode_in_progress = True
                             self._decode_in_progress_since = time()
                             _diag_start_silence_t0 = time()
+                            self._live_undecoded = 0
                             try:
                                 new_tokens, current_audio_processed_upto = await asyncio.to_thread(
                                     self.transcription.start_silence
@@ -1241,55 +1247,65 @@ class AudioProcessor:
                     # ✅ ASR MAG ALLEEN HIER
                     self.transcription.insert_audio_chunk(pcm_array, stream_time_end_of_current_pcm)
 
-                    self._decode_in_progress = True
-                    self._decode_in_progress_since = time()
-                    _diag_process_iter_start = time()  # [DIAG][LIVE_PERF], zie live-lag-onderzoek
-                    decode_task = asyncio.ensure_future(asyncio.to_thread(self.transcription.process_iter))
-                    try:
-                        # shield(): bij een time-out blijft decode_task bestaan, zodat we
-                        # hieronder kunnen wachten tot de thread echt klaar is.
-                        new_tokens, current_audio_processed_upto = await asyncio.wait_for(
-                            asyncio.shield(decode_task),
-                            timeout=15.0
-                        )
-                    except asyncio.TimeoutError:
-                        logger.warning("[LIVE][TIMEOUT] process_iter exceeded 15s — stop de decodeerlus, dan reset")
-                        # De thread loopt door (asyncio kan hem niet stoppen). Eerst de
-                        # decodeerlus laten stoppen en WACHTEN tot hij klaar is; pas dan
-                        # resetten. Voorheen liep de reset parallel aan de nog draaiende
-                        # infer() -> beschadigde kv-cache, daarna faalde elke stap
-                        # ('size of tensor a (6) must match ... (4)'), live dood
-                        # (live-test 2026-11-15).
-                        live_model = getattr(self.transcription, "model", None)
-                        if live_model is not None:
-                            live_model.abort_requested = True
-                        try:
-                            await decode_task
-                        except Exception as e:
-                            logger.warning(f"[LIVE][TIMEOUT] afgebroken decodeerstap eindigde met fout: {e}")
-                        finally:
-                            if live_model is not None:
-                                live_model.abort_requested = False
-                        await asyncio.to_thread(self._hard_reset_live_decoder, "process_iter_timeout")
+                    # Pas decoderen als er genoeg nieuwe audio is. Zonder ondergrens kiest de
+                    # live-pass bij een snelle server elke ~0,2 s woorden, op te weinig geluid
+                    # (live_replay.py 2026-12-08: 15,9 -> 11,3% fout, half zoveel rekenwerk).
+                    # De audioklok loopt wel door: end_buffer mag hierdoor nooit achterblijven.
+                    self._live_undecoded += len(pcm_array)
+                    if self._live_undecoded < LIVE_MIN_STEP_S * self.sample_rate:
                         new_tokens = []
-                        current_audio_processed_upto = self.state.end_buffer
-                    finally:
-                        self._decode_in_progress = False
-                        self._decode_in_progress_since = None
-                        # Puur observerend (2026-08-23, onderzoek groeiende live-lag) --
-                        # rechtstreeks te correleren met de al bestaande lag-regel
-                        # hierboven (transcription_lag_s) om te zien of de lag-groei
-                        # samenvalt met een groeiende process_iter-duur.
-                        _step_s = time() - _diag_process_iter_start
-                        _d = self._diag_feed  # samengevat in [DIAG][LIVEFEED]
-                        _d["steps"] += 1
-                        _d["busy_s"] += _step_s
-                        _d["max_step_s"] = max(_d["max_step_s"], _step_s)
-                        _d["max_lag_s"] = max(_d["max_lag_s"], transcription_lag_s)
-                        logger.debug(
-                            f"[DIAG][LIVE_PERF] process_iter_duration={_step_s:.3f}s "
-                            f"lag={transcription_lag_s:.2f}s"
-                        )
+                        current_audio_processed_upto = stream_time_end_of_current_pcm
+                    else:
+                        self._live_undecoded = 0
+                        self._decode_in_progress = True
+                        self._decode_in_progress_since = time()
+                        _diag_process_iter_start = time()  # [DIAG][LIVE_PERF], zie live-lag-onderzoek
+                        decode_task = asyncio.ensure_future(asyncio.to_thread(self.transcription.process_iter))
+                        try:
+                            # shield(): bij een time-out blijft decode_task bestaan, zodat we
+                            # hieronder kunnen wachten tot de thread echt klaar is.
+                            new_tokens, current_audio_processed_upto = await asyncio.wait_for(
+                                asyncio.shield(decode_task),
+                                timeout=15.0
+                            )
+                        except asyncio.TimeoutError:
+                            logger.warning("[LIVE][TIMEOUT] process_iter exceeded 15s — stop de decodeerlus, dan reset")
+                            # De thread loopt door (asyncio kan hem niet stoppen). Eerst de
+                            # decodeerlus laten stoppen en WACHTEN tot hij klaar is; pas dan
+                            # resetten. Voorheen liep de reset parallel aan de nog draaiende
+                            # infer() -> beschadigde kv-cache, daarna faalde elke stap
+                            # ('size of tensor a (6) must match ... (4)'), live dood
+                            # (live-test 2026-11-15).
+                            live_model = getattr(self.transcription, "model", None)
+                            if live_model is not None:
+                                live_model.abort_requested = True
+                            try:
+                                await decode_task
+                            except Exception as e:
+                                logger.warning(f"[LIVE][TIMEOUT] afgebroken decodeerstap eindigde met fout: {e}")
+                            finally:
+                                if live_model is not None:
+                                    live_model.abort_requested = False
+                            await asyncio.to_thread(self._hard_reset_live_decoder, "process_iter_timeout")
+                            new_tokens = []
+                            current_audio_processed_upto = self.state.end_buffer
+                        finally:
+                            self._decode_in_progress = False
+                            self._decode_in_progress_since = None
+                            # Puur observerend (2026-08-23, onderzoek groeiende live-lag) --
+                            # rechtstreeks te correleren met de al bestaande lag-regel
+                            # hierboven (transcription_lag_s) om te zien of de lag-groei
+                            # samenvalt met een groeiende process_iter-duur.
+                            _step_s = time() - _diag_process_iter_start
+                            _d = self._diag_feed  # samengevat in [DIAG][LIVEFEED]
+                            _d["steps"] += 1
+                            _d["busy_s"] += _step_s
+                            _d["max_step_s"] = max(_d["max_step_s"], _step_s)
+                            _d["max_lag_s"] = max(_d["max_lag_s"], transcription_lag_s)
+                            logger.debug(
+                                f"[DIAG][LIVE_PERF] process_iter_duration={_step_s:.3f}s "
+                                f"lag={transcription_lag_s:.2f}s"
+                            )
 
                     new_tokens = new_tokens or []
                     self._diag_feed["tokens"] += len(new_tokens)
