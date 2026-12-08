@@ -2062,6 +2062,8 @@ class AudioProcessor:
                     # linkermarge hoort bij het vorige venster: geen dekkingscontrole daar
                     coverage_start_s=(start_ms - decode_start_ms) / 1000.0,
                     vad_context_f32=vad_ctx_f32,
+                    language_pair=((self.channel_language, strip_dialect_suffix(self.channel_language2))
+                                   if self.channel_language2 else None),
                 )
                 logger.debug(
                     f"[DIAG][BATCH_PERF] job={job['job_id']} transcribe_duration="

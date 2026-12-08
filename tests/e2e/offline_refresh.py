@@ -31,8 +31,9 @@ def load(path) -> np.ndarray:
         return np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
 
 
-def decode(asr, path, lang, multilingual):
-    segs, coverage_ids, noise_ids = asr._decode(load(path), lang, word_timestamps=True, multilingual=multilingual)
+def decode(asr, path, lang, multilingual, pair=None):
+    segs, coverage_ids, noise_ids = asr._decode(load(path), lang, word_timestamps=True, multilingual=multilingual,
+                                                language_pair=pair)
     rows = []
     for s in segs:
         if not s.text.strip():
@@ -60,6 +61,7 @@ def main() -> None:
     ap.add_argument("--vad", help="andere chunked_vad.py voor de spraakdetectie")
     ap.add_argument("--wav", action="append", default=[], help="taal=pad")
     ap.add_argument("--temperature", default="0.0", help="zoals de server: 0.0")
+    ap.add_argument("--auto-lang", action="store_true", help="tolk zoals voor 2026-12-08: taal per blok")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -82,7 +84,8 @@ def main() -> None:
         for ch, info in ref["channels"].items():
             multi = ch == "interpreter"
             lang = None if multi else ch.split("_")[1] if ch.startswith("foreign_") else "nl"
-            rows = decode(asr, HERE / "scenarios" / name / f"{ch}.wav", lang, multi)
+            rows = decode(asr, HERE / "scenarios" / name / f"{ch}.wav", lang, multi,
+                          (info["lang"], info["lang2"]) if info.get("lang2") and not args.auto_lang else None)
             m = score_channel(info["utterances"], rows)
             result[f"{name}/{ch}"] = {"score": m, "segments": rows}
             print(f"{name}/{ch}: WER {m['wer']:.1%} gemist {m['missed']}/{m['n_ref_utterances']} "

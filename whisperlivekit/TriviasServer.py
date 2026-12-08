@@ -747,7 +747,11 @@ def rebuild_channel_transcript(
     # de incrementele batch-worker (audio_processor: "auto" bij channel_language2)
     # dus automatisch, maar hier per segment: over een heel bestand zou één detectie
     # de eerste taal op alles afdwingen.
-    multilingual = bool(session_manager.get_channel_language2(session_id, channel_id))
+    # Sinds 2026-12-08 kiest de batch per spraakstukje uit het taalpaar (language_turns.py);
+    # "auto" is de terugval als het model een van de twee talen niet kent.
+    lang2 = strip_dialect_suffix(session_manager.get_channel_language2(session_id, channel_id))
+    multilingual = bool(lang2)
+    language_pair = (lang, lang2) if lang2 else None
     if multilingual:
         lang = "auto"
     # Modelroutering (fase 1, batch-only -- zie voorstel): "Ververs Transcriptie"
@@ -774,7 +778,7 @@ def rebuild_channel_transcript(
             continue
         off_s = a / sr
         for seg in batch_asr.transcribe_full(asr_audio_f32[a:b], language_override=lang,
-                                             multilingual=multilingual):
+                                             multilingual=multilingual, language_pair=language_pair):
             seg = dict(seg)
             seg["start"] = seg["start"] + off_s
             seg["end"] = seg["end"] + off_s
@@ -826,6 +830,7 @@ def rebuild_channel_transcript(
            if hasattr(engine, "describe_batch_model_for_channel") else {}),
         "language": lang,
         "multilingual": multilingual,
+        "language_pair": batch_asr.usable_pair(language_pair),
         "wav": wav_path.name,
         "anti_leak_suppressed_pct": (round(100.0 * float((~gate_mask).mean()), 1)
                                      if gate_mask is not None and len(gate_mask) else 0.0),
