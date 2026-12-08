@@ -54,6 +54,8 @@ else:
     WhisperModel = None
 
 MIN_DURATION_REAL_SILENCE = 5
+# Kanaal met twee talen (tolk): na zo'n pauze (s) opnieuw de taal bepalen.
+LIVE_TURN_SILENCE_S = float(os.environ.get("TRIVIAS_LIVE_TURN_SILENCE_S", "0.7"))
 
 
 def resolve_batch_precision() -> Tuple[str, str]:
@@ -475,7 +477,7 @@ class SimulStreamingOnlineProcessor:
     """Online processor for SimulStreaming ASR."""
     SAMPLING_RATE = 16000
 
-    def __init__(self, asr, logfile=sys.stderr, language: Optional[str] = None):
+    def __init__(self, asr, logfile=sys.stderr, language: Optional[str] = None, language2: Optional[str] = None):
         self.logger = logging.getLogger("whisperlivekit.backend.SimulStreamingOnlineProcessor")
         self.logger.setLevel(logging.DEBUG)
         self.logger.debug("🔥 SimulStreamingOnlineProcessor logger ACTIVE, DEBUG level 🔥")
@@ -506,6 +508,10 @@ class SimulStreamingOnlineProcessor:
             # Alleen singleton-tokenizer hergebruiken als taal niet is overschreven
             self.model.tokenizer = asr.tokenizer
             self.model.state.tokenizer = asr.tokenizer
+
+        # Tolk: per beurt de taal kiezen uit het paar (niet in de MLX-variant)
+        if language and language2 and hasattr(self.model, "set_language_pair"):
+            self.model.set_language_pair(language, language2)
 
     def _create_alignatt(self):
         """Create the AlignAtt decoder instance based on ASR mode."""
@@ -551,6 +557,8 @@ class SimulStreamingOnlineProcessor:
         """Handle silence period. `offset` wordt niet meer gebruikt (zie _reanchor_live_clock)."""
         self.end += silence_duration
         long_silence = silence_duration >= MIN_DURATION_REAL_SILENCE
+        if getattr(self.model, "language_pair", None) and silence_duration >= LIVE_TURN_SILENCE_S:
+            long_silence = True  # nieuwe beurt, mogelijk in de andere taal: schoon beginnen
         if not long_silence:
             gap_len = int(16000 * silence_duration)
             if gap_len > 0:

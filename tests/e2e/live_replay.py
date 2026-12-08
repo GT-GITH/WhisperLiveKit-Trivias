@@ -5,9 +5,10 @@ Voor het vergelijken van live-instellingen. Volgt de volgorde van audio_processo
 zodra er --step seconden nieuwe audio is. Vertraging = moment van verschijnen minus het
 einde van het woord, zonder rekentijd.
 
-  python tests/e2e/live_replay.py nl_basis gehoor_tr_3kanaal --variants 0.2/25/0 0.6/25/0
+  python tests/e2e/live_replay.py nl_basis gehoor_tr_3kanaal --variants 0.5/40/0/0 0.5/40/0/0.7
 
-Variant = stap(s) / frame_threshold / wachttijd(s) voordat een stilte de tekst afsluit.
+Variant = stap(s) / frame_threshold / wachttijd(s) voordat een stilte de tekst afsluit
+/ pauze(s) waarna een tolkkanaal opnieuw de taal kiest (0 = vaste taal).
 """
 import argparse
 import json
@@ -28,10 +29,12 @@ SR = 16000
 CHUNK = SR // 10
 
 
-def replay(engine, audio, lang, step_s, frame_threshold, hold_s):
+def replay(engine, audio, lang, lang2, step_s, frame_threshold, hold_s, turn_s):
     from whisperlivekit.silero_vad_iterator import FixedVADIterator, OnnxWrapper, load_jit_vad
     from whisperlivekit.simul_whisper.backend import SimulStreamingOnlineProcessor
-    proc = SimulStreamingOnlineProcessor(engine.asr, language=lang)
+    import whisperlivekit.simul_whisper.backend as be
+    be.LIVE_TURN_SILENCE_S = turn_s
+    proc = SimulStreamingOnlineProcessor(engine.asr, language=lang, language2=lang2 if turn_s else None)
     proc.model.cfg.frame_threshold = frame_threshold
     vad = OnnxWrapper(session=engine.vac_session) if engine.vac_session is not None else load_jit_vad()
     vac = FixedVADIterator(vad, threshold=0.35)
@@ -89,6 +92,7 @@ def main():
     ap.add_argument("scenarios", nargs="+")
     ap.add_argument("--variants", nargs="+", required=True)
     ap.add_argument("--model", default="large-v3")
+    ap.add_argument("--channel", help="alleen dit kanaal")
     ap.add_argument("--texts", action="store_true")
     args = ap.parse_args()
     logging.disable(logging.ERROR)
@@ -102,15 +106,17 @@ def main():
     for name in args.scenarios:
         ref = json.loads((HERE / "scenarios" / name / "reference.json").read_text(encoding="utf-8"))
         for ch, c in ref["channels"].items():
+            if args.channel and ch != args.channel:
+                continue
             with wave.open(str(HERE / "scenarios" / name / f"{ch}.wav"), "rb") as w:
                 audio = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
             utts = sorted(c["utterances"], key=lambda u: u["start_ms"])
-            chans.append((f"{name}/{ch}", audio, c["lang"], normalize(" ".join(u["text"] for u in utts)).split()))
+            chans.append((f"{name}/{ch}", audio, c["lang"], c.get("lang2"), normalize(" ".join(u["text"] for u in utts)).split()))
     for v in args.variants:
-        step, thr, hold = v.split("/")
+        step, thr, hold, turn = v.split("/")
         t0, errs, total, all_d, parts = time.time(), 0, 0, [], []
-        for label, audio, lang, ref in chans:
-            text, d = replay(engine, audio, lang, float(step), int(thr), float(hold))
+        for label, audio, lang, lang2, ref in chans:
+            text, d = replay(engine, audio, lang, lang2, float(step), int(thr), float(hold), float(turn))
             e = edit_distance(ref, normalize(text).split())
             errs, total = errs + e, total + len(ref)
             all_d += d

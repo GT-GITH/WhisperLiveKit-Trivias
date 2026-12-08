@@ -67,6 +67,12 @@ def _env_float_or_off(name: str, default: Optional[float]) -> Optional[float]:
     return None if v.strip().lower() == "off" else float(v)
 
 
+# Kanaal met twee talen (tolk): per beurt de taal kiezen uit het paar. Wachten tot er genoeg
+# spraak is; bij twijfel iets langer, maar nooit langer dan MAX (dan wint de waarschijnlijkste).
+LANG_PAIR_MIN_S = 1.0
+LANG_PAIR_MAX_S = 2.5
+LANG_PAIR_MIN_P = 0.8
+
 LIVE_FIRST_TOKEN_MIN_LOGPROB = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MIN_LOGPROB", -1.0)
 LIVE_FIRST_TOKEN_MAX_BUFFER_S = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MAX_BUFFER_S", 2.0)
 
@@ -166,6 +172,8 @@ class AlignAtt:
         self.logger = logging.getLogger("whisperlivekit.simul_whisper.AlignAtt")
         self.logger.setLevel(logging.DEBUG)
         self.logger.debug("🔥 AlignAtt logger ACTIVE, DEBUG level 🔥")
+        self.language_pair = None      # (taal1, taal2) bij een tolkkanaal
+        self._language_pending = False  # taal van deze beurt nog niet (zeker) bekend
         self._segment_open = False  # audio ontvangen sinds de laatste infer()?
         # Shared model reference (can be shared across sessions)
         self.model = loaded_model
@@ -367,6 +375,7 @@ class AlignAtt:
             logger.warning(f"[refresh_segment] clean_cache failed: {e}")
 
         # 2) Tokens + context opnieuw initialiseren
+        self._language_pending = self.language_pair is not None
         self.init_tokens()
         self.state.last_attend_frame = -self.cfg.rewind_threshold
         self.state.cumulative_time_offset = 0.0
@@ -531,6 +540,45 @@ class AlignAtt:
         self._clean_cache()
         return language_tokens, language_probs
 
+    def set_language_pair(self, lang1: str, lang2: str) -> None:
+        codes = set(self.tokenizer.all_language_codes)
+        if lang1 == lang2 or lang1 not in codes or lang2 not in codes:
+            logger.warning(f"[LIVE][TAAL] taalpaar {lang1}/{lang2} niet bruikbaar, live blijft op {self.tokenizer.language}")
+            return
+        self.language_pair = (lang1, lang2)
+        self._language_pending = True
+
+    def _choose_language(self, encoder_feature, is_last: bool) -> str:
+        """Kies de taal van deze beurt: 'ok', 'wait' (meer audio nodig) of 'switched' (taal
+        gewisseld nadat er al tekst was vastgelegd: opnieuw encoderen met alleen nieuwe audio)."""
+        _, probs = self.lang_id(encoder_feature)
+        p1, p2 = (probs[0][c] for c in self.language_pair)
+        lang = self.language_pair[0] if p1 >= p2 else self.language_pair[1]
+        p = max(p1, p2) / max(p1 + p2, 1e-9)
+        dur = self.segments_len()
+        sure = dur >= LANG_PAIR_MIN_S and (p >= LANG_PAIR_MIN_P or dur >= LANG_PAIR_MAX_S)
+        if not sure and not is_last:
+            return "wait"
+        # Korte uiting ("Ja.") gevolgd door een adempauze: nu kiezen, straks opnieuw kijken.
+        self._language_pending = not sure
+        has_text = any(t.shape[1] for t in self.state.tokens[1:])
+        changed = lang != self.state.detected_language
+        logger.info(f"[LIVE][TAAL] {lang} p={p:.2f} na {dur:.1f}s zeker={sure} gewisseld={changed}")
+        if not changed:
+            return "ok"
+        self.create_tokenizer(lang)
+        self.state.detected_language = lang
+        self.state.pending_incomplete_tokens = []
+        self.state.last_attend_frame = -self.cfg.rewind_threshold
+        self.init_tokens()
+        self.init_context()
+        if has_text and len(self.state.segments) > 1:
+            # Al getoonde audio niet nog eens decoderen in de andere taal
+            self.state.cumulative_time_offset += dur - self.state.segments[-1].shape[0] / 16000
+            self.state.segments = self.state.segments[-1:]
+            return "switched"
+        return "ok"
+
     ### transcription / translation
 
     @torch.no_grad()
@@ -544,7 +592,9 @@ class AlignAtt:
             input_segments = torch.cat(self.state.segments, dim=0)
             return []
 
-        self._segment_open = False
+        if self._language_pending and not is_last and self.segments_len() < LANG_PAIR_MIN_S:
+            return []
+        was_open, self._segment_open = self._segment_open, False
 
         # input_segments is concatenation of audio, it's one array
         if len(self.state.segments) > 1:
@@ -632,6 +682,14 @@ class AlignAtt:
             f"state_tokens_total={_diag_total_tokens}"
         )
         _diag_log_gpu_state()
+
+        if self._language_pending:
+            choice = self._choose_language(encoder_feature, is_last)
+            if choice == "wait":
+                self._segment_open = was_open
+                return []
+            if choice == "switched":
+                return self.infer(is_last)
 
         if self.cfg.language == "auto" and self.state.detected_language is None and self.state.first_timestamp:
             seconds_since_start = self.segments_len() - self.state.first_timestamp

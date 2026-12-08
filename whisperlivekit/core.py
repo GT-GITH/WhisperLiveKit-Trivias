@@ -310,10 +310,10 @@ class TranscriptionEngine:
         return self._batch_asr_registry[model_path]
 
 
-def online_factory(args, asr, language: str = None):
+def online_factory(args, asr, language: str = None, language2: str = None):
     if args.backend_policy == "simulstreaming":
         from whisperlivekit.simul_whisper import SimulStreamingOnlineProcessor
-        return SimulStreamingOnlineProcessor(asr, language=language)
+        return SimulStreamingOnlineProcessor(asr, language=language, language2=language2)
     return OnlineASRProcessor(asr)
   
   

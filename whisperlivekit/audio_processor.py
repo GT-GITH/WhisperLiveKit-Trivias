@@ -418,7 +418,8 @@ class AudioProcessor:
         self.diarization: Optional[Any] = None
 
         if self.args.transcription:
-            self.transcription = online_factory(self.args, models.asr, language=self.channel_language)
+            self.transcription = online_factory(self.args, models.asr, language=self.channel_language,
+                                                language2=strip_dialect_suffix(self.channel_language2))
             self.sep = self.transcription.asr.sep   
         if self.args.diarization:
             self.diarization = online_diarization_factory(self.args, models.diarization_model)
