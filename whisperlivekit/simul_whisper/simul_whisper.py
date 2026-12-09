@@ -10,7 +10,6 @@ import torch.nn.functional as F
 
 from whisperlivekit.backend_support import (faster_backend_available,
                                             mlx_backend_available)
-from whisperlivekit import no_text
 from whisperlivekit.timed_objects import ASRToken
 from whisperlivekit.whisper import DecodingOptions, tokenizer
 from whisperlivekit.whisper.audio import (N_FRAMES, N_SAMPLES,
@@ -73,10 +72,6 @@ def _env_float_or_off(name: str, default: Optional[float]) -> Optional[float]:
 LANG_PAIR_MIN_S = 1.0
 LANG_PAIR_MAX_S = 2.5
 LANG_PAIR_MIN_P = 0.8
-# Zwijgen (taal zonder spraakherkenning) pas na meer spraak: na 1 s wordt Nederlands nog in
-# 30% van de gevallen niet herkend, na 2 s in 2% (zie no_text.py).
-LANG_MUTE_MIN_S = 2.5
-LANG_MUTE_MAX_S = 4.0
 
 LIVE_FIRST_TOKEN_MIN_LOGPROB = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MIN_LOGPROB", -1.0)
 LIVE_FIRST_TOKEN_MAX_BUFFER_S = _env_float_or_off("TRIVIAS_LIVE_FIRST_TOKEN_MAX_BUFFER_S", 2.0)
@@ -178,7 +173,6 @@ class AlignAtt:
         self.logger.setLevel(logging.DEBUG)
         self.logger.debug("🔥 AlignAtt logger ACTIVE, DEBUG level 🔥")
         self.language_pair = None      # (taal1, taal2) bij een tolkkanaal
-        self._muted = False            # deze beurt is in een taal zonder spraakherkenning (no_text.py)
         self._language_pending = False  # taal van deze beurt nog niet (zeker) bekend
         self._segment_open = False  # audio ontvangen sinds de laatste infer()?
         # Shared model reference (can be shared across sessions)
@@ -382,7 +376,6 @@ class AlignAtt:
 
         # 2) Tokens + context opnieuw initialiseren
         self._language_pending = self.language_pair is not None
-        self._muted = False
         self.init_tokens()
         self.state.last_attend_frame = -self.cfg.rewind_threshold
         self.state.cumulative_time_offset = 0.0
@@ -476,8 +469,6 @@ class AlignAtt:
         return True
 
     def insert_audio(self, segment=None):
-        if self._muted:
-            return  # klok wordt na de pauze opnieuw geijkt (_reanchor_live_clock)
         if segment is not None:
             # Eén segment per decodeerstap: hieronder verdwijnt per weggegooid segment ook één
             # stuk tekst (state.tokens). Losse blokken tussen twee stappen zouden de tekst
@@ -550,8 +541,8 @@ class AlignAtt:
         return language_tokens, language_probs
 
     def set_language_pair(self, lang1: str, lang2: str) -> None:
-        # lang1 kent Whisper altijd; lang2 mag onbekend zijn (online_factory, no_text.py)
-        if lang1 == lang2 or lang1 not in self.tokenizer.all_language_codes:
+        codes = set(self.tokenizer.all_language_codes)
+        if lang1 == lang2 or lang1 not in codes or lang2 not in codes:
             logger.warning(f"[LIVE][TAAL] taalpaar {lang1}/{lang2} niet bruikbaar, live blijft op {self.tokenizer.language}")
             return
         self.language_pair = (lang1, lang2)
@@ -561,26 +552,15 @@ class AlignAtt:
         """Kies de taal van deze beurt: 'ok', 'wait' (meer audio nodig) of 'switched' (taal
         gewisseld nadat er al tekst was vastgelegd: opnieuw encoderen met alleen nieuwe audio)."""
         _, probs = self.lang_id(encoder_feature)
-        p1, p2 = (probs[0].get(c) for c in self.language_pair)
-        unknown2 = p2 is None
-        if unknown2:
-            p1 = no_text.p_known(p1)
-            p2 = 1.0 - p1
+        p1, p2 = (probs[0][c] for c in self.language_pair)
         lang = self.language_pair[0] if p1 >= p2 else self.language_pair[1]
         p = max(p1, p2) / max(p1 + p2, 1e-9)
         dur = self.segments_len()
-        mute = unknown2 and lang == self.language_pair[1]
-        min_s, max_s = (LANG_MUTE_MIN_S, LANG_MUTE_MAX_S) if mute else (LANG_PAIR_MIN_S, LANG_PAIR_MAX_S)
-        sure = dur >= min_s and (p >= LANG_PAIR_MIN_P or dur >= max_s)
+        sure = dur >= LANG_PAIR_MIN_S and (p >= LANG_PAIR_MIN_P or dur >= LANG_PAIR_MAX_S)
         if not sure and not is_last:
             return "wait"
         # Korte uiting ("Ja.") gevolgd door een adempauze: nu kiezen, straks opnieuw kijken.
         self._language_pending = not sure
-        if mute:
-            # Geen tekst tot de volgende pauze (refresh_segment); de batch zet de markering.
-            self._muted = sure
-            logger.info(f"[LIVE][TAAL] {lang} p={p:.2f} na {dur:.1f}s: geen spraakherkenning, geen live-tekst")
-            return "wait"
         has_text = any(t.shape[1] for t in self.state.tokens[1:])
         changed = lang != self.state.detected_language
         logger.info(f"[LIVE][TAAL] {lang} p={p:.2f} na {dur:.1f}s zeker={sure} gewisseld={changed}")
@@ -604,8 +584,6 @@ class AlignAtt:
     @torch.no_grad()
     def infer(self, is_last=False):
         new_segment = True
-        if self._muted:
-            return []
         if len(self.state.segments) == 0:
             logger.debug("No segments, nothing to do")
             return []

@@ -5,7 +5,6 @@ import os
 import platform
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import List, Optional, Tuple
 
 import numpy as np
@@ -19,7 +18,7 @@ from whisperlivekit.backend_support import (faster_backend_available,
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
 from whisperlivekit.simul_whisper.chunked_vad import (
-    COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, coverage_clips, frame_probs, intervals_from_probs, merge_intervals,
+    COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, coverage_clips, frame_probs, intervals_from_probs,
     speech_after, to_clip_timestamps, uncovered_regions, uncovered_tails)
 
 # Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
@@ -29,7 +28,6 @@ COVERAGE_ENABLED = os.environ.get("TRIVIAS_COVERAGE", "1") != "0"
 # Max. aantal hervat-rondes per decode (elke ronde dekt alle staarten tegelijk); in de
 # praktijk 1-3, de grens voorkomt alleen een eindeloze lus.
 MAX_RESUME_ROUNDS = 10
-from whisperlivekit import no_text
 from whisperlivekit.simul_whisper.language_turns import assign_languages, language_zones, split_spans
 from whisperlivekit.simul_whisper.segment_split import split_on_word_gaps
 from whisperlivekit.simul_whisper.word_times import pauses, refine_segments
@@ -119,24 +117,19 @@ class BatchFasterWhisperASR:
         )
 
     def usable_pair(self, pair) -> tuple | None:
-        """Taalpaar van een tolkkanaal, de taal die het model kent voorop (de tweede mag
-        onbekend zijn: die stukken krijgen een markering i.p.v. tekst, zie no_text.py)."""
-        return no_text.order_pair(*pair, self.model.supported_languages) if pair else None
-
-    def _knows(self, lang) -> bool:
-        return not lang or lang == "auto" or lang in self.model.supported_languages
-
-    @staticmethod
-    def _no_text_segments(spans, lang) -> list:
-        return [SimpleNamespace(text=no_text.marker(lang), start=s, end=e, words=None) for s, e in spans]
+        """Taalpaar van een tolkkanaal, of None als het model een van de talen niet kent."""
+        if not pair or not all(pair) or pair[0] == pair[1]:
+            return None
+        if not set(pair) <= set(self.model.supported_languages):
+            logger.warning(f"[BATCH][TAAL] taalpaar {pair} niet bruikbaar, terug naar automatische taalkeuze")
+            return None
+        return tuple(pair)
 
     def _p_first(self, audio_f32: np.ndarray, span, pair) -> float:
         """Kans op de eerste taal van het paar (alleen die twee tellen)."""
         a, b = max(0, int((span[0] - 0.15) * 16000)), int((span[1] + 0.15) * 16000)
         probs = dict(self.model.detect_language(audio=audio_f32[a:b])[2])
         p1, p2 = probs.get(pair[0], 0.0), probs.get(pair[1], 0.0)
-        if not self._knows(pair[1]):
-            return no_text.p_known(p1)
         return p1 / (p1 + p2) if p1 + p2 > 0 else 0.5
 
     def _decode(self, audio_f32: np.ndarray, lang: str | None, word_timestamps: bool,
@@ -158,14 +151,6 @@ class BatchFasterWhisperASR:
         twee talen in één decodeerblok (zie language_turns.py)."""
         probs = frame_probs(audio_f32)
         duration_s = len(audio_f32) / 16000
-        pair = self.usable_pair(language_pair)
-        unknown = None if pair else next((x for x in (*(language_pair or ()), lang) if not self._knows(x)), None)
-        if unknown:
-            # Ruimere drempel: hier kost een gemist stukje spraak meer dan een regel te veel
-            found = merge_intervals(intervals_from_probs(probs, duration_s, COVERAGE_VAD_THRESHOLD), max_gap=1.0)
-            segs = self._no_text_segments([(max(s, coverage_start_s), e) for s, e in found if e > coverage_start_s], unknown)
-            logger.info(f"[BATCH][TAAL] geen spraakherkenning voor {unknown}: {len(segs)} stuk(ken) alleen opname")
-            return segs, set(), set()
         speech = intervals_from_probs(probs, duration_s)
         clips = clips_from_speech(speech)
         if not clips:
@@ -188,6 +173,7 @@ class BatchFasterWhisperASR:
         if multilingual and opts["language"] is None:
             opts["multilingual"] = True
 
+        pair = self.usable_pair(language_pair)
         units = intervals_from_probs(probs, duration_s, pad_s=0.0) if pair else []
         zones = []
         if units:
@@ -211,11 +197,7 @@ class BatchFasterWhisperASR:
             out = []
             for k in (0, 1):
                 own = [(s, e) for s, e, kk in pieces if kk == k]
-                if own and not self._knows(pair[k]):
-                    for s, e in own:
-                        inside = [(max(a, s), min(b, e)) for a, b in units if min(b, e) > max(a, s)]
-                        out += self._no_text_segments(merge_intervals(inside, max_gap=1.0) or [(s, e)], pair[k])
-                elif own:
+                if own:
                     out += self.model.transcribe(audio_f32, clip_timestamps=to_clip_timestamps(own),
                                                  **{**opts, "language": pair[k], "multilingual": False})[0]
             return sorted(out, key=lambda s: s.start)
@@ -431,8 +413,6 @@ def gate_batch_sentence(seg: dict) -> tuple[bool, str]:
 
     coverage=True (tekst uit de dekkingscontrole, zie BatchFasterWhisperASR._decode):
     nooit automatisch bevestigd -- zichtbaar en terugluisterbaar, maar zonder vinkje."""
-    if no_text.is_marker(seg.get("text")):
-        return False, "geen spraakherkenning voor deze taal (alleen opname)"
     if seg.get("unreliable"):
         return False, "hallucination_pattern"
     if seg.get("coverage"):
@@ -540,39 +520,6 @@ def evaluate_batch_segment(
     if has_hallucination_pattern:
         reasons.append("hallucination_pattern")
     return False, ",".join(reasons)
-
-
-class NoTextOnlineProcessor:
-    """Live-kant van een kanaal in een taal zonder spraakherkenning: geen tekst, wel de
-    audioklok, zodat opname en batch-vensters gewoon doorlopen (zie no_text.py)."""
-    SAMPLING_RATE = 16000
-    model = None
-
-    def __init__(self, asr):
-        self.asr = asr
-        self.end = 0.0
-        self.buffer: list = []
-
-    def start_silence(self):
-        return [], self.end
-
-    def process_iter(self, is_last=False):
-        return [], self.end
-
-    def end_silence(self, silence_duration, offset):
-        self.end += silence_duration
-
-    def insert_audio_chunk(self, audio, audio_stream_end_time):
-        self.end = audio_stream_end_time
-
-    def new_speaker(self, change_speaker):
-        pass
-
-    def get_buffer(self):
-        return Transcript()
-
-    def _reanchor_live_clock(self, reason: str) -> None:
-        pass
 
 
 class SimulStreamingOnlineProcessor:

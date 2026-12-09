@@ -312,17 +312,7 @@ class TranscriptionEngine:
 
 def online_factory(args, asr, language: str = None, language2: str = None):
     if args.backend_policy == "simulstreaming":
-        from whisperlivekit import no_text
         from whisperlivekit.simul_whisper import SimulStreamingOnlineProcessor
-        from whisperlivekit.simul_whisper.backend import NoTextOnlineProcessor
-        from whisperlivekit.whisper.tokenizer import LANGUAGES
-        pair = no_text.order_pair(language, language2, LANGUAGES)
-        if pair:
-            language, language2 = pair
-        elif language and language != "auto" and language not in LANGUAGES:
-            # Nooit de verbinding laten mislukken: dan wordt er niets opgenomen.
-            logger.warning(f"[LIVE][TAAL] geen spraakherkenning voor '{language}': alleen opname")
-            return NoTextOnlineProcessor(asr)
         return SimulStreamingOnlineProcessor(asr, language=language, language2=language2)
     return OnlineASRProcessor(asr)
   

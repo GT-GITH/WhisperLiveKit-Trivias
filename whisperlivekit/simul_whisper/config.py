@@ -132,20 +132,10 @@ CHANNEL_CONFIGS: dict[str, ChannelTranscriptionConfig] = {
         live_decoder_type="greedy",
         batch_initial_prompt=None,
     ),
-    "foreign_ru": ChannelTranscriptionConfig(
-        language="ru",
-        task="transcribe",
-        live_frame_threshold=40,
-        live_audio_min_len=0.0,
-        live_decoder_type="greedy",
-        batch_initial_prompt=None,
-    ),
 
     # Generieke fallback voor elk "foreign_<taalcode>"-kanaal zonder eigen,
-    # specifiek afgestelde vermelding hierboven (zie get_channel_config()).
-    # app.js's LANGUAGES-lijst biedt 13 talen voor de rol "Vreemdeling", maar
-    # hierboven staan er maar 4 specifiek uitgewerkt (nl/ar/fa/ru, onderling nu
-    # al identiek op de taalcode na) -- voor de overige 9 (bv. "so", "tr") viel
+    # specifiek afgestelde vermelding hierboven (zie get_channel_config()), bv.
+    # foreign_tr, foreign_en, foreign_ar_ma. Zonder deze vermelding viel
     # get_channel_config() stilzwijgend terug op "default", een rolconfig die
     # niet voor "Vreemdeling" bedoeld is. language=None: dit veld wordt voor
     # foreign_*-kanalen in de praktijk nooit gebruikt (TriviasServer.py's
@@ -167,8 +157,7 @@ def get_channel_config(channel_id: Optional[str]) -> ChannelTranscriptionConfig:
     """
     Volgorde:
     1. Exacte match in CHANNEL_CONFIGS -- een bewust per-taal afgestelde
-       vermelding (zoals de bestaande foreign_nl/ar/fa/ru, of een toekomstige
-       voor bv. foreign_so als iemand die ooit specifiek wil afstellen).
+       vermelding (zoals de bestaande foreign_nl/ar/fa).
     2. Elk ander "foreign_<taalcode>"-kanaal (zie getChannelId() in app.js --
        de talenlijst daar staat los van deze backend-config en kan zonder
        hier iets aan te passen uitbreiden): de generieke "foreign"-rolconfig,

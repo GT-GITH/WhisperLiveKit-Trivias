@@ -46,15 +46,18 @@ def test_missing_nllb_model_attr_does_not_crash():
     print("OK test_missing_nllb_model_attr_does_not_crash")
 
 
-def test_iso_to_nllb_covers_all_ui_languages():
-    # Zie LANGUAGES in whisperlivekit/web_trivias/app.js -- elke taal die de
-    # gebruiker in de kanaalconfiguratie kan kiezen moet hier een NLLB-code hebben,
-    # anders faalt vertaling stilzwijgend voor een taal die de UI wél aanbiedt.
-    ui_languages = ["nl", "en", "ar", "fa", "ru", "fr", "de", "tr", "so", "ti", "ku", "sr", "bs"]
-    for code in ui_languages:
-        assert code in ISO_TO_NLLB, f"taal {code!r} uit de UI ontbreekt in ISO_TO_NLLB"
-        assert ISO_TO_NLLB[code].count("_") == 1, f"NLLB-code voor {code!r} mist het scriptsuffix (bv. '_Latn')"
-    print("OK test_iso_to_nllb_covers_all_ui_languages")
+def test_iso_to_nllb_matches_supported_languages():
+    # Elke ondersteunde taal (supported_languages.py; dialect ar_ma -> basistaal ar)
+    # heeft een NLLB-code, en er staan geen talen in die we niet ondersteunen.
+    _sp = importlib.util.spec_from_file_location(
+        "supported_languages", Path(__file__).resolve().parent.parent / "whisperlivekit" / "supported_languages.py")
+    sl = importlib.util.module_from_spec(_sp)
+    _sp.loader.exec_module(sl)
+    base = {c.split("_")[0] for c in sl.SUPPORTED}
+    assert set(ISO_TO_NLLB) == base, (set(ISO_TO_NLLB), base)
+    for code, nllb in ISO_TO_NLLB.items():
+        assert nllb.count("_") == 1, f"NLLB-code voor {code!r} mist het scriptsuffix (bv. '_Latn')"
+    print("OK test_iso_to_nllb_matches_supported_languages")
 
 
 def test_split_sentences_multi_sentence():
@@ -89,7 +92,7 @@ if __name__ == "__main__":
         test_no_model_configured_returns_none,
         test_empty_string_model_returns_none,
         test_missing_nllb_model_attr_does_not_crash,
-        test_iso_to_nllb_covers_all_ui_languages,
+        test_iso_to_nllb_matches_supported_languages,
         test_split_sentences_multi_sentence,
         test_split_sentences_single_sentence_unchanged,
         test_split_sentences_question_and_exclamation_marks,

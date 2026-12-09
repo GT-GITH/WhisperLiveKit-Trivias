@@ -54,27 +54,14 @@ try:
 except ImportError:
     AutoTokenizer = None
 
-# ISO 639-1 -> NLLB/FLORES-200-code, alleen de talen die dit project al kent
-# (zie LANGUAGES in web_trivias/app.js, volledige lijst: docs/supported_languages.md).
-# "ku" (generieke Koerdisch-optie in de UI) is bewust op Noord-Koerdisch
-# (Kurmanci, Latijns schrift, "kmr_Latn") gezet -- de meest voorkomende
-# variant bij Turkse/Syrische asielgehoren; Sorani-sprekers (Arabisch
-# schrift, NLLB-code "ckb_Arab") vallen hier vooralsnog buiten, net als bij
-# de bestaande taalselectie in de UI (die ook maar één "ku"-optie heeft).
+# ISO 639-1 -> NLLB/FLORES-200-code, alleen de officieel ondersteunde talen
+# (whisperlivekit/supported_languages.py; dialecten zoals ar_ma vallen onder hun basistaal).
 ISO_TO_NLLB = {
     "nl": "nld_Latn",
     "en": "eng_Latn",
     "ar": "arb_Arab",
     "fa": "pes_Arab",
-    "ru": "rus_Cyrl",
-    "fr": "fra_Latn",
-    "de": "deu_Latn",
     "tr": "tur_Latn",
-    "so": "som_Latn",
-    "ti": "tir_Ethi",
-    "ku": "kmr_Latn",
-    "sr": "srp_Cyrl",
-    "bs": "bos_Latn",
 }
 
 

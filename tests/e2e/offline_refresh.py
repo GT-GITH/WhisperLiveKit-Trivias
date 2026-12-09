@@ -38,8 +38,6 @@ def decode(asr, path, lang, multilingual, pair=None):
     for s in segs:
         if not s.text.strip():
             continue
-        if backend.no_text.is_marker(s.text):
-            s.avg_logprob = s.compression_ratio = s.no_speech_prob = s.seek = 0
         parts = backend.split_on_word_gaps(s.words) or [(s.text.strip(), s.start, s.end)]
         for text, start, end in parts:
             seg = backend.mark_unreliable({
