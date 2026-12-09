@@ -2223,7 +2223,8 @@ async def websocket_endpoint(
     unsupported = [c for c in (lang, lang2) if not supported_languages.is_supported(c)]
     if unsupported:
         # Alleen talen die we zelf getest hebben (supported_languages.py). Weigeren vóór er
-        # een sessie of WAV ontstaat: de UI biedt deze talen niet aan.
+        # een sessie of WAV ontstaat: de UI biedt deze talen niet aan. Vóór accept() wordt dit
+        # voor de client een HTTP 403 bij de handshake (op de pod gecontroleerd 2026-12-09).
         logger.warning(f"[SESSION] kanaal geweigerd: taal niet ondersteund {unsupported}")
         await websocket.close(code=4422, reason=f"taal niet ondersteund: {', '.join(unsupported)}")
         return
