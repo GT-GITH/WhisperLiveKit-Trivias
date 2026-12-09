@@ -48,6 +48,8 @@ const ROLES = [
   { id: "default",     label: "Spreker",     color: "var(--role-default)" },
 ];
 
+// Alleen officieel ondersteunde talen: pas na eigen modelkeuze + test (besluit 2026-12-09).
+// Moet gelijk lopen met whisperlivekit/supported_languages.py; de server weigert de rest.
 const LANGUAGES = [
   { code: "nl", label: "Nederlands" },
   { code: "en", label: "Engels" },
@@ -55,16 +57,12 @@ const LANGUAGES = [
   { code: "ar_ma", label: "Arabisch (Marokkaans)" },
   { code: "ar_dz", label: "Arabisch (Algerijns)" },
   { code: "fa", label: "Farsi / Perzisch" },
-  { code: "ru", label: "Russisch" },
-  { code: "fr", label: "Frans" },
-  { code: "de", label: "Duits" },
   { code: "tr", label: "Turks" },
-  { code: "so", label: "Somalisch" },
-  { code: "ti", label: "Tigrinya (alleen opname, geen tekst)" },
-  { code: "ku", label: "Koerdisch (alleen opname, geen tekst)" },
-  { code: "sr", label: "Servisch" },
-  { code: "bs", label: "Bosnisch" },
 ];
+
+function isSupportedLanguage(code) {
+  return LANGUAGES.some(l => l.code === code);
+}
 
 function getRoleById(id) {
   return ROLES.find(r => r.id === id) || ROLES[ROLES.length - 1];
@@ -164,6 +162,15 @@ function loadChannelConfigs() {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       channelConfigs = JSON.parse(saved);
+      // Een eerder bewaarde taal die niet (meer) ondersteund wordt: terug naar de standaard,
+      // anders toont de lijst "Nederlands" terwijl de oude taal wordt meegestuurd en weigert
+      // de server het kanaal.
+      let changed = false;
+      for (const c of channelConfigs) {
+        if (!isSupportedLanguage(c.language)) { c.language = "nl"; changed = true; }
+        if (c.language2 && !isSupportedLanguage(c.language2)) { c.language2 = null; changed = true; }
+      }
+      if (changed) saveChannelConfigs();
       return;
     }
   } catch (e) { /* ignore */ }

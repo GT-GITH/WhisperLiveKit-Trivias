@@ -27,6 +27,7 @@ from whisperlivekit import AudioProcessor, TranscriptionEngine, parse_args
 from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
 from whisperlivekit import no_text
+from whisperlivekit import supported_languages
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
 from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
@@ -2221,6 +2222,13 @@ async def websocket_endpoint(
     if session_id and _SESSION_ID_RE.match(session_id) and _is_vastgesteld(session_id):
         # Vastgesteld = bevroren, ook de audio: niet verder opnemen in dezelfde WAV.
         await websocket.close(code=4409, reason="sessie is vastgesteld")
+        return
+    unsupported = [c for c in (lang, lang2) if not supported_languages.is_supported(c)]
+    if unsupported:
+        # Alleen talen die we zelf getest hebben (supported_languages.py). Weigeren vóór er
+        # een sessie of WAV ontstaat: de UI biedt deze talen niet aan.
+        logger.warning(f"[SESSION] kanaal geweigerd: taal niet ondersteund {unsupported}")
+        await websocket.close(code=4422, reason=f"taal niet ondersteund: {', '.join(unsupported)}")
         return
     auth.audit("kanaal_verbonden", ws_user,
                ip=(websocket.headers.get("x-forwarded-for") or "").split(",")[0].strip()
