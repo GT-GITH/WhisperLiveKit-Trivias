@@ -147,8 +147,12 @@ def run(args):
             return " ".join(s.text.strip() for s in segs).strip()
 
     t0 = time.time()
-    with open(OUT / "hyp" / f"{args.name}.jsonl", "w", encoding="utf-8") as f:
+    path = OUT / "hyp" / f"{args.name}.jsonl"
+    done = {json.loads(l)["id"] for l in open(path, encoding="utf-8")} if path.exists() else set()
+    with open(path, "a", encoding="utf-8", buffering=1) as f:  # per regel weg: hervatbaar na afbreken
         for i, r in enumerate(rows):
+            if r["id"] in done:
+                continue
             audio, _ = sf.read(r["wav"], dtype="float32")
             f.write(json.dumps(dict(id=r["id"], hyp=transcribe(audio)), ensure_ascii=False) + "\n")
             if i % 100 == 0:
