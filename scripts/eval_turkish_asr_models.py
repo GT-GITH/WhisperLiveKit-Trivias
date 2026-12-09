@@ -13,10 +13,17 @@ Testsets, alleen echte stemmen (TTS-gehoren zijn ongeschikt om modellen te verge
   cv         Common Voice 17 tr test (max 4 per spreker; kopie fsicoli/common_voice_17_0, CC0)
   nonspeech  ESC-50-geluiden + instrumentale muziek (FMA): hoort GEEN tekst op te leveren
 Let op: fine-tunes zijn vaak op de train-delen van FLEURS en Common Voice getraind; de
-test-delen zijn wel apart, maar het blijft hun "eigen soort" audio.
+test-delen zijn wel apart, maar het blijft hun "eigen soort" audio. Daarom (prep-gesprek)
+ook spontane spraak waar de fine-tunes niet op trainden:
+  worldspeech  Turks parlement, WorldSpeech tr_tr test (disco-eth/WorldSpeech, CC-BY-NC;
+               menselijke transcriptie; max 100 per sessie)
+  mediaspeech  Turks nieuws/media, MediaSpeech tr (ymoslem/MediaSpeech, CC-BY-4.0)
+"zonder cijfers" in de score laat fragmenten weg waar referentie of een model cijfers
+schrijft: MediaSpeech schrijft getallen uit, large-v3 niet; dat is geen verstaanfout.
 
 Gebruik op de pod (server-venv; Qwen in een eigen venv, zie --help):
   python scripts/eval_turkish_asr_models.py prep
+  python scripts/eval_turkish_asr_models.py prep-gesprek   (voegt worldspeech/mediaspeech toe)
   python scripts/eval_turkish_asr_models.py run  --name large-v3 --model large-v3
   python scripts/eval_turkish_asr_models.py run  --name bitig --model /workspace/models/tr-bitig/ct2
   python scripts/eval_turkish_asr_models.py run  --name qwen3-asr --qwen Qwen/Qwen3-ASR-1.7B
@@ -124,6 +131,42 @@ def prep(args):
     print("KLAAR", len(rows))
 
 
+def prep_gesprek(args):
+    """Parlement (WorldSpeech) en media (MediaSpeech) toevoegen aan manifest.jsonl."""
+    import pyarrow.parquet as pq
+    from huggingface_hub import HfApi, hf_hub_download
+    (OUT / "wav").mkdir(parents=True, exist_ok=True)
+    rows = []
+    files = sorted(f for f in HfApi().list_repo_files("disco-eth/WorldSpeech", repo_type="dataset")
+                   if f.startswith("data/tr_tr/test-"))
+    per_session = collections.Counter()
+    for f in files:
+        for x in pq.read_table(hf_hub_download("disco-eth/WorldSpeech", f, repo_type="dataset")).to_pylist():
+            if per_session[x["session_date"]] >= args.per_session or not (x["human_transcript"] or "").strip():
+                continue
+            per_session[x["session_date"]] += 1
+            i = sum(per_session.values()) - 1
+            p = OUT / "wav" / f"ws_{i}.wav"
+            _write(_decode(x["audio"]["bytes"]), p)
+            rows.append(dict(id=f"ws_{i}", set="worldspeech", wav=str(p), ref=x["human_transcript"],
+                             session=x["session_date"]))
+    print("worldspeech", len(rows), "sessies", len(per_session), flush=True)
+    n = 0
+    for f in ("tr/train-00000-of-00002.parquet", "tr/train-00001-of-00002.parquet"):
+        for x in pq.read_table(hf_hub_download("ymoslem/MediaSpeech", f, repo_type="dataset")).to_pylist():
+            if n >= args.ms_n:
+                break
+            p = OUT / "wav" / f"ms_{n}.wav"
+            _write(_decode(x["audio"]["bytes"]), p)
+            rows.append(dict(id=f"ms_{n}", set="mediaspeech", wav=str(p), ref=x["sentence"]))
+            n += 1
+    print("mediaspeech", n, flush=True)
+    with open(OUT / "manifest.jsonl", "a", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print("KLAAR", len(rows))
+
+
 def run(args):
     import soundfile as sf
     rows = [json.loads(line) for line in open(OUT / "manifest.jsonl", encoding="utf-8")]
@@ -165,21 +208,29 @@ def score(args):
     names = sorted(p.stem for p in (OUT / "hyp").glob("*.jsonl"))
     hyps = {n: {h["id"]: h["hyp"] for h in (json.loads(l) for l in open(OUT / "hyp" / f"{n}.jsonl", encoding="utf-8"))}
             for n in names}
-    print(f"{'model':16} {'set':10} {'n':>5} {'WER':>7} {'CER':>7}   nonspeech: fragm. met tekst / woorden")
+    sets = list(dict.fromkeys(r["set"] for r in rows.values() if r["set"] != "nonspeech"))
+    has_digit = lambda t: any(c.isdigit() for c in t)
+    no_digits = {i for i, r in rows.items()
+                 if not has_digit(r["ref"]) and not any(has_digit(hyps[n].get(i, "")) for n in names)}
+
+    def _wer(n, ids):
+        we = sum(edit_distance(normalize(rows[i]["ref"]).split(), normalize(hyps[n][i]).split()) for i in ids)
+        return we / max(1, sum(len(normalize(rows[i]["ref"]).split()) for i in ids))
+
+    print(f"{'model':16} {'set':12} {'n':>5} {'WER':>7} {'CER':>7}  {'zonder cijfers (n)':>20}   nonspeech: fragm. met tekst / woorden")
     for n in names:
-        for s in ("fleurs", "cv"):
+        for s in sets:
             ids = [i for i, r in rows.items() if r["set"] == s and i in hyps[n]]
             if not ids:
                 continue
-            we = sum(edit_distance(normalize(rows[i]["ref"]).split(), normalize(hyps[n][i]).split()) for i in ids)
-            wn = sum(len(normalize(rows[i]["ref"]).split()) for i in ids)
             ce = sum(edit_distance(normalize(rows[i]["ref"]).replace(" ", ""), normalize(hyps[n][i]).replace(" ", "")) for i in ids)
             cn = sum(len(normalize(rows[i]["ref"]).replace(" ", "")) for i in ids)
-            print(f"{n:16} {s:10} {len(ids):5} {we / wn:7.1%} {ce / cn:7.1%}")
+            nd = [i for i in ids if i in no_digits]
+            print(f"{n:16} {s:12} {len(ids):5} {_wer(n, ids):7.1%} {ce / cn:7.1%}  {_wer(n, nd):12.1%} ({len(nd)})")
         ns = [i for i, r in rows.items() if r["set"] == "nonspeech" and i in hyps[n]]
         if ns:
             words = [len(normalize(hyps[n][i]).split()) for i in ns]
-            print(f"{n:16} {'nonspeech':10} {len(ns):5}   {sum(w > 0 for w in words)} met tekst, {sum(words)} woorden")
+            print(f"{n:16} {'nonspeech':12} {len(ns):5}   {sum(w > 0 for w in words)} met tekst, {sum(words)} woorden")
     if args.examples and len(names) > 1:
         print(f"\nVoorbeelden waar de modellen verschillen (max {args.examples}):")
         shown = 0
@@ -202,6 +253,9 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prep")
     p.add_argument("--cv-n", type=int, default=400)
+    g = sub.add_parser("prep-gesprek")
+    g.add_argument("--per-session", type=int, default=100)
+    g.add_argument("--ms-n", type=int, default=1000)
     r = sub.add_parser("run")
     r.add_argument("--name", required=True)
     r.add_argument("--model", help="faster-whisper: modelnaam of CT2-map")
@@ -210,7 +264,7 @@ def main():
     s = sub.add_parser("score")
     s.add_argument("--examples", type=int, default=25)
     a = ap.parse_args()
-    {"prep": prep, "run": run, "score": score}[a.cmd](a)
+    {"prep": prep, "prep-gesprek": prep_gesprek, "run": run, "score": score}[a.cmd](a)
 
 
 if __name__ == "__main__":
