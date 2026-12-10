@@ -5,7 +5,7 @@ dus elke melding op 'schoon' is vals.
 
 Gebruik:
   python scripts/tolkcontrole/meting_gehoor.py <recept.json> <model> [leesronde|kandidaten|oordeel ...]
-         [--uit MAP] [--url http://localhost:11434] [--parallel N]
+         [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N]
 'oordeel' gebruikt de opgeslagen 'kandidaten' van dezelfde run. Hervatbaar: klare onderdelen worden overgeslagen.
 Uitvoer: <MAP>/gehoor_<recept>_<model>.jsonl (eerste regel = herkomst: model, promptversie, commit).
 """
@@ -49,13 +49,14 @@ def main():
     ap.add_argument("--uit", default=".")
     ap.add_argument("--url", default="http://localhost:11434")
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
+    ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     a = ap.parse_args()
 
     naam = os.path.basename(a.recept).removesuffix(".json")
     uit = os.path.join(a.uit, f"gehoor_{naam}_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     beurten = laad(a.recept)
     F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-    ctl = Controle(a.model, a.url, parallel=a.parallel)
+    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel)
 
     regels = [json.loads(x) for x in open(uit, encoding="utf-8")] if os.path.exists(uit) else []
     if not regels:
