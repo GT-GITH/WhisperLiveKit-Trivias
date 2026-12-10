@@ -1,0 +1,142 @@
+"""Tolkcontrole: kern van de meetmethoden (geen productiecode; meetlat voor features/tolk-kwaliteit.md).
+
+Een gehoor is een lijst beurten: {"n": nr, "role": hoormedewerker|vreemdeling|tolk, "lang": nl|tr|...,
+"text": ..., "src": nr van de beurt die deze tolkbeurt vertaalt (alleen bij role == "tolk")}.
+
+Methoden:
+  leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
+  kandidaten : stap 1 + 2. Per beurt de inhoudelijke punten, elk met letterlijk citaat uit die ene beurt
+               (geen citaat in de beurt -> punt vervalt); elk punt los terugzoeken in de andere beurt.
+  oordeel    : stap 3. Elke kandidaat apart beoordelen met het hele gehoor als context.
+
+Het taalmodel draait on-prem via Ollama (/api/chat met JSON-schema).
+"""
+import hashlib
+import json
+import re
+import urllib.request
+
+LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch"}
+
+LEESRONDE = """Je bent controleur van de tolkkwaliteit bij een gehoor van de Nederlandse immigratiedienst (IND).
+Je krijgt wat een spreker zei en wat de tolk daarvan maakte. Beide teksten komen uit automatische
+spraakherkenning en kunnen kleine herkenningsfouten bevatten.
+Meld alleen inhoudelijke afwijkingen die voor de beslissing over een asielaanvraag ertoe kunnen doen:
+- weglating: de tolk laat inhoud weg
+- toevoeging: de tolk voegt inhoud toe die de spreker niet zei
+- getal: ander getal, aantal, datum of tijd
+- naam: andere naam, plaats, organisatie
+- betekenis: de betekenis is anders of omgekeerd
+Citeer letterlijk uit de teksten. Geen afwijkingen: lege lijst."""
+
+INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
+         "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
+         "vertaalt en geef bij elke afwijking de tolk_beurt.\n\n")
+
+SYS_EXTRACT = ("Je helpt bij het controleren van een tolk in een asielgehoor. Je krijgt één beurt. "
+               "Haal uit de beurt met het nummer dat je krijgt ALLE afzonderlijke inhoudelijke punten: feiten, "
+               "gebeurtenissen, handelingen, redenen, getallen, data, namen, plaatsen, en bij een vraag: wat er precies "
+               "gevraagd wordt. Per punt: het punt kort in het Nederlands, en het citaat = de woorden uit de beurt "
+               "waar het staat, letterlijk overgenomen in de taal van de beurt. Alleen wat in die ene beurt "
+               "zelf staat; niets over wie er spreekt, in welke taal of in welke situatie.")
+
+SYS_CHECK = ("Je krijgt een beurt uit een asielgehoor en de vertaling door de tolk, en één inhoudelijk punt uit een van "
+             "beide. Staat dat punt inhoudelijk ook in de ANDERE tekst? Andere woorden met dezelfde betekenis tellen als "
+             "ja; een vraag telt als ja als de andere tekst hetzelfde vraagt. Een zwakkere, sterkere of andere inhoud is "
+             "deels of nee. Geef het citaat uit de andere tekst waarop je je oordeel baseert (leeg als het er niet in staat).")
+
+SYS_JUDGE = ("Je controleert een tolk in een asielgehoor en kent het hele gesprek. Een eerste, snelle controle heeft per "
+             "tolkbeurt punten gevonden die misschien niet goed vertaald zijn; je krijgt er één; die controle keek naar "
+             "losse zinnen en vergist zich vaak, vooral bij Turks. Beoordeel het punt met de kennis van het hele gesprek. "
+             "'echt' = er is een inhoudelijke afwijking tussen de beurt en de vertaling over dit punt, van welke soort ook: "
+             "weggelaten, toegevoegd, verzwakt, versterkt, ander getal, andere plaats, andere vraag. 'vals' = het punt "
+             "staat niet in de beurt waar het uit zou komen (verkeerd begrepen), of beide beurten zeggen hierover "
+             "inhoudelijk hetzelfde, of het is geen inhoud (beleefdheid, wie er spreekt). Let op: klopt het punt zelf "
+             "niet met de beurt waar het uit komt, dan is het altijd vals; dan vergiste de eerste controle zich, niet de "
+             "tolk. Geef eerst de toelichting met citaten uit beide beurten, daarna de uitkomst.")
+
+# Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_JUDGE]).encode()).hexdigest()[:12]
+
+AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
+    "soort": {"type": "string"}, "tolk_beurt": {"type": "integer"}, "uitleg": {"type": "string"}},
+    "required": ["soort", "tolk_beurt", "uitleg"]}}}, "required": ["afwijkingen"]}
+# minItems 1: anders geeft het model via het schema vaak een lege lijst. maxItems 8: korte vragen lopen anders weg.
+FEITEN = {"type": "object", "properties": {"punten": {"type": "array", "minItems": 1, "maxItems": 8, "items": {
+    "type": "object", "properties": {"punt": {"type": "string"}, "citaat": {"type": "string"}},
+    "required": ["punt", "citaat"]}}}, "required": ["punten"]}
+CHECK = {"type": "object", "properties": {"oordeel": {"type": "string", "enum": ["ja", "deels", "nee"]},
+                                          "citaat": {"type": "string"}}, "required": ["oordeel", "citaat"]}
+# Ollama sorteert schema-velden alfabetisch: 'toelichting' komt zo vóór 'uitkomst' (eerst redeneren, dan oordelen).
+OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
+                                            "uitkomst": {"type": "string", "enum": ["echt", "vals"]}},
+           "required": ["toelichting", "uitkomst"]}
+
+
+class Controle:
+    def __init__(self, model, url="http://localhost:11434"):
+        self.model, self.url = model, url.rstrip("/")
+        self.afgebroken = 0      # extracties die vastliepen (te lange uitvoer)
+        self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
+
+    def chat(self, system, user, fmt, ctx=32768):
+        body = {"model": self.model, "stream": False, "think": False, "format": fmt,
+                "options": {"temperature": 0, "num_ctx": ctx, "seed": 1, "num_predict": 2000},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        req = urllib.request.Request(self.url + "/api/chat", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json"})
+        return json.loads(json.load(urllib.request.urlopen(req, timeout=3600))["message"]["content"])
+
+    def leesronde(self, beurten):
+        out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
+        return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
+
+    def punten(self, beurt):
+        """Inhoudelijke punten uit één beurt, alleen met letterlijk citaat (ADR-001)."""
+        try:
+            got = self.chat(SYS_EXTRACT, f"Beurt om uit te werken: {beurt['n']}\n"
+                            f"[beurt {beurt['n']}] {beurt['role']}: {beurt['text']}", FEITEN)["punten"]
+        except json.JSONDecodeError:
+            self.afgebroken += 1
+            return []
+        ok = [g["punt"] for g in got if len(norm(g["citaat"])) >= 3 and norm(g["citaat"]) in norm(beurt["text"])]
+        self.zonder_citaat += len(got) - len(ok)
+        return ok
+
+    def kandidaten(self, beurten):
+        by = {b["n"]: b for b in beurten}
+        out = []
+        for t in (b for b in beurten if b["role"] == "tolk" and b.get("src") in by):
+            s = by[t["src"]]
+            for richting, herkomst in (("weglating?", s), ("toevoeging?", t)):
+                for punt in self.punten(herkomst):
+                    c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
+                                             f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
+                                             f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}",
+                                  CHECK, ctx=4096)
+                    if c["oordeel"] != "ja":
+                        out.append({"tolk_beurt": t["n"], "wat": f"{richting} [{c['oordeel']}] {punt}"})
+        return out
+
+    def oordeel(self, beurten, kandidaten):
+        # Eén aanroep per kandidaat: bij een genummerde lijst haalde het model lijstnummer en beurtnummer door elkaar.
+        by = {b["n"]: b for b in beurten}
+        out = []
+        for c in kandidaten:
+            t = by[c["tolk_beurt"]]
+            s = by[t["src"]]
+            herkomst = s["n"] if c["wat"].startswith("weglating") else t["n"]
+            r = self.chat(SYS_JUDGE, transcript(beurten) + f"\n\nTolkbeurt {t['n']} vertaalt beurt {s['n']}.\n"
+                          f"[beurt {s['n']}] {s['text']}\n[beurt {t['n']}] {t['text']}\n\n"
+                          f"Punt (uit beurt {herkomst}): {c['wat'].split('] ', 1)[1]}", OORDEEL)
+            if r["uitkomst"] == "echt":
+                out.append({"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"})
+        return out
+
+
+def norm(x):
+    return re.sub(r"[^\w]+", " ", x.casefold()).strip()
+
+
+def transcript(beurten):
+    return "\n".join(f"[beurt {b['n']}] {b['role']} ({LANG[b['lang']]}): {b['text']}" for b in beurten)
