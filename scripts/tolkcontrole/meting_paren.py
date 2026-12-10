@@ -2,7 +2,7 @@
 en op schone paren hoe vaak er (vals) gemeld wordt.
 
 Gebruik: python scripts/tolkcontrole/meting_paren.py <paren.jsonl> <model> [--deel dev|toets] [--max N]
-         [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N] [--api ollama|openai]
+         [--tegelijk 8] [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N] [--api ollama|openai]
 Hervatbaar per paar. Uitvoer: <MAP>/paren_<deel>_<model>.jsonl (eerste regel = herkomst).
 """
 import argparse
@@ -10,7 +10,9 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from controle import PROMPT_VERSIE, Controle
 
@@ -26,6 +28,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
+    ap.add_argument("--tegelijk", type=int, default=8, help="paren tegelijk ('sec' per paar is dan onder belasting)")
     a = ap.parse_args()
 
     paren = [p for p in map(json.loads, open(a.paren, encoding="utf-8")) if p["deel"] == a.deel]
@@ -43,20 +46,24 @@ def main():
     klaar = {r["id"]: r for r in regels[1:]}
 
     ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api)
-    with open(uit, "a", encoding="utf-8") as f:
-        for i, p in enumerate(paren):
-            if p["id"] in klaar:
-                continue
-            beurten = [{"n": 1, "role": p["bron"]["role"], "lang": p["bron"]["lang"], "text": p["bron"]["text"]},
-                       {"n": 2, "role": "tolk", "lang": p["tolk"]["lang"], "text": p["tolk"]["text"], "src": 1}]
-            t0 = time.time()
-            kand = ctl.kandidaten(beurten)
-            r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
-                 "meldingen": ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1)}
+    lock = threading.Lock()
+    todo = [p for p in paren if p["id"] not in klaar]
+
+    def meet(p):
+        beurten = [{"n": 1, "role": p["bron"]["role"], "lang": p["bron"]["lang"], "text": p["bron"]["text"]},
+                   {"n": 2, "role": "tolk", "lang": p["tolk"]["lang"], "text": p["tolk"]["text"], "src": 1}]
+        t0 = time.time()
+        kand = ctl.kandidaten(beurten)
+        r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
+             "meldingen": ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1)}
+        with lock:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             f.flush()
             klaar[p["id"]] = r
-            print(f"{i + 1}/{len(paren)} {p['id']} {p['soort']}: {len(r['meldingen'])} melding(en)", flush=True)
+            print(f"{len(klaar)}/{len(paren)} {p['id']} {p['soort']}: {len(r['meldingen'])} melding(en)", flush=True)
+
+    with open(uit, "a", encoding="utf-8") as f, ThreadPoolExecutor(a.tegelijk) as ex:
+        list(ex.map(meet, todo))
 
     ids = {p["id"] for p in paren}
     rs = [r for r in klaar.values() if r["id"] in ids]
