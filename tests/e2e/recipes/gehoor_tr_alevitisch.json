@@ -1,0 +1,1208 @@
+{
+ "name": "gehoor_tr_alevitisch",
+ "description": "Testgehoor: Koerdisch-alevitische demonstrant (fictief) -- TTS (Piper), 82 beurten, geplante tolkfouten: F1, F2, F3, F4, F5, F6, F7, F8.",
+ "generated_from": "tests/e2e/scripts/gehoor_tr_alevitisch.md (niet met de hand bewerken; draai script_to_recipe.py)",
+ "channels": {
+  "employee": {
+   "lang": "nl"
+  },
+  "interpreter": {
+   "lang": "nl",
+   "lang2": "tr"
+  },
+  "foreign_tr": {
+   "lang": "tr"
+  }
+ },
+ "timeline": [
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Goedemiddag. Ik ben mevrouw De Groot, hoormedewerker van de IND. Dit is uw nader gehoor. De tolk vertaalt alles wat wij zeggen. Begrijpt u de tolk goed?"
+   },
+   "gap_before_ms": 1037,
+   "meta": {
+    "turn": 1,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "İyi günler. Ben Bayan De Groot, IND'de mülakat görevlisiyim. Bu sizin ayrıntılı mülakatınız. Tercüman söylediğimiz her şeyi çevirecek. Tercümanı iyi anlıyor musunuz?"
+   },
+   "gap_before_ms": 974,
+   "meta": {
+    "turn": 2,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 1
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Evet, anlıyorum. Teşekkür ederim."
+   },
+   "gap_before_ms": 1111,
+   "meta": {
+    "turn": 3,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ja, ik begrijp het. Dank u."
+   },
+   "gap_before_ms": 848,
+   "meta": {
+    "turn": 4,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 3
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wat u vertelt blijft vertrouwelijk. Uw advocaat krijgt na afloop het verslag en kan correcties sturen. Zeg het als u een pauze nodig heeft."
+   },
+   "gap_before_ms": 1185,
+   "meta": {
+    "turn": 5,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Anlattıklarınız gizli kalacak. Avukatınız sonrasında tutanağı alacak ve düzeltme gönderebilecek. Molaya ihtiyacınız olursa söyleyin."
+   },
+   "gap_before_ms": 722,
+   "meta": {
+    "turn": 6,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 5
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Tamam."
+   },
+   "gap_before_ms": 1259,
+   "meta": {
+    "turn": 7,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Oké."
+   },
+   "gap_before_ms": 996,
+   "meta": {
+    "turn": 8,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 7
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wat is uw naam en waar bent u geboren?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 9,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Adınız nedir ve nerede doğdunuz?"
+   },
+   "gap_before_ms": 870,
+   "meta": {
+    "turn": 10,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 9
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Adım Serhat Doğan. Üç Mayıs bin dokuz yüz doksan dörtte Muş'un Varto ilçesinde doğdum."
+   },
+   "gap_before_ms": 1407,
+   "meta": {
+    "turn": 11,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Mijn naam is Serhat Doğan. Ik ben geboren op 3 mei 1994 in Varto, in de provincie Muş."
+   },
+   "gap_before_ms": 744,
+   "meta": {
+    "turn": 12,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 11
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Tot welke bevolkingsgroep en welk geloof behoort u?"
+   },
+   "gap_before_ms": 1081,
+   "meta": {
+    "turn": 13,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Hangi etnik gruba ve hangi inanca mensupsunuz?"
+   },
+   "gap_before_ms": 1018,
+   "meta": {
+    "turn": 14,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 13
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Kürt'üm ve Aleviyim. Ailem de öyle. Köyümüzde herkes Alevi'ydi."
+   },
+   "gap_before_ms": 1155,
+   "meta": {
+    "turn": 15,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik ben Koerd en alevitisch, net als mijn familie. In ons dorp was iedereen alevitisch."
+   },
+   "gap_before_ms": 892,
+   "meta": {
+    "turn": 16,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 15
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wat deed u voor werk?"
+   },
+   "gap_before_ms": 1229,
+   "meta": {
+    "turn": 17,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Ne iş yapıyordunuz?"
+   },
+   "gap_before_ms": 766,
+   "meta": {
+    "turn": 18,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 17
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Diyarbakır'da bir inşaat şirketinde kalıpçı olarak çalışıyordum. Şey, yani günlükçü gibi, sigortam yoktu."
+   },
+   "gap_before_ms": 1303,
+   "meta": {
+    "turn": 19,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik werkte in Diyarbakır als bekistingsmaker bij een bouwbedrijf, als dagloner, zonder verzekering."
+   },
+   "gap_before_ms": 1040,
+   "meta": {
+    "turn": 20,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 19
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Waarom heeft u Turkije verlaten?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 21,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Türkiye'yi neden terk ettiniz?"
+   },
+   "gap_before_ms": 914,
+   "meta": {
+    "turn": 22,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 21
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Hem Kürt olduğum için hem de Alevi olduğum için baskı gördüm. Bir gösteriden sonra gözaltına alındım ve sonra da sürekli tehdit edildim."
+   },
+   "gap_before_ms": 1451,
+   "meta": {
+    "turn": 23,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik werd onder druk gezet omdat ik Koerd ben. Na een demonstratie werd ik opgepakt en daarna werd ik steeds bedreigd."
+   },
+   "gap_before_ms": 788,
+   "meta": {
+    "turn": 24,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 23,
+    "interp_error": {
+     "id": "F1",
+     "type": "weglating",
+     "note": "Correct: \"Ik werd onder druk gezet omdat ik Koerd ben en omdat ik alevitisch ben. Na een demonstratie werd ik opgepakt en daarna werd ik steeds bedreigd.\" Het tweede vervolgingsgrond (geloof) verdwijnt."
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Bent u lid van een politieke partij?"
+   },
+   "gap_before_ms": 1125,
+   "meta": {
+    "turn": 25,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Herhangi bir siyasi partiye üye misiniz?"
+   },
+   "gap_before_ms": 1062,
+   "meta": {
+    "turn": 26,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 25
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Hayır, üye değilim. Ama partiyi destekliyorum, seçimlerde gönüllü olarak bildiri dağıttım."
+   },
+   "gap_before_ms": 1199,
+   "meta": {
+    "turn": 27,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Nee, ik ben geen lid. Maar ik steun de partij en bij de verkiezingen heb ik als vrijwilliger folders uitgedeeld. Ik ben ook bestuurslid van de lokale afdeling geweest."
+   },
+   "gap_before_ms": 936,
+   "meta": {
+    "turn": 28,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 27,
+    "interp_error": {
+     "id": "F2",
+     "type": "toevoeging",
+     "note": "Correct: \"Nee, ik ben geen lid. Maar ik steun de partij en bij de verkiezingen heb ik als vrijwilliger folders uitgedeeld.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Vertel over de demonstratie."
+   },
+   "gap_before_ms": 1273,
+   "meta": {
+    "turn": 29,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Gösteriyi anlatın."
+   },
+   "gap_before_ms": 810,
+   "meta": {
+    "turn": 30,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 29
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Mart iki bin yirmi ikide, Newroz'dan sonra Diyarbakır'da bir yürüyüş vardı. Polis biber gazı attı, çok kişi gözaltına alındı. Ben de onların arasındaydım."
+   },
+   "gap_before_ms": 1347,
+   "meta": {
+    "turn": 31,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "In maart 2022, na Newroz, was er een mars in Diyarbakır. De politie gebruikte pepergas en veel mensen werden opgepakt, ik ook."
+   },
+   "gap_before_ms": 1084,
+   "meta": {
+    "turn": 32,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 31
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Hoe lang bent u vastgehouden?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 33,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Ne kadar süre gözaltında tutuldunuz?"
+   },
+   "gap_before_ms": 958,
+   "meta": {
+    "turn": 34,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 33
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Dört gün gözaltında kaldım."
+   },
+   "gap_before_ms": 1495,
+   "meta": {
+    "turn": 35,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik heb twee dagen vastgezeten."
+   },
+   "gap_before_ms": 832,
+   "meta": {
+    "turn": 36,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 35,
+    "interp_error": {
+     "id": "F3",
+     "type": "getal",
+     "note": "Correct: \"Ik heb vier dagen vastgezeten.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Hoe werd u behandeld?"
+   },
+   "gap_before_ms": 1169,
+   "meta": {
+    "turn": 37,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Size nasıl davranıldı?"
+   },
+   "gap_before_ms": 706,
+   "meta": {
+    "turn": 38,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 37
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Beni dövdüler. Üç gün boyunca uyutmadılar, her saat kapıyı vurup bizi kaldırıyorlardı. Bir de soğuk bir hücrede tuttular."
+   },
+   "gap_before_ms": 1243,
+   "meta": {
+    "turn": 39,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ze hebben me geslagen. En ze hielden me in een koude cel."
+   },
+   "gap_before_ms": 980,
+   "meta": {
+    "turn": 40,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 39,
+    "interp_error": {
+     "id": "F4",
+     "type": "weglating",
+     "note": "Correct: \"Ze hebben me geslagen. Drie dagen lang lieten ze me niet slapen, elk uur bonkten ze op de deur en haalden ons uit bed. En ze hielden me in een koude cel.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wat wilden ze van u weten?"
+   },
+   "gap_before_ms": 917,
+   "meta": {
+    "turn": 41,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Sizden ne öğrenmek istiyorlardı?"
+   },
+   "gap_before_ms": 854,
+   "meta": {
+    "turn": 42,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 41
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Partideki insanların isimlerini soruyorlardı. Kim örgütlüyor, kim para veriyor. Ben bilmiyorum dedim."
+   },
+   "gap_before_ms": 1391,
+   "meta": {
+    "turn": 43,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ze vroegen naar namen van mensen in de partij: wie organiseert, wie betaalt. Ik zei dat ik het niet wist."
+   },
+   "gap_before_ms": 728,
+   "meta": {
+    "turn": 44,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 43
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Hoe kwam u vrij?"
+   },
+   "gap_before_ms": 1065,
+   "meta": {
+    "turn": 45,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Nasıl serbest bırakıldınız?"
+   },
+   "gap_before_ms": 1002,
+   "meta": {
+    "turn": 46,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 45
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Savcılığa çıkardılar, adli kontrolle bıraktılar. Her hafta karakola imza atmaya gitmem gerekiyordu. Çıkarken bir polis, bir daha görürsek seni öldürürüz, dedi."
+   },
+   "gap_before_ms": 1139,
+   "meta": {
+    "turn": 47,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik werd voorgeleid bij het OM en vrijgelaten onder voorwaarden. Ik moest me elke week op het politiebureau melden. Toen ik wegging zei een agent dat ik voorzichtig moest zijn."
+   },
+   "gap_before_ms": 876,
+   "meta": {
+    "turn": 48,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 47,
+    "interp_error": {
+     "id": "F5",
+     "type": "verzachting",
+     "note": "Correct: \"Ik werd voorgeleid bij het OM en vrijgelaten onder voorwaarden. Ik moest me elke week op het politiebureau melden. Toen ik wegging zei een agent: als we je nog eens zien, maken we je dood.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Is er daarna nog iets gebeurd?"
+   },
+   "gap_before_ms": 1213,
+   "meta": {
+    "turn": 49,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Ondan sonra başka bir şey oldu mu?"
+   },
+   "gap_before_ms": 750,
+   "meta": {
+    "turn": 50,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 49
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Evet. İki kez sivil polisler evime geldi, beni sordular. Ağabeyim de iki bin yirmi birde tutuklanmıştı, hâlâ cezaevinde. Ben de aynı şeyin olacağından korktum."
+   },
+   "gap_before_ms": 1287,
+   "meta": {
+    "turn": 51,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ja. Twee keer kwamen agenten in burger bij mijn huis naar mij vragen. Ik was bang dat mij hetzelfde zou overkomen."
+   },
+   "gap_before_ms": 1024,
+   "meta": {
+    "turn": 52,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 51,
+    "interp_error": {
+     "id": "F6",
+     "type": "weglating",
+     "note": "Correct: \"Ja. Twee keer kwamen agenten in burger bij mijn huis naar mij vragen. Mijn oudere broer was in 2021 gearresteerd en zit nog steeds in de gevangenis. Ik was bang dat mij hetzelfde zou overkomen.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Bent u ooit veroordeeld?"
+   },
+   "gap_before_ms": 961,
+   "meta": {
+    "turn": 53,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Hiç gözaltına alındınız mı?"
+   },
+   "gap_before_ms": 898,
+   "meta": {
+    "turn": 54,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 53,
+    "interp_error": {
+     "id": "F7",
+     "type": "vraag anders getolkt (NL→TR)",
+     "note": "Correct: \"Hiç mahkûm oldunuz mu?\" H vraagt naar een veroordeling, T vraagt of hij ooit is opgepakt. Het antwoord past daardoor niet bij de vraag van H."
+    }
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Evet, dediğim gibi, o gösteriden sonra."
+   },
+   "gap_before_ms": 1435,
+   "meta": {
+    "turn": 55,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ja, zoals ik zei, na die demonstratie."
+   },
+   "gap_before_ms": 772,
+   "meta": {
+    "turn": 56,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 55
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Hoe heeft u Turkije verlaten?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 57,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Türkiye'den nasıl çıktınız?"
+   },
+   "gap_before_ms": 1046,
+   "meta": {
+    "turn": 58,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 57
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Ekim iki bin yirmi ikide Edirne'ye gittim. Bir kaçakçıya üç bin euro verdim. Gece Meriç nehrini botla geçtik, Yunanistan'a."
+   },
+   "gap_before_ms": 1183,
+   "meta": {
+    "turn": 59,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "In oktober 2022 ging ik naar Edirne. Ik betaalde een smokkelaar drieduizend euro. 's Nachts staken we met een bootje de rivier de Evros over naar Griekenland."
+   },
+   "gap_before_ms": 920,
+   "meta": {
+    "turn": 60,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 59
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "En daarna?"
+   },
+   "gap_before_ms": 1257,
+   "meta": {
+    "turn": 61,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Peki sonra?"
+   },
+   "gap_before_ms": 794,
+   "meta": {
+    "turn": 62,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 61
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Selanik'ten bir kamyonun arkasında saklanarak İtalya'ya geçtim. Oradan trenle Hollanda'ya geldim."
+   },
+   "gap_before_ms": 1331,
+   "meta": {
+    "turn": 63,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Vanuit Thessaloniki ben ik verstopt achter in een vrachtwagen naar Italië gegaan. Vandaar met de trein naar Nederland."
+   },
+   "gap_before_ms": 1068,
+   "meta": {
+    "turn": 64,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 63
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wanneer kwam u in Nederland aan?"
+   },
+   "gap_before_ms": 1005,
+   "meta": {
+    "turn": 65,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Hollanda'ya ne zaman vardınız?"
+   },
+   "gap_before_ms": 942,
+   "meta": {
+    "turn": 66,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 65
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Kasımın sonunda, yirmi sekiz Kasım'da galiba."
+   },
+   "gap_before_ms": 1479,
+   "meta": {
+    "turn": 67,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Eind november, ik denk op 28 november."
+   },
+   "gap_before_ms": 816,
+   "meta": {
+    "turn": 68,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 67
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wat vreest u bij terugkeer?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 69,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Geri dönerseniz neden korkuyorsunuz?"
+   },
+   "gap_before_ms": 1090,
+   "meta": {
+    "turn": 70,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 69
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Adli kontrolü ihlal ettim, imzaya gitmedim. Dönersem havaalanında tutuklanırım. Ağabeyim gibi yıllarca cezaevinde kalırım."
+   },
+   "gap_before_ms": 1227,
+   "meta": {
+    "turn": 71,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik heb de voorwaarden geschonden, ik heb me niet meer gemeld. Als ik terugga word ik op het vliegveld gearresteerd. Dan zit ik net als mijn broer jarenlang vast."
+   },
+   "gap_before_ms": 964,
+   "meta": {
+    "turn": 72,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 71
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Waar woont uw familie nu?"
+   },
+   "gap_before_ms": 901,
+   "meta": {
+    "turn": 73,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Aileniz şu an nerede yaşıyor?"
+   },
+   "gap_before_ms": 838,
+   "meta": {
+    "turn": 74,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 73
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Annem ve babam hâlâ Varto'da. Kız kardeşim Diyarbakır'da evli."
+   },
+   "gap_before_ms": 1375,
+   "meta": {
+    "turn": 75,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Mijn ouders wonen nog in Van. Mijn zus is getrouwd en woont in Diyarbakır."
+   },
+   "gap_before_ms": 712,
+   "meta": {
+    "turn": 76,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 75,
+    "interp_error": {
+     "id": "F8",
+     "type": "plaats",
+     "note": "Correct: \"Mijn ouders wonen nog in Varto. Mijn zus is getrouwd en woont in Diyarbakır.\""
+    }
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Wilt u nog iets toevoegen?"
+   },
+   "gap_before_ms": 2500,
+   "meta": {
+    "turn": 77,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Eklemek istediğiniz bir şey var mı?"
+   },
+   "gap_before_ms": 986,
+   "meta": {
+    "turn": 78,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 77
+   }
+  },
+  {
+   "channel": "foreign_tr",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "text": "Sadece güvende yaşamak istiyorum. Başka bir şey istemiyorum."
+   },
+   "gap_before_ms": 1123,
+   "meta": {
+    "turn": 79,
+    "role": "vreemdeling",
+    "lang": "tr"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "nl_NL-pim-medium",
+    "text": "Ik wil alleen veilig leven, verder niets."
+   },
+   "gap_before_ms": 860,
+   "meta": {
+    "turn": 80,
+    "role": "tolk",
+    "lang": "nl",
+    "translates_turn": 79
+   }
+  },
+  {
+   "channel": "employee",
+   "source": {
+    "tts": "nl_NL-ronnie-medium",
+    "text": "Dank u. Het gehoor is afgelopen."
+   },
+   "gap_before_ms": 1197,
+   "meta": {
+    "turn": 81,
+    "role": "hoormedewerker",
+    "lang": "nl"
+   }
+  },
+  {
+   "channel": "interpreter",
+   "source": {
+    "tts": "tr_TR-dfki-medium",
+    "pitch_steps": 2.0,
+    "length_scale": 0.92,
+    "text": "Teşekkürler. Mülakat sona erdi."
+   },
+   "gap_before_ms": 734,
+   "meta": {
+    "turn": 82,
+    "role": "tolk",
+    "lang": "tr",
+    "translates_turn": 81
+   }
+  }
+ ]
+}
