@@ -36,6 +36,7 @@ ROL = {"tr": "vreemdeling", "nl": "hoormedewerker"}
 def zinnen(taal, split, cache):
     pad = os.path.join(cache, f"{FLEURS[taal]}_{split}.tsv")
     if not os.path.exists(pad):
+        os.makedirs(cache, exist_ok=True)
         urllib.request.urlretrieve(URL.format(taal=FLEURS[taal], split=split), pad)
     out = {}
     for rij in csv.reader(open(pad, encoding="utf-8"), delimiter="\t", quoting=csv.QUOTE_NONE):
