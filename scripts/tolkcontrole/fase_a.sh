@@ -36,14 +36,17 @@ D=gehoor_tr_alevitisch; B=gehoor_tr_ontslagen_leraar
 
 g live1 $D live --varianten fout; log "live1 klaar"
 
-for rec in $D $B; do for v in fout schoon; do g live4_$v $rec live --varianten $v & done; done; wait
+# wacht alleen op de metingen: een kale 'wait' wacht ook op de vLLM-server en blijft dan eeuwig hangen
+P=""
+for rec in $D $B; do for v in fout schoon; do g live4_$v $rec live --varianten $v & P="$P $!"; done; done; wait $P
 log "live4 klaar"
 
 until [ -s /workspace/asr_beurten.json ]; do sleep 20; done
+P=""
 for rec in $D $B; do for v in fout schoon; do
-  g live8_asr_$v $rec live --varianten $v --tekst /workspace/asr_beurten.json &
-  g live8_script_$v $rec live --varianten $v &
-done; done; wait
+  g live8_asr_$v $rec live --varianten $v --tekst /workspace/asr_beurten.json & P="$P $!"
+  g live8_script_$v $rec live --varianten $v & P="$P $!"
+done; done; wait $P
 log "live8 klaar"
 
 for run in 1 2 3; do for rec in $D $B; do
