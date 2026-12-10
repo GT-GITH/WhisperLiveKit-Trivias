@@ -12,7 +12,7 @@ Methoden:
 
 Gebruik:
   python scripts/tolkcontrole/meting_gehoor.py <recept.json> <model> [methode ...] [--tekst asr_beurten.json]
-         [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N] [--api ollama|openai]
+         [--varianten fout schoon] [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N] [--api ollama|openai]
 Hervatbaar: klare onderdelen worden overgeslagen.
 Uitvoer: <MAP>/gehoor_<recept>_<script|asr>_<model>.jsonl (eerste regel = herkomst: model, promptversie, commit).
 """
@@ -67,6 +67,7 @@ def main():
     ap.add_argument("model")
     ap.add_argument("methoden", nargs="*", default=["kandidaten", "oordeel"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
+    ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
     ap.add_argument("--url", default="http://localhost:11434")
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
@@ -95,7 +96,7 @@ def main():
 
     with open(uit, "a", encoding="utf-8") as f:
         for m in a.methoden:
-            for v in ("fout", "schoon"):
+            for v in a.varianten:
                 if (m, v) in klaar:
                     continue
                 ts = variant(beurten, naam, v, asr)
@@ -117,7 +118,7 @@ def main():
 
     print(f"{naam}  tekst {bron}  model {a.model}  prompts {PROMPT_VERSIE}  geplante fouten: {len(F)}")
     for (m, v), r in klaar.items():
-        if m not in a.methoden:
+        if m not in a.methoden or v not in a.varianten:
             continue
         hit = sorted({F[x["tolk_beurt"]] for x in r["meldingen"] if v == "fout" and x["tolk_beurt"] in F},
                      key=lambda x: int(x[1:]))
