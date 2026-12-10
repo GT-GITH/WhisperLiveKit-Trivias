@@ -78,19 +78,27 @@ OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
 class Controle:
     # Eén vaste contextgrootte voor alle vragen: een andere num_ctx laat Ollama het hele model opnieuw laden.
     # 'parallel' vragen tegelijk; de Ollama-server moet minstens zoveel slots hebben (OLLAMA_NUM_PARALLEL).
-    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1):
-        self.model, self.url, self.ctx, self.parallel = model, url.rstrip("/"), ctx, parallel
+    # api 'ollama' (/api/chat) of 'openai' (/v1/chat/completions, bijv. vLLM).
+    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama"):
+        self.model, self.url, self.ctx, self.parallel, self.api = model, url.rstrip("/"), ctx, parallel, api
         self.afgebroken = 0      # extracties die vastliepen (te lange uitvoer)
         self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
         self._lock = threading.Lock()
 
     def chat(self, system, user, fmt):
-        body = {"model": self.model, "stream": False, "think": False, "format": fmt,
-                "options": {"temperature": 0, "num_ctx": self.ctx, "seed": 1, "num_predict": 2000},
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-        req = urllib.request.Request(self.url + "/api/chat", json.dumps(body).encode(),
-                                     {"Content-Type": "application/json"})
-        return json.loads(json.load(urllib.request.urlopen(req, timeout=3600))["message"]["content"])
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        if self.api == "openai":
+            # Zelfde veldvolgorde als Ollama (alfabetisch), anders verandert de redeneervolgorde van het model.
+            body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": 2000,
+                    "response_format": {"type": "json_schema",
+                                        "json_schema": {"name": "antwoord", "schema": alfabetisch(fmt)}}}
+            pad, uit = "/v1/chat/completions", lambda r: r["choices"][0]["message"]["content"]
+        else:
+            body = {"model": self.model, "stream": False, "think": False, "format": fmt, "messages": messages,
+                    "options": {"temperature": 0, "num_ctx": self.ctx, "seed": 1, "num_predict": 2000}}
+            pad, uit = "/api/chat", lambda r: r["message"]["content"]
+        req = urllib.request.Request(self.url + pad, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        return json.loads(uit(json.load(urllib.request.urlopen(req, timeout=3600))))
 
     def leesronde(self, beurten):
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
@@ -153,6 +161,14 @@ class Controle:
                 return {"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"}
 
         return [m for m in self._samen(taak, kandidaten) if m]
+
+
+def alfabetisch(schema):
+    """Schema met de velden van elk object in alfabetische volgorde (zoals Ollama ze aanbiedt)."""
+    if isinstance(schema, dict):
+        return {k: ({p: alfabetisch(schema[k][p]) for p in sorted(schema[k])} if k == "properties"
+                    else alfabetisch(v)) for k, v in schema.items()}
+    return schema
 
 
 def norm(x):
