@@ -55,4 +55,28 @@ Methode "driestaps" = `kandidaten` + `oordeel`.
 | 2026-12-10 | qwen3:235b-a22b-instruct-2507 | alevitisch (dev) | driestaps, `--parallel 8 --ctx 8192` | **8/8** | **0 / 0** | 11,5 min per gehoor i.p.v. 25 (Ollama, 2x A100); stap 1+2: 8/8, 1 / 4 vals |
 | 2026-12-10 | qwen3:235b-a22b-instruct-2507 | leraar (blind) | driestaps, `--parallel 8 --ctx 8192` | **7/8** | **0 / 0** | mist F6; 11,4 min; zelfde model eerder 5/8 -> één run is ruis, herhalen/paren nodig |
 
+vLLM (0.35, `QuantTrio/Qwen3-235B-A22B-Instruct-2507-AWQ`, 2x A100 80GB, `--api openai --parallel 16 --ctx 8192`):
+
+| Datum | Gehoor | Gevonden | Vals (fout / schoon) | Tijd per gehoor |
+|---|---|---|---|---|
+| 2026-12-10 | alevitisch (dev) | 7/8 (mist F6) | 0 / 1 | **47 s** (Ollama: 11,5 min) |
+| 2026-12-10 | leraar (blind) | 4/8 (mist F1 F2 F3 F6) | 0 / 0 | **42 s** |
+
+Paren (dev, eerste 80, één paar tegelijk = vertraging per tolkbeurt): mediaan **12,6 s**, 90% binnen 19 s, max 36 s.
+
+| Richting | Soort | n | Na stap 2 | Na stap 3 |
+|---|---|---|---|---|
+| tr>nl | weglating_zin | 9 | 89% | 78% |
+| tr>nl | weglating_bijzin | 9 | 56% | 56% |
+| tr>nl | getal | 9 | 89% | 89% |
+| tr>nl | schoon (vals) | 9 | 22% | 22% |
+| nl>tr | weglating_zin | 11 | 100% | 100% |
+| nl>tr | weglating_bijzin | 11 | 91% | 82% |
+| nl>tr | getal | 11 | 82% | 82% |
+| nl>tr | schoon (vals) | 11 | 0% | 0% |
+
+De twee "valse" meldingen op schone tr>nl-paren zijn bij nalezen échte afwijkingen in de FLEURS-vertaling
+(dev-101: "basınç tahliyesi" = drukontlasting, NL "onder druk komen te staan"; dev-53: zin over de datum anders vertaald).
+FLEURS-vertalingen zijn dus niet foutloos; "schoon" betekent hier: geen fout door ons aangebracht.
+
 De uitslagen van 2026-12-10 zijn gemeten met de voorloper van deze scripts (zelfde prompts, zonder herkomstregel).
