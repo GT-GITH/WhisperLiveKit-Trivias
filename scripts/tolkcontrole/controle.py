@@ -81,7 +81,7 @@ class Controle:
     # api 'ollama' (/api/chat) of 'openai' (/v1/chat/completions, bijv. vLLM).
     def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama"):
         self.model, self.url, self.ctx, self.parallel, self.api = model, url.rstrip("/"), ctx, parallel, api
-        self.afgebroken = 0      # extracties die vastliepen (te lange uitvoer)
+        self.afgebroken = 0      # extracties of controles die vastliepen (afgekapte uitvoer)
         self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
         self._lock = threading.Lock()
 
@@ -133,9 +133,15 @@ class Controle:
             herkomst = s if richting == "weglating?" else t
             out = []
             for punt in self.punten(herkomst):
-                c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
-                                         f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
-                                         f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}", CHECK)
+                try:
+                    c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
+                                             f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
+                                             f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}", CHECK)
+                except json.JSONDecodeError:
+                    # Afgekapte controle: het punt blijft kandidaat (gezien op 2026-12-10 bij qwen3-30b-awq).
+                    with self._lock:
+                        self.afgebroken += 1
+                    c = {"oordeel": "niet gecontroleerd"}
                 if c["oordeel"] != "ja":
                     out.append({"tolk_beurt": t["n"], "wat": f"{richting} [{c['oordeel']}] {punt}"})
             return out
