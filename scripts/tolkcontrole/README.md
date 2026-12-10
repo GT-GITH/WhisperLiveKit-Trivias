@@ -48,5 +48,9 @@ Methode "driestaps" = `kandidaten` + `oordeel`.
 | 2026-12-10 | qwen3:30b-a3b-instruct-2507 | leraar (blind) | driestaps | 5/8 | 1 / 0 | mist F4 (on dört=14), F5 (marteling), F7 |
 | 2026-12-10 | qwen3:30b-a3b + NLLB-hulpvertaling | alevitisch (dev) | driestaps | 7/8 | 5 / 4 | verworpen: neemt NLLB-fouten over (jaartallen) |
 | 2026-12-10 | qwen2.5:72b-instruct | alevitisch (dev) | driestaps | 5/8 | 0 / 0 | leest Turks fout; Qwen3 wint |
+| 2026-12-10 | qwen3:235b-a22b-instruct-2507 | alevitisch (dev) | stap 1+2 | 8/8 | 4 / 6 | 2x A100 80GB, ~45 min |
+| 2026-12-10 | qwen3:235b-a22b-instruct-2507 | alevitisch (dev) | driestaps | 7/8 | 1 / 0 | mist F6; de ene valse = oordeel afgekapt |
+| 2026-12-10 | qwen3:235b-a22b-instruct-2507 | leraar (blind) | stap 1+2 | 5/8 | 3 / 4 | |
+| 2026-12-10 | qwen3:235b-a22b-instruct-2507 | leraar (blind) | driestaps | 5/8 | **0 / 0** | vindt F4 (14 mnd) en F5 (marteling) wél; mist F1, F6, F7 |
 
 De uitslagen van 2026-12-10 zijn gemeten met de voorloper van deze scripts (zelfde prompts, zonder herkomstregel).
