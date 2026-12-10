@@ -2,9 +2,9 @@
 
 Gebruik: python scripts/tolkcontrole/samenvatting.py <fase_a-map met per model een submap> [asr_beurten.json]
 
-Meldingen op Whisper-tekst buiten de geplante fouten worden gesplitst: lag er een herkenningsfout in de
-tolkbeurt of zijn bronbeurt (Whisper-tekst wijkt af van wat er gezegd is), dan is de melding een terecht
-"luister zelf"-signaal; anders is hij vals.
+Elke melding buiten de geplante fouten telt als vals (streng). Op Whisper-tekst staat erbij hoeveel daarvan
+in een beurtpaar met een herkenningsfout vallen (Whisper-tekst wijkt af van wat er gezegd is): die kunnen
+een terecht "luister zelf"-signaal zijn, maar dat beoordeelt een mens; ze worden daarom ook opgesomd.
 """
 import glob
 import json
@@ -58,15 +58,14 @@ def main():
         hit = {F[rec][m["tolk_beurt"]] for m in meldingen if v == "fout" and m["tolk_beurt"] in F[rec]}
         overig = [m for m in meldingen if v == "schoon" or m["tolk_beurt"] not in F[rec]]
         herk = [m for m in overig if tekst == "asr" and herkenningsfout(rec, v, m["tolk_beurt"])]
-        vals = [m for m in overig if m not in herk]
-        return hit, vals, herk
+        return hit, overig, herk
 
     for mmap in sorted(glob.glob(os.path.join(fmap, "*/"))):
         model = os.path.basename(mmap.rstrip("/\\"))
         print(f"\n######## {model}")
 
         print("\n== Live (beurt voor beurt), vertraging per tolkbeurt in seconden")
-        live_vals, live_uur = 0, 0.0
+        live = {}
         for conf, subs in (("1 gehoor", ["live1"]), ("4 tegelijk", ["live4_*"]), ("8 tegelijk", ["live8_*"])):
             vert, rijen = [], []
             for sub in subs:
@@ -77,10 +76,11 @@ def main():
                                 continue
                             vert += r["vertraging"]
                             hit, vals, herk = tel(rec, r["variant"], tekst, r["meldingen"])
-                            live_vals += len(vals)
-                            live_uur += DUUR_S[(rec, r["variant"])] / 3600
-                            rijen.append(f"   {rec[11:]:16} {tekst:6} {r['variant']:6} gevonden {len(hit)}/8 "
-                                         f"vals {len(vals)} herkenningsfout-signaal {len(herk)}")
+                            a = live.setdefault(tekst, [0, 0.0])
+                            a[0] += len(vals)
+                            a[1] += DUUR_S[(rec, r["variant"])] / 3600
+                            rijen.append(f"   {rec[10:]:16} {tekst:6} {r['variant']:6} gevonden {len(hit)}/8 "
+                                         f"vals {len(vals)} (in beurt met herkenningsfout {len(herk)})")
             if vert:
                 print(f"{conf:11} mediaan {statistics.median(vert):5.1f}  p90 {p90(vert):5.1f}  max {max(vert):5.1f}"
                       f"  (n={len(vert)})")
@@ -94,19 +94,21 @@ def main():
                     if r["methode"] == "oordeel":
                         per.setdefault((rec, tekst), []).append((r["variant"], *tel(rec, r["variant"], tekst,
                                                                                      r["meldingen"])))
-        achteraf_vals, achteraf_uur = 0, 0.0
+        achteraf = {}
         for (rec, tekst), xs in sorted(per.items()):
             gev = [len(h) for v, h, _, _ in xs if v == "fout"]
             vals = sum(len(vl) for _, _, vl, _ in xs)
             herk = sum(len(hk) for _, _, _, hk in xs)
             uur = sum(DUUR_S[(rec, v)] for v, *_ in xs) / 3600
-            achteraf_vals += vals
-            achteraf_uur += uur
-            print(f"   {rec[11:]:16} {tekst:6} gevonden per run {gev} (gem {statistics.mean(gev):.1f}/8)"
-                  f"  vals {vals} in {uur:.2f} u  herkenningsfout-signaal {herk}")
+            a = achteraf.setdefault(tekst, [0, 0.0])
+            a[0] += vals
+            a[1] += uur
+            print(f"   {rec[10:]:16} {tekst:6} gevonden per run {gev} (gem {statistics.mean(gev):.1f}/8)"
+                  f"  vals {vals} in {uur:.2f} u (in beurt met herkenningsfout {herk})")
             for v, _, vl, hk in xs:
                 for m in vl:
-                    print(f"      VALS ({v}) beurt {m['tolk_beurt']}: {m['wat'][:110]}")
+                    print(f"      VALS ({v}{', herkenningsfout' if m in hk else ''}) beurt {m['tolk_beurt']}: "
+                          f"{m['wat'][:110]}")
 
         print("\n== Paren (dev), aandeel gevonden na stap 3 per run")
         cel = {}
@@ -121,9 +123,9 @@ def main():
         paren_ok = all(sum(x) / len(x) >= 0.8 for (_, s), x in cel.items() if s != "schoon") if cel else None
         print(f"   gevonden per soort fout (paren) >= 80%      : {paren_ok}")
         print(f"   blind gehoor (Whisper-tekst) gem >= 6/8     : {statistics.mean(blind) if blind else '-'}")
-        for soort, vals, uur in (("achteraf", achteraf_vals, achteraf_uur), ("live", live_vals, live_uur)):
+        for soort, (vals, uur) in [(f"achteraf {t}", x) for t, x in sorted(achteraf.items())] +                 [(f"live {t}", x) for t, x in sorted(live.items())]:
             if uur:
-                print(f"   vals per uur ({soort:8}) <= 1              : {vals / uur:.1f} ({vals} in {uur:.2f} u)")
+                print(f"   vals per uur ({soort:15}) <= 1     : {vals / uur:.1f} ({vals} in {uur:.2f} u)")
         print("   vertraging p90 <= 30 s                      : zie Live")
 
 
