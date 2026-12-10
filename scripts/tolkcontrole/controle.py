@@ -126,9 +126,13 @@ class Controle:
             t = by[c["tolk_beurt"]]
             s = by[t["src"]]
             herkomst = s["n"] if c["wat"].startswith("weglating") else t["n"]
-            r = self.chat(SYS_JUDGE, transcript(beurten) + f"\n\nTolkbeurt {t['n']} vertaalt beurt {s['n']}.\n"
-                          f"[beurt {s['n']}] {s['text']}\n[beurt {t['n']}] {t['text']}\n\n"
-                          f"Punt (uit beurt {herkomst}): {c['wat'].split('] ', 1)[1]}", OORDEEL)
+            try:
+                r = self.chat(SYS_JUDGE, transcript(beurten) + f"\n\nTolkbeurt {t['n']} vertaalt beurt {s['n']}.\n"
+                              f"[beurt {s['n']}] {s['text']}\n[beurt {t['n']}] {t['text']}\n\n"
+                              f"Punt (uit beurt {herkomst}): {c['wat'].split('] ', 1)[1]}", OORDEEL)
+            except json.JSONDecodeError:
+                # Afgekapt oordeel (te lange toelichting): de kandidaat blijft staan, niet stil laten vallen.
+                r = {"uitkomst": "echt", "toelichting": "NIET BEOORDEELD (oordeel afgekapt)"}
             if r["uitkomst"] == "echt":
                 out.append({"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"})
         return out
