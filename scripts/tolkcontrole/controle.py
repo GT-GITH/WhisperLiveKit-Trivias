@@ -14,7 +14,9 @@ Het taalmodel draait on-prem via Ollama (/api/chat met JSON-schema).
 import hashlib
 import json
 import re
+import threading
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch"}
 
@@ -74,14 +76,17 @@ OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
 
 
 class Controle:
-    def __init__(self, model, url="http://localhost:11434"):
-        self.model, self.url = model, url.rstrip("/")
+    # Eén vaste contextgrootte voor alle vragen: een andere num_ctx laat Ollama het hele model opnieuw laden.
+    # 'parallel' vragen tegelijk; de Ollama-server moet minstens zoveel slots hebben (OLLAMA_NUM_PARALLEL).
+    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1):
+        self.model, self.url, self.ctx, self.parallel = model, url.rstrip("/"), ctx, parallel
         self.afgebroken = 0      # extracties die vastliepen (te lange uitvoer)
         self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
+        self._lock = threading.Lock()
 
-    def chat(self, system, user, fmt, ctx=32768):
+    def chat(self, system, user, fmt):
         body = {"model": self.model, "stream": False, "think": False, "format": fmt,
-                "options": {"temperature": 0, "num_ctx": ctx, "seed": 1, "num_predict": 2000},
+                "options": {"temperature": 0, "num_ctx": self.ctx, "seed": 1, "num_predict": 2000},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         req = urllib.request.Request(self.url + "/api/chat", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
@@ -97,32 +102,43 @@ class Controle:
             got = self.chat(SYS_EXTRACT, f"Beurt om uit te werken: {beurt['n']}\n"
                             f"[beurt {beurt['n']}] {beurt['role']}: {beurt['text']}", FEITEN)["punten"]
         except json.JSONDecodeError:
-            self.afgebroken += 1
+            with self._lock:
+                self.afgebroken += 1
             return []
         ok = [g["punt"] for g in got if len(norm(g["citaat"])) >= 3 and norm(g["citaat"]) in norm(beurt["text"])]
-        self.zonder_citaat += len(got) - len(ok)
+        with self._lock:
+            self.zonder_citaat += len(got) - len(ok)
         return ok
+
+    def _samen(self, fn, taken):
+        """fn op elke taak, 'parallel' tegelijk; uitkomsten in de volgorde van de taken."""
+        with ThreadPoolExecutor(self.parallel) as ex:
+            return list(ex.map(fn, taken))
 
     def kandidaten(self, beurten):
         by = {b["n"]: b for b in beurten}
-        out = []
-        for t in (b for b in beurten if b["role"] == "tolk" and b.get("src") in by):
-            s = by[t["src"]]
-            for richting, herkomst in (("weglating?", s), ("toevoeging?", t)):
-                for punt in self.punten(herkomst):
-                    c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
-                                             f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
-                                             f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}",
-                                  CHECK, ctx=4096)
-                    if c["oordeel"] != "ja":
-                        out.append({"tolk_beurt": t["n"], "wat": f"{richting} [{c['oordeel']}] {punt}"})
-        return out
+        taken = [(by[t["src"]], t, richting) for t in beurten if t["role"] == "tolk" and t.get("src") in by
+                 for richting in ("weglating?", "toevoeging?")]
+
+        def taak(x):
+            s, t, richting = x
+            herkomst = s if richting == "weglating?" else t
+            out = []
+            for punt in self.punten(herkomst):
+                c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
+                                         f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
+                                         f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}", CHECK)
+                if c["oordeel"] != "ja":
+                    out.append({"tolk_beurt": t["n"], "wat": f"{richting} [{c['oordeel']}] {punt}"})
+            return out
+
+        return [k for ks in self._samen(taak, taken) for k in ks]
 
     def oordeel(self, beurten, kandidaten):
         # Eén aanroep per kandidaat: bij een genummerde lijst haalde het model lijstnummer en beurtnummer door elkaar.
         by = {b["n"]: b for b in beurten}
-        out = []
-        for c in kandidaten:
+
+        def taak(c):
             t = by[c["tolk_beurt"]]
             s = by[t["src"]]
             herkomst = s["n"] if c["wat"].startswith("weglating") else t["n"]
@@ -134,8 +150,9 @@ class Controle:
                 # Afgekapt oordeel (te lange toelichting): de kandidaat blijft staan, niet stil laten vallen.
                 r = {"uitkomst": "echt", "toelichting": "NIET BEOORDEELD (oordeel afgekapt)"}
             if r["uitkomst"] == "echt":
-                out.append({"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"})
-        return out
+                return {"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"}
+
+        return [m for m in self._samen(taak, kandidaten) if m]
 
 
 def norm(x):

@@ -2,7 +2,7 @@
 en op schone paren hoe vaak er (vals) gemeld wordt.
 
 Gebruik: python scripts/tolkcontrole/meting_paren.py <paren.jsonl> <model> [--deel dev|toets] [--max N]
-         [--uit MAP] [--url http://localhost:11434]
+         [--uit MAP] [--url http://localhost:11434] [--parallel N]
 Hervatbaar per paar. Uitvoer: <MAP>/paren_<deel>_<model>.jsonl (eerste regel = herkomst).
 """
 import argparse
@@ -23,6 +23,7 @@ def main():
     ap.add_argument("--max", type=int, default=0, help="alleen de eerste N paren (0 = alle)")
     ap.add_argument("--uit", default=".")
     ap.add_argument("--url", default="http://localhost:11434")
+    ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     a = ap.parse_args()
 
     paren = [p for p in map(json.loads, open(a.paren, encoding="utf-8")) if p["deel"] == a.deel]
@@ -39,7 +40,7 @@ def main():
         raise SystemExit(f"{uit} is gemaakt met andere prompts; verwijder het bestand of kies een andere --uit")
     klaar = {r["id"]: r for r in regels[1:]}
 
-    ctl = Controle(a.model, a.url)
+    ctl = Controle(a.model, a.url, parallel=a.parallel)
     with open(uit, "a", encoding="utf-8") as f:
         for i, p in enumerate(paren):
             if p["id"] in klaar:
