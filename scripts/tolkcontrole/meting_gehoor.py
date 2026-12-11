@@ -7,6 +7,8 @@ controleur hem in werkelijkheid krijgt.
 
 Methoden:
   leesronde, verschillen, wegen  : achteraf over het hele gehoor ('wegen' gebruikt de opgeslagen 'verschillen')
+  herstel, herstel_tweestaps     : achteraf: eerst verkeerd verstane woorden herstellen (controle.herstel), dan het hele
+                                   gehoor in één vraag (geheel) of per beurtpaar (verschillen + wegen)
   live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, verschillen van dat beurtpaar,
                                    wegen met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
 
@@ -64,7 +66,7 @@ def main():
     ap.add_argument("recept")
     ap.add_argument("model")
     ap.add_argument("--methoden", nargs="+", default=["verschillen", "wegen"],
-                    choices=["leesronde", "verschillen", "wegen", "live"])
+                    choices=["leesronde", "verschillen", "wegen", "live", "herstel", "herstel_tweestaps"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
@@ -106,6 +108,11 @@ def main():
                     if ("verschillen", v) not in klaar:
                         raise SystemExit("eerst 'verschillen' draaien")
                     res = ctl.wegen(ts, klaar[("verschillen", v)]["meldingen"])
+                elif m in ("herstel", "herstel_tweestaps"):
+                    # Eerst verkeerd verstane woorden herstellen, dan controleren (achteraf, het hele gehoor).
+                    hersteld, r["correcties"] = ctl.herstel(ts)
+                    res = (ctl.geheel(hersteld) if m == "herstel"
+                           else ctl.wegen(hersteld, ctl.verschillen(hersteld)))
                 elif m == "live":
                     res, r["vertraging"] = live(ctl, ts)
                 else:

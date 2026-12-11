@@ -50,6 +50,16 @@ def main():
               + (f", gem. {statistics.mean(gevonden):.1f}" if gevonden else "")
               + f"; overige beurten met een melding {n_overig} in {uur:.2f} u = {n_overig / uur:.1f} per uur"
               + f"; afgebroken {sum(r['afgebroken'] for _, r in xs)}")
+        if any("correcties" in r for _, r in xs):
+            # Herstelstap: een correctie op een tolkbeurt met een geplante fout (of op de beurt die hij vertaalt) kan die
+            # fout wegpoetsen; die moet een mens zien.
+            Fsrc = set(F) | {b["src"] for b in beurten if b["err"]}
+            cs = [(v, c) for v, r in xs for c in r.get("correcties", [])]
+            print(f"   herstel: {sum(c['toegepast'] for _, c in cs)} correcties toegepast, "
+                  f"{sum(not c['toegepast'] for _, c in cs)} niet (oude tekst niet gevonden)")
+            for v, c in cs:
+                if v == "fout" and c["toegepast"] and c["beurt"] in Fsrc:
+                    print(f"   LET OP correctie op foutbeurt {c['beurt']}: '{c['oud']}' -> '{c['vervang_door']}' ({c['reden']})")
         if vertraging:
             d = sorted(vertraging)
             print(f"   vertraging per tolkbeurt: mediaan {statistics.median(d):.1f}s, p90 {d[int(0.9 * len(d)) - 1]:.1f}s, "

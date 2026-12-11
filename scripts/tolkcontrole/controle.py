@@ -7,6 +7,10 @@ Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
   verschillen: één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet? Plus getallen tellen.
   wegen      : elk verschil apart beoordelen met het gehoor als context; alleen de terechte blijven over.
+  herstel    : eerst verkeerd verstane woorden herstellen, per spreker op grond van diens eigen woorden en het onderwerp
+               (nooit met wat de ander zei, anders verdwijnen echte tolkfouten); daarna
+  geheel     : het hele (herstelde) gehoor in één vraag vergelijken, tolkbeurt voor tolkbeurt.
+               Opzet van de user, 2026-12-11, eerst met de hand in ChatGPT geprobeerd.
 
 Het taalmodel draait on-prem, via Ollama (/api/chat) of een OpenAI-compatibele server zoals vLLM, met JSON-schema.
 """
@@ -49,8 +53,28 @@ INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor be
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
          "vertaalt en geef bij elke afwijking de tolk_beurt.\n\n")
 
+HERSTEL = ("Je krijgt de automatische spraakherkenning van een asielgehoor bij de IND. Er spreken drie mensen: de "
+           "hoormedewerker (Nederlands), de vreemdeling en de tolk (vertaalt elke beurt naar de andere taal). De "
+           "spraakherkenning verstaat soms woorden verkeerd: een ander woord dat er op lijkt, een verkeerd gespelde naam, een "
+           "woord dat in de zin geen betekenis heeft.\n"
+           "Opdracht: corrigeer alleen herkenningsfouten. Regels:\n"
+           "- Corrigeer elke spreker alleen op grond van wat die spreker zelf zegt, het onderwerp van het gehoor en gewone "
+           "taalkennis.\n"
+           "- Gebruik NIET wat de andere spreker zei om de tolk 'goed' te maken. Als de tolk iets anders zegt dan de spreker, "
+           "maar het is een normale, zinnige zin, laat het staan: dat kan een echte tolkfout zijn en die moet zichtbaar "
+           "blijven.\n"
+           "- Geef per correctie: beurtnummer, de oude tekst letterlijk zoals hij er staat (zo kort mogelijk), waarom, en de "
+           "nieuwe tekst.\n"
+           "- Twijfel je, verbeter dan niet.")
+
+GEHEEL = ("Je krijgt het transcript van een asielgehoor bij de IND, beurt voor beurt. Elke beurt van de hoormedewerker of de "
+          "vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die hij vertaalt. "
+          "Meld alleen inhoudelijke verschillen: iets weggelaten, toegevoegd, verzacht, versterkt, of een ander feit (getal, "
+          "plaats, persoon, tijd). Geen stijl of woordkeus. Geef per melding: wat de spreker zei, wat de tolk zei, de "
+          "tolkbeurt en wat er anders is.")
+
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
-PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, WEGEN, INTRO]).encode()).hexdigest()[:12]
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, WEGEN, INTRO, HERSTEL, GEHEEL]).encode()).hexdigest()[:12]
 
 AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
     "soort": {"type": "string"}, "tolk_beurt": {"type": "integer"}, "uitleg": {"type": "string"}},
@@ -63,6 +87,15 @@ VERSCHILLEN = {"type": "object", "properties": {
         "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"},
         "verschil": {"type": "string", "enum": ["ja", "nee"]}},
         "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
+# Alfabetisch: beurt, oud, reden, vervang_door -> eerst de reden, dan pas de nieuwe tekst.
+CORRECTIES = {"type": "object", "properties": {"correcties": {"type": "array", "items": {"type": "object", "properties": {
+    "beurt": {"type": "integer"}, "oud": {"type": "string"}, "reden": {"type": "string"},
+    "vervang_door": {"type": "string"}}, "required": ["beurt", "oud", "reden", "vervang_door"]}}},
+    "required": ["correcties"]}
+MELDINGEN = {"type": "object", "properties": {"meldingen": {"type": "array", "items": {"type": "object", "properties": {
+    "spreker": {"type": "string"}, "tolk": {"type": "string"}, "tolk_beurt": {"type": "integer"},
+    "verschil": {"type": "string"}}, "required": ["spreker", "tolk", "tolk_beurt", "verschil"]}}},
+    "required": ["meldingen"]}
 WEGING = {"type": "object", "properties": {"toelichting": {"type": "string"},
                                            "uitkomst": {"type": "string", "enum": ["terecht", "onterecht"]}},
           "required": ["toelichting", "uitkomst"]}
@@ -77,17 +110,17 @@ class Controle:
         self.afgebroken = 0      # vragen die vastliepen (afgekapte uitvoer)
         self._lock = threading.Lock()
 
-    def chat(self, system, user, fmt):
+    def chat(self, system, user, fmt, max_tokens=2000):
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         if self.api == "openai":
             # Zelfde veldvolgorde als Ollama (alfabetisch), anders verandert de redeneervolgorde van het model.
-            body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": 2000,
+            body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": max_tokens,
                     "response_format": {"type": "json_schema",
                                         "json_schema": {"name": "antwoord", "schema": alfabetisch(fmt)}}}
             pad, uit = "/v1/chat/completions", lambda r: r["choices"][0]["message"]["content"]
         else:
             body = {"model": self.model, "stream": False, "think": False, "format": fmt, "messages": messages,
-                    "options": {"temperature": 0, "num_ctx": self.ctx, "seed": 1, "num_predict": 2000}}
+                    "options": {"temperature": 0, "num_ctx": self.ctx, "seed": 1, "num_predict": max_tokens}}
             pad, uit = "/api/chat", lambda r: r["message"]["content"]
         req = urllib.request.Request(self.url + pad, json.dumps(body).encode(), {"Content-Type": "application/json"})
         return json.loads(uit(json.load(urllib.request.urlopen(req, timeout=3600))))
@@ -95,6 +128,35 @@ class Controle:
     def leesronde(self, beurten):
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
+
+    def herstel(self, beurten):
+        """Verkeerd verstane woorden herstellen. Geeft (herstelde beurten, correcties). Een correctie waarvan de oude tekst
+        niet letterlijk in de beurt staat, wordt niet toegepast (wel bewaard, met toegepast = False)."""
+        try:
+            out = self.chat(HERSTEL, transcript(beurten), CORRECTIES, max_tokens=6000)["correcties"]
+        except json.JSONDecodeError:
+            with self._lock:
+                self.afgebroken += 1
+            return beurten, []
+        nieuw = {b["n"]: dict(b) for b in beurten}
+        for c in out:
+            b = nieuw.get(c["beurt"])
+            c["toegepast"] = bool(b and c["oud"] and c["oud"] in b["text"])
+            if c["toegepast"]:
+                b["text"] = b["text"].replace(c["oud"], c["vervang_door"], 1)
+        return [nieuw[b["n"]] for b in beurten], out
+
+    def geheel(self, beurten):
+        """Het hele gehoor in één vraag: elke tolkbeurt tegen de beurt die hij vertaalt."""
+        try:
+            out = self.chat(GEHEEL, transcript(beurten), MELDINGEN, max_tokens=6000)["meldingen"]
+        except json.JSONDecodeError:
+            with self._lock:
+                self.afgebroken += 1
+            return []
+        tolk = {b["n"] for b in beurten if b["role"] == "tolk"}
+        return [{"tolk_beurt": m["tolk_beurt"], "wat": f"{m['verschil']} [{m['spreker']} | {m['tolk']}]"}
+                for m in out if m["tolk_beurt"] in tolk]
 
     def verschillen(self, beurten):
         """Eén vraag per tolkbeurt: wat klopt er niet? Gretig; 'wegen' houdt alleen de terechte over."""
