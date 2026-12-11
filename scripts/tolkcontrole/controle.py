@@ -44,11 +44,9 @@ WEGEN = ("Je beoordeelt of een melding over een tolk in een gehoor terecht is. E
          "verschil tussen wat de spreker zei en wat de tolk zei; zulke controles zoeken vaak spijkers op laag water. Je kent "
          "het hele gesprek. terecht = wie alleen de tolk hoort, krijgt een ander feit dan de spreker gaf, mist een feit of "
          "hoort er een bij; een ervaren tolk zou dit herstellen. onterecht = een gewone, gangbare vertaling in deze context; "
-         "synoniem, woordkeuze, toon, stijl, zinsbouw of woordenboekdetail; het feit staat elders in dezelfde tolkbeurt wel; "
-         "hetzelfde getal anders geschreven; of de melding steunt op eigen kennis in plaats van op de teksten. Alleen deze ene "
-         "tolkbeurt telt: het gesprek helpt je de woorden te begrijpen, maar een feit dat de tolk hier weglaat is weggelaten, "
-         "ook als het in een andere beurt wel genoemd wordt. Citeer in de toelichting eerst wat beide teksten over dit punt "
-         "zeggen, en geef dan de uitkomst.")
+         "synoniem, woordkeuze, toon, stijl, zinsbouw of woordenboekdetail; het feit staat elders in dezelfde tolkbeurt wel "
+         "(in een andere beurt telt niet); hetzelfde getal anders geschreven; of de melding steunt op eigen kennis in plaats "
+         "van op de teksten. Citeer in de toelichting eerst wat beide teksten over dit punt zeggen, en geef dan de uitkomst.")
 
 INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
