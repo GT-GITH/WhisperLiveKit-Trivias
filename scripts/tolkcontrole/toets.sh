@@ -3,14 +3,14 @@
 # Gebruik: sh toets.sh dev <run>   bekende gehoren, live, 6 tegelijk (hierop mag nog bijgesteld worden)
 #          sh toets.sh blind       pas als de methode vastligt: blind gehoor, 3 runs live (8 gehoren tegelijk), daarna
 #                                  achteraf op Whisper- en scripttekst en 1x de toetsparen
-# Vooraf: pod_setup.sh (model in /workspace/m235), /workspace/asr_beurten.json (asr_naar_beurten.py) en voor 'blind'
-# /workspace/paren_tr.jsonl (paren_maken.py). vLLM blijft na afloop draaien.
+# Vooraf: pod_setup.sh (model in /workspace/m235) en voor 'blind' /workspace/paren_tr.jsonl (paren_maken.py). De
+# Whisper-tekst staat in asr_beurten.json (asr_naar_beurten.py). vLLM blijft na afloop draaien.
 # Uitvoer: /workspace/toets/<fase>/run<N>, logboek toets.log, eind: KLAAR <fase>. Samenvatten: samenvatting.py.
 FASE=$1; RUN=${2:-1}
 REPO=/workspace/WhisperLiveKit-Trivias
 R=/workspace/toets
 ARGS="--api openai --url http://localhost:8000 --parallel 16"
-ASR="--tekst /workspace/asr_beurten.json"
+ASR="--tekst asr_beurten.json"
 BEKEND="gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar gehoor_tr_dienstweigeraar"
 BLIND=gehoor_tr_bedreigde_vrouw
 mkdir -p "$R"

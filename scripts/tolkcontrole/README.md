@@ -15,6 +15,7 @@ metingen laten zien dat het werkt, met de gemeten score erbij. Geen melding bete
 | `meting_gehoor.py` | Meten op een heel testgehoor (`tests/e2e/recipes/gehoor_tr_*.json`), varianten `fout` en `schoon`; achteraf of `live` (beurt voor beurt, vertraging per tolkbeurt); op scripttekst of met `--tekst` op Whisper-tekst. |
 | `schoon_recept.py` | Schone variant van een testgehoor, als tekst en als audio (voor de Whisper-tekst). |
 | `asr_naar_beurten.py` | Koppelt Whisper-segmenten (`tests/e2e/offline_refresh.py`, = Ververs-pad) aan de beurten. |
+| `asr_beurten.json` | Whisper-tekst per beurt van de vier testgehoren, fout en schoon (2026-12-11, large-v3, computerstemmen). |
 | `paren_maken.py` | Maakt ~680 korte Turks-Nederlandse testparen uit FLEURS met aangebrachte fouten (weglating zin/bijzin, getal) en ongewijzigde controles. |
 | `meting_paren.py` | Meten op die paren: per soort fout het aandeel gevonden, op ongewijzigde paren het aandeel meldingen. |
 | `pod_setup.sh` | Verse GPU-pod klaarzetten: vLLM (eigen venv), deze repo, modellen. |
@@ -37,13 +38,13 @@ G="gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar gehoor_tr_dienstweigeraar geh
 e2e-venv/bin/python tests/e2e/build_scenarios.py $G
 e2e-venv/bin/python scripts/tolkcontrole/schoon_recept.py $G
 .venv/bin/python tests/e2e/offline_refresh.py $G $(for g in $G; do echo ${g}_schoon; done) --out tolk_asr.json
-.venv/bin/python scripts/tolkcontrole/asr_naar_beurten.py tolk_asr.json /workspace/asr_beurten.json $G
+.venv/bin/python scripts/tolkcontrole/asr_naar_beurten.py tolk_asr.json scripts/tolkcontrole/asr_beurten.json $G
 # Model (GPU-pod): vLLM + meetketen
 sh scripts/tolkcontrole/pod_setup.sh QuantTrio/Qwen3-235B-A22B-Instruct-2507-AWQ=/workspace/m235
 python3 scripts/tolkcontrole/paren_maken.py --uit /workspace/paren_tr.jsonl --cache /workspace/fleurs
 sh scripts/tolkcontrole/toets.sh dev 1
 sh scripts/tolkcontrole/toets.sh blind
-python3 scripts/tolkcontrole/samenvatting.py /workspace/toets /workspace/asr_beurten.json --meldingen
+python3 scripts/tolkcontrole/samenvatting.py /workspace/toets scripts/tolkcontrole/asr_beurten.json --meldingen
 ```
 
 Beperkingen van de paren: het zijn nieuwsteksten (FLEURS), geen gehoren; een beurt kan twee onderwerpen bevatten;
