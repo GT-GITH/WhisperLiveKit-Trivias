@@ -6,7 +6,7 @@ Tekst: standaard de scripttekst; met --tekst de Whisper-tekst per beurt (asr_naa
 controleur hem in werkelijkheid krijgt.
 
 Methoden:
-  leesronde, kandidaten, oordeel : achteraf over het hele gehoor ('oordeel' gebruikt de opgeslagen 'kandidaten')
+  leesronde, direct, kandidaten, oordeel : achteraf over het hele gehoor ('oordeel' gebruikt de opgeslagen 'kandidaten')
   live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, kandidaten van dat beurtpaar,
                                    oordeel met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
 
@@ -110,7 +110,7 @@ def main():
                 elif m == "live":
                     res, r["vertraging"] = live(ctl, ts)
                 else:
-                    res = {"leesronde": ctl.leesronde, "kandidaten": ctl.kandidaten}[m](ts)
+                    res = {"leesronde": ctl.leesronde, "direct": ctl.direct, "kandidaten": ctl.kandidaten}[m](ts)
                 r.update({"sec": round(time.time() - t0), "meldingen": res,
                           "afgebroken": ctl.afgebroken, "zonder_citaat": ctl.zonder_citaat})
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")

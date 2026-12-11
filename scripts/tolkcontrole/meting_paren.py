@@ -22,6 +22,7 @@ def main():
     ap.add_argument("paren")
     ap.add_argument("model")
     ap.add_argument("--deel", default="dev")
+    ap.add_argument("--methode", choices=["driestaps", "direct"], default="driestaps")
     ap.add_argument("--richting", choices=["tr>nl", "nl>tr"], help="alleen deze richting")
     ap.add_argument("--max", type=int, default=0, help="alleen de eerste N paren (0 = alle)")
     ap.add_argument("--uit", default=".")
@@ -42,7 +43,8 @@ def main():
     if not regels:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                                 cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
-        regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit, "engels": a.engels}}]
+        regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit, "engels": a.engels,
+                                "methode": a.methode}}]
         open(uit, "w", encoding="utf-8").write(json.dumps(regels[0], ensure_ascii=False) + "\n")
     elif regels[0]["herkomst"]["prompt_versie"] != PROMPT_VERSIE:
         raise SystemExit(f"{uit} is gemaakt met andere prompts; verwijder het bestand of kies een andere --uit")
@@ -56,9 +58,9 @@ def main():
         beurten = [{"n": 1, "role": p["bron"]["role"], "lang": p["bron"]["lang"], "text": p["bron"]["text"]},
                    {"n": 2, "role": "tolk", "lang": p["tolk"]["lang"], "text": p["tolk"]["text"], "src": 1}]
         t0 = time.time()
-        kand = ctl.kandidaten(beurten)
+        kand = ctl.direct(beurten) if a.methode == "direct" else ctl.kandidaten(beurten)
         r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
-             "meldingen": ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1),
+             "meldingen": kand if a.methode == "direct" else ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1),
              "engels": {b["n"]: ctl.vertaald[b["text"]] for b in beurten if b["text"] in ctl.vertaald}}
         with lock:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

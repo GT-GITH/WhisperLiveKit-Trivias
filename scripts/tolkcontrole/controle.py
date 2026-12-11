@@ -5,6 +5,7 @@ Een gehoor is een lijst beurten: {"n": nr, "role": hoormedewerker|vreemdeling|to
 
 Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
+  direct     : één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet?
   kandidaten : stap 1 + 2. Per beurt de inhoudelijke punten, elk met letterlijk citaat uit die ene beurt
                (geen citaat in de beurt -> punt vervalt); elk punt los terugzoeken in de andere beurt. Een "ja"
                telt pas na controle door code: getallen moeten kloppen en het citaat moet uit de andere beurt komen.
@@ -31,6 +32,12 @@ Meld alleen inhoudelijke afwijkingen die voor de beslissing over een asielaanvra
 - naam: andere naam, plaats, organisatie
 - betekenis: de betekenis is anders of omgekeerd
 Citeer letterlijk uit de teksten. Geen afwijkingen: lege lijst."""
+
+DIRECT = ("Je krijgt wat een spreker zei en wat de tolk daarvan maakte, uit een gehoor. Wat klopt er niet aan de vertaling? "
+          "Loop in de analyse eerst alles langs wat de spreker zei en kijk of de tolk het ook zei, en daarna andersom: "
+          "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de inhoudelijke verschillen als "
+          "meldingen, met letterlijke citaten (leeg als het er niet staat). Andere woorden met dezelfde betekenis zijn geen "
+          "verschil. Klopt alles, dan is de lijst leeg.")
 
 INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
@@ -70,7 +77,7 @@ SYS_ENGELS = ("Vertaal de beurt uit een asielgehoor naar het Engels. Volledig en
               "een man of vrouw gaat, gebruik dan 'he/she'.")
 
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
-PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_OPNIEUW, SYS_JUDGE,
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_OPNIEUW, SYS_JUDGE,
                                           SYS_ENGELS]).encode()).hexdigest()[:12]
 
 AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
@@ -86,6 +93,11 @@ CHECK = {"type": "object", "properties": {"oordeel": {"type": "string", "enum": 
 OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
                                             "uitkomst": {"type": "string", "enum": ["echt", "vals"]}},
            "required": ["toelichting", "uitkomst"]}
+VERSCHILLEN = {"type": "object", "properties": {
+    "analyse": {"type": "string"},
+    "meldingen": {"type": "array", "items": {"type": "object", "properties": {
+        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"}},
+        "required": ["citaat_spreker", "citaat_tolk", "uitleg"]}}}, "required": ["analyse", "meldingen"]}
 ENGELS = {"type": "object", "properties": {"engels": {"type": "string"}}, "required": ["engels"]}
 
 
@@ -121,6 +133,25 @@ class Controle:
     def leesronde(self, beurten):
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
+
+    def direct(self, beurten):
+        beurten = self.met_engels(beurten)
+        by = {b["n"]: b for b in beurten}
+
+        def taak(t):
+            s = by[t["src"]]
+            try:
+                r = self.chat(DIRECT, f"Spreker ({LANG[s['lang']]}):\n{s['text']}{hulp(s)}\n\n"
+                                      f"Tolk ({LANG[t['lang']]}):\n{t['text']}{hulp(t)}", VERSCHILLEN)
+            except json.JSONDecodeError:
+                with self._lock:
+                    self.afgebroken += 1
+                return []
+            return [{"tolk_beurt": t["n"], "wat": f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]"}
+                    for m in r["meldingen"]]
+
+        taken = [t for t in beurten if t["role"] == "tolk" and t.get("src") in by]
+        return [m for ms in self._samen(taak, taken) for m in ms]
 
     def met_engels(self, beurten):
         """Beurten zoals de controle ze ziet, volgens self.engels. Zonder bruikbare vertaling blijft het origineel staan."""

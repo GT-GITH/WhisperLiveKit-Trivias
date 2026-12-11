@@ -3,11 +3,13 @@
 # Gebruik: sh proef_engels.sh dev <variant> [...]     start vLLM; ontwikkelparen tr>nl + dev-gehoor, 3 runs
 #          sh proef_engels.sh tijd <variant> [...]    vertraging, één paar tegelijk (server verder leeg)
 #          sh proef_engels.sh toets <variant> [...]   pas als de keuze vastligt: toetsparen en blind gehoor, 3 runs
+#          sh proef_engels.sh direct <variant> [...]  simpele aanpak (één vraag) op de ontwikkelset
 # Vooraf: pod_setup.sh (model in /workspace/m235) en paren_maken.py (/workspace/paren_tr.jsonl).
 # vLLM blijft na afloop draaien. Uitvoer: /workspace/engels/<fase>/<variant>/run<N>, logboek engels.log.
 FASE=$1; shift
-T=/workspace/WhisperLiveKit-Trivias/scripts/tolkcontrole
-REC=/workspace/WhisperLiveKit-Trivias/tests/e2e/recipes
+REPO=${REPO:-/workspace/WhisperLiveKit-Trivias}
+T=$REPO/scripts/tolkcontrole
+REC=$REPO/tests/e2e/recipes
 R=/workspace/engels
 ARGS="--api openai --url http://localhost:8000 --ctx 8192 --parallel 16"
 mkdir -p "$R"
@@ -32,9 +34,9 @@ paren() {  # paren <fase> <variant> <run> <opties>
   python3 meting_paren.py /workspace/paren_tr.jsonl q235 $ARGS --engels "$v" --uit "$uit" "$@" > "$uit/paren.out" 2>&1 \
     || log "MISLUKT paren $uit"
 }
-gehoor() {  # gehoor <fase> <variant> <run> <recept>
+gehoor() {  # gehoor <fase> <variant> <run> <recept> [methode]
   uit=$R/$1/$2/run$3; mkdir -p "$uit"
-  python3 meting_gehoor.py "$REC/$4.json" q235 $ARGS --engels "$2" --uit "$uit" > "$uit/$4.out" 2>&1 \
+  python3 meting_gehoor.py "$REC/$4.json" q235 ${5:-} $ARGS --engels "$2" --uit "$uit" > "$uit/$4.out" 2>&1 \
     || log "MISLUKT gehoor $uit"
 }
 
@@ -58,6 +60,18 @@ toets)
       gehoor toets $v $run gehoor_tr_ontslagen_leraar & P="$P $!"
     done; wait $P
     log "toets run $run klaar"
+  done ;;
+direct)
+  # De simpele aanpak: één vraag per tolkbeurt; plus het hele gehoor in één keer (leesronde).
+  for run in 1 2 3; do
+    P=""
+    for v in "$@"; do
+      paren direct $v $run --methode direct --richting 'tr>nl' --tegelijk 12 & P="$P $!"
+      gehoor direct $v $run gehoor_tr_alevitisch direct & P="$P $!"
+    done
+    gehoor leesronde nee $run gehoor_tr_alevitisch leesronde & P="$P $!"
+    wait $P
+    log "direct run $run klaar"
   done ;;
 esac
 log "KLAAR $FASE"
