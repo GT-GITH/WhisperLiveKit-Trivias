@@ -3,7 +3,7 @@
 # Gebruik: sh proef_engels.sh dev <variant> [...]     start vLLM; ontwikkelparen tr>nl + dev-gehoor, 3 runs
 #          sh proef_engels.sh tijd <variant> [...]    vertraging, één paar tegelijk (server verder leeg)
 #          sh proef_engels.sh toets <variant> [...]   pas als de keuze vastligt: toetsparen en blind gehoor, 3 runs
-#          sh proef_engels.sh direct <variant> [...]  simpele aanpak (één vraag) op de ontwikkelset
+#          sh proef_engels.sh tweestaps                één vraag + wegen, op de ontwikkelset (2 runs) en live
 # Vooraf: pod_setup.sh (model in /workspace/m235) en paren_maken.py (/workspace/paren_tr.jsonl).
 # vLLM blijft na afloop draaien. Uitvoer: /workspace/engels/<fase>/<variant>/run<N>, logboek engels.log.
 FASE=$1; shift
@@ -47,8 +47,8 @@ dev)
   for run in 1 2 3; do
     P=""
     for v in "$@"; do
-      paren dev $v $run --richting 'tr>nl' --tegelijk 25 & P="$P $!"
-      gehoor dev $v $run gehoor_tr_alevitisch & P="$P $!"
+      paren dev $v $run --methode driestaps --richting 'tr>nl' --tegelijk 25 & P="$P $!"
+      gehoor dev $v $run gehoor_tr_alevitisch "kandidaten oordeel" & P="$P $!"
     done; wait $P
     log "dev run $run klaar"
   done ;;
@@ -61,17 +61,13 @@ toets)
     done; wait $P
     log "toets run $run klaar"
   done ;;
-direct)
-  # De simpele aanpak: één vraag per tolkbeurt; plus het hele gehoor in één keer (leesronde).
-  for run in 1 2 3; do
-    P=""
-    for v in "$@"; do
-      paren direct $v $run --methode direct --richting 'tr>nl' --tegelijk 12 & P="$P $!"
-      gehoor direct $v $run gehoor_tr_alevitisch direct & P="$P $!"
-    done
-    gehoor leesronde nee $run gehoor_tr_alevitisch leesronde & P="$P $!"
-    wait $P
-    log "direct run $run klaar"
-  done ;;
+tweestaps)
+  # Eén vraag per tolkbeurt + getallen tellen, daarna wegen met het gehoor als context. Laatst: live, voor de vertraging.
+  for run in 1 2; do
+    paren tweestaps nee $run --methode tweestaps --richting 'tr>nl' --tegelijk 30 & P=$!
+    gehoor tweestaps nee $run gehoor_tr_alevitisch "verschillen wegen"; wait $P
+    log "tweestaps run $run klaar"
+  done
+  gehoor live nee 1 gehoor_tr_alevitisch live ;;
 esac
 log "KLAAR $FASE"

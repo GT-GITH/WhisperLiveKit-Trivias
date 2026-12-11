@@ -6,9 +6,10 @@ Tekst: standaard de scripttekst; met --tekst de Whisper-tekst per beurt (asr_naa
 controleur hem in werkelijkheid krijgt.
 
 Methoden:
-  leesronde, direct, kandidaten, oordeel : achteraf over het hele gehoor ('oordeel' gebruikt de opgeslagen 'kandidaten')
-  live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, kandidaten van dat beurtpaar,
-                                   oordeel met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
+  leesronde, verschillen, wegen, kandidaten, oordeel : achteraf over het hele gehoor
+                                   ('wegen' gebruikt de opgeslagen 'verschillen', 'oordeel' de 'kandidaten')
+  live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, verschillen van dat beurtpaar,
+                                   wegen met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
 
 Gebruik:
   python scripts/tolkcontrole/meting_gehoor.py <recept.json> <model> [methode ...] [--tekst asr_beurten.json]
@@ -56,7 +57,7 @@ def live(ctl, ts):
         if t["role"] != "tolk" or t.get("src") not in by:
             continue
         t0 = time.time()
-        meldingen += ctl.oordeel(ts[:i + 1], ctl.kandidaten([by[t["src"]], t]))
+        meldingen += ctl.wegen(ts[:i + 1], ctl.verschillen([by[t["src"]], t]))
         vertraging.append(round(time.time() - t0, 1))
     return meldingen, vertraging
 
@@ -65,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("recept")
     ap.add_argument("model")
-    ap.add_argument("methoden", nargs="*", default=["kandidaten", "oordeel"])
+    ap.add_argument("methoden", nargs="*", default=["verschillen", "wegen"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
@@ -103,14 +104,15 @@ def main():
                 ts = variant(beurten, naam, v, asr)
                 t0, ctl.afgebroken, ctl.zonder_citaat = time.time(), 0, 0
                 r = {"methode": m, "variant": v}
-                if m == "oordeel":
-                    if ("kandidaten", v) not in klaar:
-                        raise SystemExit("eerst 'kandidaten' draaien")
-                    res = ctl.oordeel(ts, klaar[("kandidaten", v)]["meldingen"])
+                if m in ("oordeel", "wegen"):
+                    vorige = {"oordeel": "kandidaten", "wegen": "verschillen"}[m]
+                    if (vorige, v) not in klaar:
+                        raise SystemExit(f"eerst '{vorige}' draaien")
+                    res = getattr(ctl, m)(ts, klaar[(vorige, v)]["meldingen"])
                 elif m == "live":
                     res, r["vertraging"] = live(ctl, ts)
                 else:
-                    res = {"leesronde": ctl.leesronde, "direct": ctl.direct, "kandidaten": ctl.kandidaten}[m](ts)
+                    res = {"leesronde": ctl.leesronde, "verschillen": ctl.verschillen, "kandidaten": ctl.kandidaten}[m](ts)
                 r.update({"sec": round(time.time() - t0), "meldingen": res,
                           "afgebroken": ctl.afgebroken, "zonder_citaat": ctl.zonder_citaat})
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")

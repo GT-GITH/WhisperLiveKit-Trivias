@@ -5,7 +5,8 @@ Een gehoor is een lijst beurten: {"n": nr, "role": hoormedewerker|vreemdeling|to
 
 Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
-  direct     : één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet?
+  verschillen: één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet? Plus getallen tellen.
+  wegen      : elk verschil apart beoordelen met het gehoor als context; alleen de terechte blijven over.
   kandidaten : stap 1 + 2. Per beurt de inhoudelijke punten, elk met letterlijk citaat uit die ene beurt
                (geen citaat in de beurt -> punt vervalt); elk punt los terugzoeken in de andere beurt. Een "ja"
                telt pas na controle door code: getallen moeten kloppen en het citaat moet uit de andere beurt komen.
@@ -35,11 +36,17 @@ Citeer letterlijk uit de teksten. Geen afwijkingen: lege lijst."""
 
 DIRECT = ("Je krijgt wat een spreker zei en wat de tolk daarvan maakte, uit een gehoor. Wat klopt er niet aan de vertaling? "
           "Loop in de analyse eerst alles langs wat de spreker zei en kijk of de tolk het ook zei, en daarna andersom: "
-          "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de verschillen als meldingen, met "
-          "letterlijke citaten (leeg als het er niet staat), uitleg, en hoe groot het verschil is. 'groot' = wie alleen de "
-          "tolk hoort, mist een feit, hoort een feit dat niet gezegd is, of begrijpt een feit verkeerd (wie, wat, waar, "
-          "wanneer, hoeveel, waarom, wel of niet, hoe ernstig). 'klein' = nuance, toon, stijl of woordkeuze; het feit blijft "
-          "hetzelfde. 'geen' = bij nader inzien hetzelfde. Klopt alles, dan is de lijst leeg.")
+          "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de inhoudelijke verschillen als "
+          "meldingen, met letterlijke citaten (leeg als het er niet staat). Andere woorden met dezelfde betekenis zijn geen "
+          "verschil. Klopt alles, dan is de lijst leeg.")
+
+WEGEN = ("Je beoordeelt of een melding over een tolk in een gehoor terecht is. Een eerste, overijverige controle vond een "
+         "verschil tussen wat de spreker zei en wat de tolk zei; zulke controles zoeken vaak spijkers op laag water. Je kent "
+         "het hele gesprek. terecht = wie alleen de tolk hoort, krijgt een ander feit dan de spreker gaf, mist een feit of "
+         "hoort er een bij; een ervaren tolk zou dit herstellen. onterecht = een gewone, gangbare vertaling in deze context; "
+         "synoniem, woordkeuze, toon, stijl, zinsbouw of woordenboekdetail; het feit staat elders in de tolkbeurt wel; "
+         "hetzelfde getal anders geschreven; of de melding steunt op eigen kennis in plaats van op de teksten. Citeer in de "
+         "toelichting eerst wat beide teksten over dit punt zeggen, en geef dan de uitkomst.")
 
 INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
@@ -79,7 +86,7 @@ SYS_ENGELS = ("Vertaal de beurt uit een asielgehoor naar het Engels. Volledig en
               "een man of vrouw gaat, gebruik dan 'he/she'.")
 
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
-PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_OPNIEUW, SYS_JUDGE,
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, WEGEN, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_OPNIEUW, SYS_JUDGE,
                                           SYS_ENGELS]).encode()).hexdigest()[:12]
 
 AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
@@ -98,9 +105,11 @@ OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
 VERSCHILLEN = {"type": "object", "properties": {
     "analyse": {"type": "string"},
     "meldingen": {"type": "array", "items": {"type": "object", "properties": {
-        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"},
-        "verschil": {"type": "string", "enum": ["geen", "klein", "groot"]}},
-        "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
+        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"}},
+        "required": ["citaat_spreker", "citaat_tolk", "uitleg"]}}}, "required": ["analyse", "meldingen"]}
+WEGING = {"type": "object", "properties": {"toelichting": {"type": "string"},
+                                           "uitkomst": {"type": "string", "enum": ["terecht", "onterecht"]}},
+          "required": ["toelichting", "uitkomst"]}
 ENGELS = {"type": "object", "properties": {"engels": {"type": "string"}}, "required": ["engels"]}
 
 
@@ -137,29 +146,46 @@ class Controle:
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
 
-    def direct(self, beurten):
-        return [v for v in self.verschillen(beurten) if v["verschil"] == "groot"]
-
     def verschillen(self, beurten):
-        """Alle verschillen per tolkbeurt uit één vraag, met hoe groot ze zijn (geen, klein, groot)."""
-        beurten = self.met_engels(beurten)
+        """Eén vraag per tolkbeurt: wat klopt er niet? Gretig; 'wegen' houdt alleen de terechte over."""
         by = {b["n"]: b for b in beurten}
 
         def taak(t):
             s = by[t["src"]]
+            # Getallen telt code na (het model ziet soms een ander jaartal over het hoofd).
+            a, b = getallen(s["text"]), getallen(t["text"])
+            uit = [f"Getal {g} staat bij de spreker, niet bij de tolk." for g in sorted(a - b)]
+            uit += [f"Getal {g} staat bij de tolk, niet bij de spreker." for g in sorted(b - a)]
             try:
-                r = self.chat(DIRECT, f"Spreker ({LANG[s['lang']]}):\n{s['text']}{hulp(s)}\n\n"
-                                      f"Tolk ({LANG[t['lang']]}):\n{t['text']}{hulp(t)}", VERSCHILLEN)
+                r = self.chat(DIRECT, f"Spreker ({LANG[s['lang']]}):\n{s['text']}\n\n"
+                                      f"Tolk ({LANG[t['lang']]}):\n{t['text']}", VERSCHILLEN)
+                uit += [f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]" for m in r["meldingen"]]
             except json.JSONDecodeError:
                 with self._lock:
                     self.afgebroken += 1
-                return []
-            return [{"tolk_beurt": t["n"], "wat": f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]",
-                     "verschil": m["verschil"]}
-                    for m in r["meldingen"]]
+            return [{"tolk_beurt": t["n"], "wat": w} for w in uit]
 
         taken = [t for t in beurten if t["role"] == "tolk" and t.get("src") in by]
         return [m for ms in self._samen(taak, taken) for m in ms]
+
+    def wegen(self, beurten, verschillen):
+        """Elk verschil apart wegen met het gesprek als context; alleen de terechte blijven over."""
+        by = {b["n"]: b for b in beurten}
+
+        def taak(v):
+            t = by[v["tolk_beurt"]]
+            s = by[t["src"]]
+            try:
+                r = self.chat(WEGEN, f"Het gesprek:\n{transcript(beurten)}\n\nTolkbeurt {t['n']} vertaalt beurt {s['n']}.\n"
+                                     f"Spreker ({LANG[s['lang']]}): {s['text']}\nTolk ({LANG[t['lang']]}): {t['text']}\n\n"
+                                     f"Melding: {v['wat']}", WEGING)
+            except json.JSONDecodeError:
+                # Afgekapt: de melding blijft staan, niet stil laten vallen.
+                r = {"uitkomst": "terecht", "toelichting": "NIET GEWOGEN (afgekapt)"}
+            if r["uitkomst"] == "terecht":
+                return {"tolk_beurt": t["n"], "wat": f"{v['wat']} -- {r['toelichting']}"}
+
+        return [m for m in self._samen(taak, verschillen) if m]
 
     def met_engels(self, beurten):
         """Beurten zoals de controle ze ziet, volgens self.engels. Zonder bruikbare vertaling blijft het origineel staan."""
