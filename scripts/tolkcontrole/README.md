@@ -233,3 +233,15 @@ Dev, tr>nl. Let op: op deze set is de methode ook ontwikkeld; de **blinde toets 
 - Het hele gehoor in één keer (leesronde, 235B, 2 runs): 6/8 en 6/8, 0 vals.
 
 Kosten: ~86 min 2x A100 SXM ($4,38/u), ~$6,30. Pod verwijderd.
+
+### Blinde toets tweestaps (vooraf vastgelegd op 2026-12-11, vóór de eerste uitslag)
+
+Werkwijze: wegen-prompt aangepast (alleen deze tolkbeurt telt), eerst controle op de ontwikkelset, daarna ligt de methode vast.
+Geslaagd als alles klopt, op scripttekst:
+1. `gehoor_tr_ontslagen_leraar`: gemiddeld >= 6/8 over 3 runs, zowel live als achteraf;
+2. <= 1 valse melding per uur gehoor (streng: elke melding buiten de geplante fouten, fout + schoon);
+3. toetsparen: elke soort fout >= 80%, in beide richtingen (16-17 paren per soort, dus grof: één paar = 6%);
+4. vertraging live p90 <= 30 s, ook met 4 en 8 gehoren tegelijk.
+
+Alleen gerapporteerd: de ongewijzigde paren, dev nl>tr, en `gehoor_tr_dienstweigeraar` (7 fouten, nog nooit voor de controle
+gebruikt). De leraar is eerder wel gemeten met oudere methoden, maar niet gebruikt om op af te stellen.

@@ -26,7 +26,7 @@ import subprocess
 import time
 
 from controle import PROMPT_VERSIE, Controle
-from schoon_recept import SCHOON_EXTRA, correct
+from schoon_recept import schone_tekst
 
 
 def laad(recept):
@@ -42,9 +42,7 @@ def variant(beurten, naam, v, asr):
         if asr:
             b["text"] = asr[v][str(b["n"])]
         elif v == "schoon":
-            if b["err"]:
-                b["text"] = correct(b["err"]["note"])
-            b["text"] = SCHOON_EXTRA.get(naam, {}).get(b["n"], b["text"])
+            b["text"] = schone_tekst(naam, b["n"], b["text"], b["err"])
         out.append(b)
     return out
 
