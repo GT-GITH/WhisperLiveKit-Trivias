@@ -203,3 +203,33 @@ proberen: bij een verkeerd citaat stap 2 opnieuw vragen. Beide
 zitten sindsdien in `controle.py` (`zoek_terug`); de variant `alleen` is verwijderd.
 
 Kosten: 77 min 2x A100 SXM ($4,38/u), ~$5,60. Pod verwijderd.
+
+### Tweestaps: één vraag per tolkbeurt, daarna wegen (2026-12-11 middag, vLLM, 2x A100 80GB, commit 22884be)
+
+Aanleiding: "waarom ziet ChatGPT inconsistenties vanzelf?". De simpele aanpak was met 235B nooit gemeten. Methode:
+`verschillen` (één vraag: dit zei de spreker, dit zei de tolk, wat klopt er niet; eerst vrij redeneren; code telt de
+getallen na) en `wegen` (elk verschil apart, met het gesprek als context: ander feit of alleen woordkeuze?).
+
+Dev, tr>nl. Let op: op deze set is de methode ook ontwikkeld; de **blinde toets is nog niet gedraaid**.
+
+| | driestaps (ochtend) | driestaps + codecontrole | idem + Engels | tweestaps (2 runs) |
+|---|---|---|---|---|
+| weglating_zin (61) | 69% | 90% | 92% | **95 / 92%** |
+| weglating_bijzin (61) | 61% | 64% | 77% | **89 / 90%** |
+| getal (61) | 82% | 98% | 100% | **95 / 97%** |
+| schoon, melding (60) | 21% | 22% | 33% | 58 / 62% |
+| dev-gehoor gevonden | - | 8/8 | 8/8 | 7/8, 7/8; live 8/8 |
+| dev-gehoor vals (fout / schoon) | - | 3 / 3 | 1 / 3 | **0 / 0**, 0 / 0; live 0 / niet gemeten |
+
+- Vertraging live, 1 gehoor: mediaan 6,9 s, p90 14 s, max 21 s (41 tolkbeurten). Meer gehoren tegelijk: niet gemeten.
+- "Schoon" bij de paren is geen zuivere maat: de FLEURS-vertalingen bevatten echte fouten (archipel -> "schiereiland",
+  "tweede ronde" -> "hertelling", kilometers -> "mijlen", vruchtensap weggelaten). Nagelezen in de voorproef: naar schatting
+  de helft echt, de helft muggenzifterij (eigen inschatting, geen vertaler).
+- Gemist F6 (arrestatie van de broer): `verschillen` zag hem in beide runs, `wegen` gooide hem weg. Bij navraag bleek één
+  reden: "het feit staat elders in het gesprek al" (en dat was niet eens zo; het model verwees naar de beurt zelf).
+  Te verbeteren in de wegen-prompt: alleen deze tolkbeurt telt.
+- Zonder wegen meldt de eerste vraag op ~90% van de schone paren iets. Het model laten kiezen tussen geen/klein/groot verschil
+  werkte slechter dan apart wegen (bijzin 75% na wegen).
+- Het hele gehoor in één keer (leesronde, 235B, 2 runs): 6/8 en 6/8, 0 vals.
+
+Kosten: ~86 min 2x A100 SXM ($4,38/u), ~$6,30. Pod verwijderd.
