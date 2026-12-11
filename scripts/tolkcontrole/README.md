@@ -270,8 +270,8 @@ Alleen gerapporteerd: dienstweigeraar live 7, 7, 7 van 7 en achteraf 7, 7, 7 van
 dus ~5 per uur). Ongewijzigde paren met een melding: tr>nl 31%, nl>tr 59%. Dev nl>tr is niet gedraaid (kosten).
 
 Nagelezen (mens noch vertaler, eigen oordeel):
-- De meldingen op de beurten met een geplante fout gaan over die fout. Uitzondering: dienstweigeraar F4 achteraf, run 1
-  (melding begint met "Geen inhoudelijk verschil").
+- De meldingen op de beurten met een geplante fout gaan over die fout. Bij dienstweigeraar F4 achteraf, run 1, staat
+  dat pas in de toelichting van het wegen; de melding zelf begint met "Geen inhoudelijk verschil".
 - De 14 valse meldingen zitten in 7 beurten en komen deels elke run terug: woordnuance ("daarom", "dan", "ook", "aangevraagd",
   "identiteitscontrole", "nader gehoor"), verkeerd lezen door het model ("bakaya" als "bakkal"; "dört" als drie), en één
   verdedigbare ("yakalandım", gepakt, ontbreekt in onze eigen schone tekst).
