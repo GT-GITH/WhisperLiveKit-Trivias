@@ -236,7 +236,15 @@ Kosten: ~86 min 2x A100 SXM ($4,38/u), ~$6,30. Pod verwijderd.
 
 ### Blinde toets tweestaps (vooraf vastgelegd op 2026-12-11, vóór de eerste uitslag)
 
-Werkwijze: wegen-prompt aangepast (alleen deze tolkbeurt telt), eerst controle op de ontwikkelset, daarna ligt de methode vast.
+Methode: ongewijzigd (prompts daec955a8c0e). Twee varianten van de wegen-prompt ("een feit in een andere beurt telt niet", tegen
+het missen van F6) vielen vooraf af op het dev-gehoor. Zelfde opgeslagen verschillen, 6 runs per variant, samen 1,6 uur gehoor:
+
+| wegen-prompt | gevonden | vals |
+|---|---|---|
+| **ongewijzigd** | 5x 8/8, 1x 7/8 | **2** |
+| korte toevoeging | 6x 8/8 | 4 |
+| lange toevoeging | 6x 8/8 | 7 |
+
 Geslaagd als alles klopt, op scripttekst:
 1. `gehoor_tr_ontslagen_leraar`: gemiddeld >= 6/8 over 3 runs, zowel live als achteraf;
 2. <= 1 valse melding per uur gehoor (streng: elke melding buiten de geplante fouten, fout + schoon);
