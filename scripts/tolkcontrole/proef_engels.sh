@@ -44,19 +44,19 @@ dev)
   for v in nee naast alleen; do paren tijd $v 1 --richting 'tr>nl' --max 24 --tegelijk 1; done; log "tijd klaar"
   for run in 1 2 3; do
     P=""
-    for v in nee naast alleen; do paren dev $v $run --richting 'tr>nl' & P="$P $!"; done; wait $P
+    for v in nee naast alleen; do paren dev $v $run --richting 'tr>nl' --tegelijk 20 & P="$P $!"; done; wait $P
     log "dev run $run klaar"
   done ;;
 nltr)
   for run in 1 2 3; do
     P=""
-    for v in "$@"; do paren nltr $v $run --richting 'nl>tr' --max 120 & P="$P $!"; done; wait $P
+    for v in "$@"; do paren nltr $v $run --richting 'nl>tr' --max 120 --tegelijk 20 & P="$P $!"; done; wait $P
   done ;;
 toets)
   for run in 1 2 3; do
     P=""
     for v in "$@"; do
-      paren toets $v $run --deel toets & P="$P $!"
+      paren toets $v $run --deel toets --tegelijk 20 & P="$P $!"
       gehoor toets $v $run gehoor_tr_ontslagen_leraar & P="$P $!"
     done; wait $P
     log "toets run $run klaar"
