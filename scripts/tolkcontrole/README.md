@@ -19,7 +19,7 @@ metingen laten zien dat het werkt, met de gemeten score erbij. Geen melding bete
 | `meting_paren.py` | Meten op die paren: per soort fout het aandeel gevonden, op schone paren het aandeel valse meldingen. |
 | `pod_setup.sh` | Verse GPU-pod klaarzetten: vLLM (eigen venv), deze repo, modellen. |
 | `fase_a.sh` | De hele meetketen voor één model op vLLM (live 1/4/8 gehoren, achteraf 3 runs, paren 3 runs). |
-| `proef_engels.sh` | Proef: Engels als tussentaal (`--engels naast` of `alleen`) tegen de gewone controle. |
+| `proef_engels.sh` | Meet de controle zonder en met Engelse hulpvertaling (`--engels naast`): dev, tijd, toets. |
 | `vergelijk_paren.py` | Vergelijkt varianten paar voor paar (erbij / weg, tekentoets). |
 | `samenvatting.py` | Vat `fase_a.sh`-uitvoer samen en toetst aan de criteria (`features/tolk-kwaliteit.md`). |
 
@@ -199,6 +199,7 @@ gevolgd door stap 3, één keer nagerekend op dezelfde dev-paren:
 
 De getalregel is dus bijna gratis winst. De citaatregel wijst de oorzaak aan maar is zo niet bruikbaar: het verkeerde
 citaat komt op schone paren ook voor, en stap 3 laat die door, soms met de toelichting dat de vertaling klopt. Nog te
-proberen: bij een verkeerd citaat stap 2 opnieuw vragen. Niets hiervan zit al in `controle.py`.
+proberen: bij een verkeerd citaat stap 2 opnieuw vragen. Beide
+zitten sindsdien in `controle.py` (`zoek_terug`); de variant `alleen` is verwijderd.
 
 Kosten: 77 min 2x A100 SXM ($4,38/u), ~$5,60. Pod verwijderd.

@@ -6,7 +6,8 @@ Een gehoor is een lijst beurten: {"n": nr, "role": hoormedewerker|vreemdeling|to
 Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
   kandidaten : stap 1 + 2. Per beurt de inhoudelijke punten, elk met letterlijk citaat uit die ene beurt
-               (geen citaat in de beurt -> punt vervalt); elk punt los terugzoeken in de andere beurt.
+               (geen citaat in de beurt -> punt vervalt); elk punt los terugzoeken in de andere beurt. Een "ja"
+               telt pas na controle door code: getallen moeten kloppen en het citaat moet uit de andere beurt komen.
   oordeel    : stap 3. Elke kandidaat apart beoordelen met het hele gehoor als context.
 
 Het taalmodel draait on-prem via Ollama (/api/chat met JSON-schema).
@@ -18,7 +19,7 @@ import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch", "en": "Engels"}
+LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch"}
 
 LEESRONDE = """Je bent controleur van de tolkkwaliteit bij een gehoor van de Nederlandse immigratiedienst (IND).
 Je krijgt wat een spreker zei en wat de tolk daarvan maakte. Beide teksten komen uit automatische
@@ -57,13 +58,20 @@ SYS_JUDGE = ("Je controleert een tolk in een asielgehoor en kent het hele gespre
              "niet met de beurt waar het uit komt, dan is het altijd vals; dan vergiste de eerste controle zich, niet de "
              "tolk. Geef eerst de toelichting met citaten uit beide beurten, daarna de uitkomst.")
 
-# Proef 2026-12-11: Engels als tussentaal. De vertaler ziet alleen die ene beurt, nooit de tolkbeurt ernaast.
+# Zelfde vraag als SYS_CHECK, maar met alleen de andere tekst in beeld: citeren uit de verkeerde tekst kan dan niet.
+SYS_OPNIEUW = ("Je krijgt één tekst uit een asielgehoor en één inhoudelijk punt. Staat dat punt inhoudelijk in de tekst? "
+               "Andere woorden met dezelfde betekenis tellen als ja; een vraag telt als ja als de tekst hetzelfde vraagt. "
+               "Een zwakkere, sterkere of andere inhoud is deels of nee. Geef het citaat uit de tekst waarop je je "
+               "oordeel baseert (leeg als het er niet in staat).")
+
+# Engelse hulpvertaling (engels='naast'). De vertaler ziet alleen die ene beurt, nooit de tolkbeurt ernaast.
 SYS_ENGELS = ("Vertaal de beurt uit een asielgehoor naar het Engels. Volledig en letterlijk: laat niets weg, voeg niets "
               "toe, verzacht niets. Getallen, data en namen precies overnemen. Is in de brontaal niet te zien of het om "
               "een man of vrouw gaat, gebruik dan 'he/she'.")
 
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
-PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_JUDGE]).encode()).hexdigest()[:12]
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_OPNIEUW, SYS_JUDGE,
+                                          SYS_ENGELS]).encode()).hexdigest()[:12]
 
 AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
     "soort": {"type": "string"}, "tolk_beurt": {"type": "integer"}, "uitleg": {"type": "string"}},
@@ -85,12 +93,13 @@ class Controle:
     # Eén vaste contextgrootte voor alle vragen: een andere num_ctx laat Ollama het hele model opnieuw laden.
     # 'parallel' vragen tegelijk; de Ollama-server moet minstens zoveel slots hebben (OLLAMA_NUM_PARALLEL).
     # api 'ollama' (/api/chat) of 'openai' (/v1/chat/completions, bijv. vLLM).
-    # engels: 'nee'; 'naast' = niet-Nederlandse beurt met Engelse hulpvertaling erbij; 'alleen' = Engels i.p.v. het origineel.
+    # engels 'naast': bij elke niet-Nederlandse beurt staat een Engelse hulpvertaling.
     def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama", engels="nee"):
         self.model, self.url, self.ctx, self.parallel, self.api = model, url.rstrip("/"), ctx, parallel, api
         self.engels = engels
         self.vertaald = {}      # tekst -> Engelse vertaling
         self.afgebroken = 0      # extracties of controles die vastliepen (afgekapte uitvoer)
+        self.opnieuw = 0         # "ja" met een citaat uit de verkeerde tekst: opnieuw gevraagd
         self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
         self._lock = threading.Lock()
 
@@ -133,7 +142,7 @@ class Controle:
         for b in beurten:
             en = self.vertaald.get(b["text"]) if b["lang"] != "nl" else None
             if en:
-                b = {**b, "text": en, "lang": "en"} if self.engels == "alleen" else {**b, "hulp": en}
+                b = {**b, "hulp": en}
             out.append(b)
         return out
 
@@ -162,6 +171,18 @@ class Controle:
                                     f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}{hulp(t)}\n\n"
                                     f"Punt (uit de {'beurt' if uit_beurt else 'vertaling'}):\n{punt}", CHECK)
 
+    def zoek_terug(self, s, t, uit_beurt, punt):
+        """Stap 2 met controle door code: een "ja" geldt alleen als de getallen kloppen en het citaat uit de andere tekst komt."""
+        eigen, ander = (s, t) if uit_beurt else (t, s)
+        c = self.controleer(s, t, uit_beurt, punt)
+        if c["oordeel"] == "ja" and not uit_andere_tekst(c["citaat"], eigen, ander):
+            with self._lock:
+                self.opnieuw += 1
+            c = self.chat(SYS_OPNIEUW, f"Tekst ({LANG[ander['lang']]}):\n{ander['text']}{hulp(ander)}\n\nPunt:\n{punt}", CHECK)
+        if c["oordeel"] == "ja" and (getallen(punt) & getallen(eigen["text"])) - getallen(ander["text"]):
+            c = {**c, "oordeel": "ander getal"}
+        return c
+
     def kandidaten(self, beurten):
         beurten = self.met_engels(beurten)
         by = {b["n"]: b for b in beurten}
@@ -174,7 +195,7 @@ class Controle:
             out = []
             for punt in self.punten(herkomst):
                 try:
-                    c = self.controleer(s, t, herkomst is s, punt)
+                    c = self.zoek_terug(s, t, herkomst is s, punt)
                 except json.JSONDecodeError:
                     # Afgekapte controle: het punt blijft kandidaat (gezien op 2026-12-10 bij qwen3-30b-awq).
                     with self._lock:
@@ -224,6 +245,18 @@ def alfabetisch(schema):
 
 def norm(x):
     return re.sub(r"[^\w]+", " ", x.casefold()).strip()
+
+
+def getallen(x):
+    """Getallen in cijfers, zonder duizendtalscheiding (1.000 = 1,000 = 1000). Uitgeschreven getallen tellen niet mee."""
+    return set(re.findall(r"\d+", re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", x)))
+
+
+def uit_andere_tekst(citaat, eigen, ander):
+    """Komt het citaat uit de andere tekst (letterlijk, of meer woorden daaruit dan uit de eigen tekst)?"""
+    c, teksten = norm(citaat), [norm(b["text"] + " " + b.get("hulp", "")) for b in (eigen, ander)]
+    in_eigen, in_ander = (sum(w in tekst.split() for w in c.split()) for tekst in teksten)
+    return bool(c) and (c in teksten[1] or in_ander > in_eigen)
 
 
 def transcript(beurten):

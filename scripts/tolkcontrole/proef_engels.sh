@@ -1,8 +1,8 @@
 #!/bin/sh
-# Proef: helpt Engels als tussentaal bij Turks -> Nederlands? Drie varianten (nee / naast / alleen, zie controle.py).
-# Gebruik: sh proef_engels.sh dev                        start vLLM en meet de ontwikkelset (3 runs per variant)
-#          sh proef_engels.sh toets <variant> [...]      pas als de keuze vastligt: toetsparen en blind gehoor
-#          sh proef_engels.sh nltr <variant> [...]       controle andere richting (dev)
+# Meet de driestapscontrole (met controle door code) zonder en met Engelse hulpvertaling (nee / naast, zie controle.py).
+# Gebruik: sh proef_engels.sh dev <variant> [...]     start vLLM; ontwikkelparen tr>nl + dev-gehoor, 3 runs
+#          sh proef_engels.sh tijd <variant> [...]    vertraging, één paar tegelijk (server verder leeg)
+#          sh proef_engels.sh toets <variant> [...]   pas als de keuze vastligt: toetsparen en blind gehoor, 3 runs
 # Vooraf: pod_setup.sh (model in /workspace/m235) en paren_maken.py (/workspace/paren_tr.jsonl).
 # vLLM blijft na afloop draaien. Uitvoer: /workspace/engels/<fase>/<variant>/run<N>, logboek engels.log.
 FASE=$1; shift
@@ -39,24 +39,22 @@ gehoor() {  # gehoor <fase> <variant> <run> <recept>
 }
 
 case $FASE in
+tijd)
+  for v in "$@"; do paren tijd $v 1 --richting 'tr>nl' --max 24 --tegelijk 1; done ;;
 dev)
-  # Vertraging eerst, één paar tegelijk; daarna alles parallel (tijden daarvan zijn onder belasting).
-  for v in nee naast alleen; do paren tijd $v 1 --richting 'tr>nl' --max 24 --tegelijk 1; done; log "tijd klaar"
   for run in 1 2 3; do
     P=""
-    for v in nee naast alleen; do paren dev $v $run --richting 'tr>nl' --tegelijk 20 & P="$P $!"; done; wait $P
+    for v in "$@"; do
+      paren dev $v $run --richting 'tr>nl' --tegelijk 25 & P="$P $!"
+      gehoor dev $v $run gehoor_tr_alevitisch & P="$P $!"
+    done; wait $P
     log "dev run $run klaar"
-  done ;;
-nltr)
-  for run in 1 2 3; do
-    P=""
-    for v in "$@"; do paren nltr $v $run --richting 'nl>tr' --max 120 --tegelijk 20 & P="$P $!"; done; wait $P
   done ;;
 toets)
   for run in 1 2 3; do
     P=""
     for v in "$@"; do
-      paren toets $v $run --deel toets --tegelijk 20 & P="$P $!"
+      paren toets $v $run --deel toets --tegelijk 25 & P="$P $!"
       gehoor toets $v $run gehoor_tr_ontslagen_leraar & P="$P $!"
     done; wait $P
     log "toets run $run klaar"

@@ -73,7 +73,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
-    ap.add_argument("--engels", choices=["nee", "naast", "alleen"], default="nee", help="Engels als tussentaal")
+    ap.add_argument("--engels", choices=["nee", "naast"], default="nee", help="Engelse hulpvertaling erbij")
     a = ap.parse_args()
 
     naam = os.path.basename(a.recept).removesuffix(".json")

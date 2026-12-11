@@ -29,7 +29,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
-    ap.add_argument("--engels", choices=["nee", "naast", "alleen"], default="nee", help="Engels als tussentaal")
+    ap.add_argument("--engels", choices=["nee", "naast"], default="nee", help="Engelse hulpvertaling erbij")
     ap.add_argument("--tegelijk", type=int, default=8, help="paren tegelijk ('sec' per paar is dan onder belasting)")
     a = ap.parse_args()
 
@@ -73,7 +73,7 @@ def main():
     rs = [r for r in klaar.values() if r["id"] in ids]
     d = sorted(r["sec"] for r in rs)
     print(f"\ntijd per paar: mediaan {d[len(d) // 2]}s, p90 {d[int(0.9 * len(d)) - 1]}s ({a.tegelijk} tegelijk), "
-          f"afgebroken {ctl.afgebroken}, zonder citaat {ctl.zonder_citaat}")
+          f"afgebroken {ctl.afgebroken}, zonder citaat {ctl.zonder_citaat}, opnieuw gevraagd {ctl.opnieuw}")
     print(f"{a.deel}  model {a.model}  prompts {PROMPT_VERSIE}  paren {len(rs)}")
     print(f"{'richting':8} {'soort':17} {'n':>4} {'na stap 2':>10} {'na stap 3':>10}")
     for richting in ("tr>nl", "nl>tr"):
