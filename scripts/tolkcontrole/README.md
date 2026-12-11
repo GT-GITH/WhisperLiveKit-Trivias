@@ -372,3 +372,24 @@ Met de hand in ChatGPT (gehoor ontslagen leraar, 1 run): herstel met het hele ge
   (ChatGPT herstelde K-serie en Aydeniz wel). Van 46 naar 29 overige meldingen per uur; eis 5. Het on-prem model is hier de zwakke schakel.
 Kosten: 2x A100 58 min (~$4,23). Ruwe uitvoer lokaal: Log/tolk_herstel_2026-12-11.txz (toets = per spreker, toets_v1 = hele gehoor).
 
+**Denkmodellen (2026-12-11 nacht; 2x A100 SXM, achteraf, Whisper-tekst, gehoor ontslagen leraar, 1 run)**
+Tot nu toe draaide alles op Qwen3-235B-*Instruct* (denkt niet na). Nu twee denkmodellen, en de proef van de user in ChatGPT
+zo exact mogelijk nagedaan (`chatgpt_opzet.py`: één gesprek, dezelfde woorden, vrij antwoord, JSON alleen om te tellen).
+
+| Model | Opzet | Gevonden | Overige meldingen (fout + schoon) | Tijd per gehoor |
+|---|---|---|---|---|
+| ChatGPT (user, met de hand) | één gesprek | 8/8 | 0 | - |
+| **Qwen3-235B-Thinking** | **één gesprek (chatgpt_opzet)** | **8/8** | **2** (8,7 per uur) | 8,5 min |
+| Qwen3-235B-Thinking | herstel heel + controle, losse vragen | 8/8 | 6 | 7 min |
+| Qwen3-235B-Thinking | herstel per spreker + controle | 7/8 | 6 | 4 min |
+| gpt-oss-120b | herstel heel / per spreker | 8/8 | 12 / 17 | 1 min |
+| Qwen3-235B-Instruct (eerder) | herstel per spreker | ~7/8 | ~9 per gehoor (29 per uur) | - |
+
+- Nadenken maakt het verschil: Qwen3-Thinking in de ChatGPT-opzet komt dicht bij ChatGPT. gpt-oss leest Turks te slecht
+  (las "ihraç" (ontslag) als deportatie).
+- De 2 overige meldingen (schone versie): beurt 36 (las "sorguda işkence gördüğüm bir gardiyan" als marteling van een ander)
+  en beurt 40 ("tutuksuz yargılanmak üzere" vs "in afwachting daarvan vrij", nuanceverschil). In de foutversie precies de 8 fouten, 0 extra.
+- Let op: in stap 1 gebruikte het model soms toch de andere spreker om de tolk te herstellen ("Bakkar" -> "Bakker" via beurt 1,
+  "K-serie" -> "Kayseri" via beurt 51). In de foutversie is daarbij geen geplante fout weggepoetst, maar het is een risico.
+- Eén gehoor, één run: te weinig om op te beslissen. Kosten: 2x A100 65 min (~$4,75). Ruwe uitvoer: Log/tolk_denkmodellen_2026-12-11.txz.
+
