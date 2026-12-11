@@ -253,3 +253,30 @@ Geslaagd als alles klopt, op scripttekst:
 
 Alleen gerapporteerd: de ongewijzigde paren, dev nl>tr, en `gehoor_tr_dienstweigeraar` (7 fouten, nog nooit voor de controle
 gebruikt). De leraar is eerder wel gemeten met oudere methoden, maar niet gebruikt om op af te stellen.
+
+**Uitslag** (commit 81f1736, vLLM, 2x A100 SXM 80GB; ruwe uitvoer lokaal in Log/tolk_blind_2026-12-11.txz): eis 1, 3 en 4
+gehaald, **eis 2 (valse meldingen) niet**. Niet geslaagd dus.
+
+| Eis | Uitkomst | |
+|---|---|---|
+| 1. leraar gevonden | live 8, 8, 8 van 8; achteraf 7, 7, 7 van 8 | ✅ |
+| 2. vals per uur (leraar) | live 2 in 0,69 u = 2,9; achteraf 3 in 0,69 u = 4,3 | ❌ |
+| 3. toetsparen tr>nl zin / bijzin / getal (gem. 3 runs) | 96% / 88% / 100% | ✅ |
+| 3. toetsparen nl>tr zin / bijzin / getal | 100% / 96% / 90% (laagste losse run 82%) | ✅ |
+| 4. vertraging live, 4 gehoren tegelijk | mediaan 8 s, p90 19 s, max 30 s | ✅ |
+| 4. vertraging live, 8 gehoren tegelijk | mediaan 10 s, p90 24 s, max 58 s (10 van 308 boven 30 s) | ✅ |
+
+Alleen gerapporteerd: dienstweigeraar live 7, 7, 7 van 7 en achteraf 7, 7, 7 van 7, met 9 valse in 12 gehoren (~9 min per stuk,
+dus ~5 per uur). Ongewijzigde paren met een melding: tr>nl 31%, nl>tr 59%. Dev nl>tr is niet gedraaid (kosten).
+
+Nagelezen (mens noch vertaler, eigen oordeel):
+- De meldingen op de beurten met een geplante fout gaan over die fout. Uitzondering: dienstweigeraar F4 achteraf, run 1
+  (melding begint met "Geen inhoudelijk verschil").
+- De 14 valse meldingen zitten in 7 beurten en komen deels elke run terug: woordnuance ("daarom", "dan", "ook", "aangevraagd",
+  "identiteitscontrole", "nader gehoor"), verkeerd lezen door het model ("bakaya" als "bakkal"; "dört" als drie), en één
+  verdedigbare ("yakalandım", gepakt, ontbreekt in onze eigen schone tekst).
+- Soms is de melding zelf "Dit klopt" of "Geen inhoudelijk verschil": de eerste vraag zet ook goedgekeurde zinnen in de lijst.
+- De telling van vals is nog te gunstig: extra onterechte meldingen op een beurt mét geplante fout tellen niet mee.
+- Beide gehoren zijn nu gezien; voor een volgende versie is een nieuw blind gehoor nodig.
+
+Kosten: 72 min, ~$5,30. Pod verwijderd.
