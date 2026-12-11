@@ -35,8 +35,8 @@ STAP3 = ('Zet nu precies de meldingen uit je vorige antwoord (niet meer, niet mi
 TAAL = {"tr": "Turks", "nl": "Nederlands"}
 
 
-def vraag(url, model, berichten):
-    body = {"model": model, "messages": berichten, "temperature": 0.6, "top_p": 0.95, "seed": 1, "max_tokens": 24000}
+def vraag(url, model, berichten, seed=1):
+    body = {"model": model, "messages": berichten, "temperature": 0.6, "top_p": 0.95, "seed": seed, "max_tokens": 24000}
     req = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
     tekst = json.load(urllib.request.urlopen(req, timeout=7200))["choices"][0]["message"]["content"] or ""
@@ -51,6 +51,7 @@ def main():
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"])
     ap.add_argument("--uit", required=True)
     ap.add_argument("--url", default="http://localhost:8000")
+    ap.add_argument("--seed", type=int, default=1, help="andere seed per run: anders is run 2 gelijk aan run 1")
     a = ap.parse_args()
     naam = os.path.basename(a.recept).removesuffix(".json")
     asr = json.load(open(a.tekst, encoding="utf-8"))[naam]
@@ -61,7 +62,7 @@ def main():
     uit = os.path.join(a.uit, f"gehoor_{naam}_asr_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     with open(uit, "w", encoding="utf-8") as f:
         f.write(json.dumps({"herkomst": {"model": a.model, "prompt_versie": "chatgpt_opzet", "commit": commit,
-                                         "recept": naam, "tekst": "asr"}}, ensure_ascii=False) + "\n")
+                                         "recept": naam, "tekst": "asr", "seed": a.seed}}, ensure_ascii=False) + "\n")
         for v in a.varianten:
             ts = variant(beurten, naam, v, asr)
             gehoor = "\n".join(f"{b['n']}. {b['role']} ({TAAL[b['lang']]}): {b['text']}" for b in ts)
@@ -69,7 +70,7 @@ def main():
             try:
                 for stap in (STAP1 + gehoor, STAP2, STAP3):
                     berichten.append({"role": "user", "content": stap})
-                    antwoorden.append(vraag(a.url, a.model, berichten))
+                    antwoorden.append(vraag(a.url, a.model, berichten, a.seed))
                     berichten.append({"role": "assistant", "content": antwoorden[-1]})
                 j = antwoorden[-1]
                 tolk = {b["n"] for b in ts if b["role"] == "tolk"}
