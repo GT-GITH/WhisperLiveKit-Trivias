@@ -320,3 +320,21 @@ Live, Whisper-tekst, 6 gehoren tegelijk, 1 run, commit e445a38, 2x A100 SXM:
   herkenningsfout wegzetten (Van / Varto).
 
 Kosten: L4 58 min (~$0,67) + 2x A100 40 min (~$2,90). Ruwe uitvoer lokaal in Log/tolk_whisper_dev_2026-12-11.txz.
+
+**Komen de herkenningsfouten door de computerstem? (2026-12-11, 8f14540, L4, Whisper large-v3 zoals de batch)**
+Dezelfde FLEURS-zinnen (de eerste 200; zonder cijfers ~160) door echte mensen en door de Piper-stem van de testgehoren
+(`scripts/eval_turkish_asr_models.py prep-piper`):
+
+| Turks | Woordfouten | Zinnen met een afwijking |
+|---|---|---|
+| echte stemmen (dezelfde zinnen) | 6,2-6,3% | 54% |
+| Piper kaal (= vreemdeling) | 7,0% | 53% |
+| Piper +2 halve tonen, sneller (= tolk) | 10,2% | 69% |
+| ter vergelijking, echte spontane spraak: parlement (WorldSpeech) / media (MediaSpeech) | 10,7% / 12,0% | 76% / 93% |
+
+- De kale computerstem wordt even goed verstaan als echte mensen; de vervormde tolkstem ~60% slechter. De testtolk is dus
+  slechter verstaanbaar dan een echte voorleesstem.
+- Maar echte spontane spraak zit op het niveau van de tolkstem of slechter (deels andere schrijfwijze in die referenties).
+  Een echt gehoor geeft dus waarschijnlijk niet minder herkenningsfouten. Het probleem van 43 meldingen per uur is niet
+  (alleen) een testartefact. Kosten: L4 19 min, ~$0,22.
+
