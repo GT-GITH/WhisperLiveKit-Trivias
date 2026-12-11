@@ -167,3 +167,38 @@ JSON-dwingen (Ollama-fp16 5/8 tegen vLLM-BF16 2/8), geen beter begrip van Turks.
 af van toevallige decodeerdetails en is daarom geen betrouwbare basis; 235B gaf op beide motoren 7-8/8.
 
 Kosten: ~46 min A100 80GB ($2,19/u, ~$1,70). Ruwe uitvoer niet bewaard (pod zonder volume; EU-RO-1 had geen A100).
+
+### Engels als tussentaal, Turks -> Nederlands (2026-12-11, vLLM, 2x A100 80GB, commit 4ba9622/d143257)
+
+`proef_engels.sh dev`: alle 243 dev-paren tr>nl, 235B-AWQ, 2 runs per variant. De vertaling maakt hetzelfde model, uit
+alleen de Turkse beurt. `naast` = origineel + Engelse hulpvertaling; `alleen` = Engels in plaats van het Turks.
+
+| Na stap 3 (gem. 2 runs) | n | nee | naast | alleen |
+|---|---|---|---|---|
+| weglating_zin | 61 | 69% | 75% | 82% |
+| weglating_bijzin | 61 | 61% | 70% | 70% |
+| getal | 61 | 82% | 90% | 87% |
+| alle fouten samen | 183 | 70% | 78% | 80% |
+| schoon (melding) | 60 | 21% | 22% | 22% |
+| tijd per paar, 1 tegelijk (24 paren): mediaan / p90 | | 13 / 16 s | 15 / 19 s | 14 / 22 s |
+
+- Engels helpt echt (paar voor paar `naast` 33 beter / 12 slechter, p=0,003; `alleen` 34 / 15, p=0,009), zonder meer
+  meldingen op schone paren, maar **haalt de 80% per soort niet** (bijzin 70%). Toetsparen en blind gehoor zijn daarom
+  niet gedraaid; run 3 is overgeslagen.
+- Risico gezien: de hulpvertaling maakt zelf fouten (dev-256: "On yıl sonra" = tien jaar later -> "After a year").
+
+**Waarom fouten gemist worden** (stap 1+2 opnieuw voor de 52 paren die `nee` in run 1 miste, plus de 60 schone paren):
+stap 1 haalt het punt er meestal wel uit; stap 2 zegt "ja, staat erin" terwijl het citaat uit de **eigen** tekst komt
+in plaats van uit de andere, of terwijl een getal niet klopt (1922 / 1923 = "ja"). Twee codecontroles op de "ja"-antwoorden,
+gevolgd door stap 3, één keer nagerekend op dezelfde dev-paren:
+
+| Codecontrole | Gemiste fouten alsnog gemeld (van 52) | Extra gemelde schone paren (van 60) |
+|---|---|---|
+| getal (cijfers) uit het punt ontbreekt in de andere tekst | 10 | 1 |
+| citaat komt uit de verkeerde tekst -> kandidaat | 22 | 14 |
+
+De getalregel is dus bijna gratis winst. De citaatregel wijst de oorzaak aan maar is zo niet bruikbaar: het verkeerde
+citaat komt op schone paren ook voor, en stap 3 laat die door, soms met de toelichting dat de vertaling klopt. Nog te
+proberen: bij een verkeerd citaat stap 2 opnieuw vragen. Niets hiervan zit al in `controle.py`.
+
+Kosten: 77 min 2x A100 SXM ($4,38/u), ~$5,60. Pod verwijderd.
