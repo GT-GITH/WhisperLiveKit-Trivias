@@ -3,7 +3,7 @@
 # Gebruik: sh toets.sh dev <run>   bekende gehoren, live, op Whisper- en Qwen3-ASR-tekst = 12 tegelijk (hierop mag nog
 #                                  bijgesteld worden); samenvoegen met tweede_lezing.py
 #          sh toets.sh herstel <run> bekende gehoren, achteraf op Whisper-tekst: eerst verkeerd verstaan herstellen, dan
-#                                  controle (hele gehoor in één vraag, en per beurtpaar)
+#                                  controle (hele gehoor in één vraag)
 #          sh toets.sh blind       pas als de methode vastligt: blind gehoor, 3 runs live (8 gehoren tegelijk), daarna
 #                                  achteraf op Whisper- en scripttekst en 1x de toetsparen
 # Vooraf: pod_setup.sh (model in /workspace/m235) en voor 'blind' /workspace/paren_tr.jsonl (paren_maken.py). De
@@ -47,7 +47,7 @@ dev)
   for rec in $BEKEND; do for v in fout schoon; do g dev_$v/run$RUN $rec $v --methoden live $ASR; g dev_$v/run$RUN $rec $v --methoden live $QWEN
   done; done; wait $P ;;
 herstel)
-  for rec in $BEKEND; do for v in fout schoon; do g herstel_$v/run$RUN $rec $v --methoden herstel herstel_tweestaps $ASR
+  for rec in $BEKEND; do for v in fout schoon; do g herstel_$v/run$RUN $rec $v --methoden herstel $ASR
   done; done; wait $P ;;
 blind)
   for v in fout schoon; do

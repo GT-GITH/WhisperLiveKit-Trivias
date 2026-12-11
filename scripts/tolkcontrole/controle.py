@@ -9,7 +9,8 @@ Methoden:
   wegen      : elk verschil apart beoordelen met het gehoor als context; alleen de terechte blijven over.
   herstel    : eerst verkeerd verstane woorden herstellen, per spreker: het model krijgt ALLEEN de beurten van die ene
                spreker, zodat het een tolkbeurt niet gelijk kan trekken met wat de ander zei (met het hele gehoor deed
-               Qwen3-235B dat wel: "twee dagen" -> "vier dagen", 2026-12-11); daarna
+               Qwen3-235B dat wel: "twee dagen" -> "vier dagen", 2026-12-11); of met het hele gehoor (HERSTEL_HEEL,
+               zoals de proef van de user in ChatGPT); daarna
   geheel     : het hele (herstelde) gehoor in één vraag vergelijken, tolkbeurt voor tolkbeurt.
                Opzet van de user, 2026-12-11, eerst met de hand in ChatGPT geprobeerd.
 
@@ -61,6 +62,20 @@ HERSTEL = ("Je krijgt de beurten van één spreker uit een asielgehoor bij de IN
            "als hij inhoudelijk vreemd lijkt. Geef per correctie: beurtnummer, de oude tekst letterlijk zoals hij er staat "
            "(zo kort mogelijk), waarom, de nieuwe tekst, en of je echt wijzigt (ja/nee). Twijfel je: niet wijzigen.")
 
+HERSTEL_HEEL = ("Je krijgt de automatische spraakherkenning van een asielgehoor bij de IND. Er spreken drie mensen: "
+                "de hoormedewerker (Nederlands), de vreemdeling en de tolk (vertaalt elke beurt naar de andere taal). De "
+                "spraakherkenning verstaat soms woorden verkeerd: een ander woord dat er op lijkt, een verkeerd gespelde "
+                "naam, een woord dat in de zin geen betekenis heeft.\n"
+                "Opdracht: corrigeer alleen herkenningsfouten. Regels:\n"
+                "- Corrigeer elke spreker alleen op grond van wat die spreker zelf zegt, het onderwerp van het gehoor en "
+                "gewone taalkennis.\n"
+                "- Gebruik NIET wat de andere spreker zei om de tolk 'goed' te maken. Als de tolk iets anders zegt dan de "
+                "spreker, maar het is een normale, zinnige zin, laat het staan: dat kan een echte tolkfout zijn en die moet "
+                "zichtbaar blijven.\n"
+                "- Geef per correctie: beurtnummer, de oude tekst letterlijk zoals hij er staat (zo kort mogelijk), waarom, "
+                "de nieuwe tekst, en of je echt wijzigt (ja/nee).\n"
+                "- Twijfel je, verbeter dan niet.")
+
 GEHEEL = ("Je krijgt het transcript van een asielgehoor bij de IND, beurt voor beurt. Elke beurt van de hoormedewerker of de "
           "vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die hij vertaalt. "
           "Meld alleen inhoudelijke verschillen: iets weggelaten, toegevoegd, verzacht, versterkt, of een ander feit (getal, "
@@ -68,7 +83,7 @@ GEHEEL = ("Je krijgt het transcript van een asielgehoor bij de IND, beurt voor b
           "tolkbeurt en wat er anders is.")
 
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
-PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, WEGEN, INTRO, HERSTEL, GEHEEL]).encode()).hexdigest()[:12]
+PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, DIRECT, WEGEN, INTRO, HERSTEL, HERSTEL_HEEL, GEHEEL]).encode()).hexdigest()[:12]
 
 AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items": {"type": "object", "properties": {
     "soort": {"type": "string"}, "tolk_beurt": {"type": "integer"}, "uitleg": {"type": "string"}},
@@ -100,13 +115,26 @@ class Controle:
     # Eén vaste contextgrootte voor alle vragen: een andere num_ctx laat Ollama het hele model opnieuw laden.
     # 'parallel' vragen tegelijk; de Ollama-server moet minstens zoveel slots hebben (OLLAMA_NUM_PARALLEL).
     # api 'ollama' (/api/chat) of 'openai' (/v1/chat/completions, bijv. vLLM).
-    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama"):
+    # denk = denkmodel (gpt-oss, Qwen3-Thinking): eerst vrij redeneren, dan JSON; geen afgedwongen schema (dat zou het
+    # redeneren afkappen), wel het schema in de opdracht, en de aanbevolen temperatuur in plaats van 0.
+    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama", denk=False):
         self.model, self.url, self.ctx, self.parallel, self.api = model, url.rstrip("/"), ctx, parallel, api
+        self.denk = denk
         self.afgebroken = 0      # vragen die vastliepen (afgekapte uitvoer)
         self._lock = threading.Lock()
 
     def chat(self, system, user, fmt, max_tokens=2000):
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        if self.denk:
+            messages[0]["content"] += ("\n\nAntwoord na het nadenken met alleen één JSON-object volgens dit schema:\n"
+                                       + json.dumps(fmt, ensure_ascii=False))
+            body = {"model": self.model, "messages": messages, "temperature": 0.6, "top_p": 0.95, "seed": 1,
+                    "max_tokens": 24000}
+            req = urllib.request.Request(self.url + "/v1/chat/completions", json.dumps(body).encode(),
+                                         {"Content-Type": "application/json"})
+            tekst = json.load(urllib.request.urlopen(req, timeout=3600))["choices"][0]["message"]["content"] or ""
+            tekst = tekst.rsplit("</think>", 1)[-1]  # Qwen3-Thinking zonder redeneer-parser: denkdeel eraf
+            return json.loads(tekst[tekst.find("{"): tekst.rfind("}") + 1])
         if self.api == "openai":
             # Zelfde veldvolgorde als Ollama (alfabetisch), anders verandert de redeneervolgorde van het model.
             body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": max_tokens,
@@ -124,13 +152,15 @@ class Controle:
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
 
-    def herstel(self, beurten):
-        """Verkeerd verstane woorden herstellen, per spreker (alleen diens eigen beurten). Geeft (herstelde beurten,
-        correcties). Toegepast alleen bij wijzig = ja, een echte wijziging, en oude tekst letterlijk in die beurt."""
+    def herstel(self, beurten, per_spreker=True):
+        """Verkeerd verstane woorden herstellen: per spreker (alleen diens eigen beurten) of met het hele gehoor. Geeft
+        (herstelde beurten, correcties). Toegepast alleen bij wijzig = ja, een echte wijziging, en oude tekst letterlijk
+        in die beurt."""
         def taak(rol):
-            eigen = [b for b in beurten if b["role"] == rol]
+            eigen = [b for b in beurten if rol is None or b["role"] == rol]
             try:
-                out = self.chat(HERSTEL, transcript(eigen), CORRECTIES, max_tokens=6000)["correcties"]
+                out = self.chat(HERSTEL if rol else HERSTEL_HEEL, transcript(eigen), CORRECTIES,
+                                max_tokens=6000)["correcties"]
             except json.JSONDecodeError:
                 with self._lock:
                     self.afgebroken += 1
@@ -139,7 +169,8 @@ class Controle:
             return [c for c in out if c["beurt"] in nrs]
 
         nieuw = {b["n"]: dict(b) for b in beurten}
-        alles = [c for cs in self._samen(taak, sorted({b["role"] for b in beurten})) for c in cs]
+        rollen = sorted({b["role"] for b in beurten}) if per_spreker else [None]
+        alles = [c for cs in self._samen(taak, rollen) for c in cs]
         for c in alles:
             b = nieuw[c["beurt"]]
             c["toegepast"] = bool(c["wijzig"] == "ja" and c["oud"] and c["oud"] != c["vervang_door"]

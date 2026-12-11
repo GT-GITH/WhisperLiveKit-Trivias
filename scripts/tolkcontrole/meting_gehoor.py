@@ -7,8 +7,8 @@ controleur hem in werkelijkheid krijgt.
 
 Methoden:
   leesronde, verschillen, wegen  : achteraf over het hele gehoor ('wegen' gebruikt de opgeslagen 'verschillen')
-  herstel, herstel_tweestaps     : achteraf: eerst verkeerd verstane woorden herstellen (controle.herstel), dan het hele
-                                   gehoor in één vraag (geheel) of per beurtpaar (verschillen + wegen)
+  herstel, herstel_heel          : achteraf: eerst verkeerd verstane woorden herstellen (controle.herstel; per spreker of
+                                   met het hele gehoor), dan het hele gehoor in één vraag (controle.geheel)
   live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, verschillen van dat beurtpaar,
                                    wegen met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
 
@@ -66,7 +66,7 @@ def main():
     ap.add_argument("recept")
     ap.add_argument("model")
     ap.add_argument("--methoden", nargs="+", default=["verschillen", "wegen"],
-                    choices=["leesronde", "verschillen", "wegen", "live", "herstel", "herstel_tweestaps"])
+                    choices=["leesronde", "verschillen", "wegen", "live", "herstel", "herstel_heel"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
@@ -74,6 +74,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
+    ap.add_argument("--denk", action="store_true", help="denkmodel (gpt-oss, Qwen3-Thinking), alleen met --api openai")
     a = ap.parse_args()
 
     naam = os.path.basename(a.recept).removesuffix(".json")
@@ -83,7 +84,7 @@ def main():
     uit = os.path.join(a.uit, f"gehoor_{naam}_{bron}_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     beurten = laad(a.recept)
     F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api)
+    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api, denk=a.denk)
 
     regels = [json.loads(x) for x in open(uit, encoding="utf-8")] if os.path.exists(uit) else []
     if not regels:
@@ -108,11 +109,10 @@ def main():
                     if ("verschillen", v) not in klaar:
                         raise SystemExit("eerst 'verschillen' draaien")
                     res = ctl.wegen(ts, klaar[("verschillen", v)]["meldingen"])
-                elif m in ("herstel", "herstel_tweestaps"):
+                elif m in ("herstel", "herstel_heel"):
                     # Eerst verkeerd verstane woorden herstellen, dan controleren (achteraf, het hele gehoor).
-                    hersteld, r["correcties"] = ctl.herstel(ts)
-                    res = (ctl.geheel(hersteld) if m == "herstel"
-                           else ctl.wegen(hersteld, ctl.verschillen(hersteld)))
+                    hersteld, r["correcties"] = ctl.herstel(ts, per_spreker=m == "herstel")
+                    res = ctl.geheel(hersteld)
                 elif m == "live":
                     res, r["vertraging"] = live(ctl, ts)
                 else:
