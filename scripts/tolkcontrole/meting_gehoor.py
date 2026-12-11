@@ -76,7 +76,8 @@ def main():
 
     naam = os.path.basename(a.recept).removesuffix(".json")
     asr = json.load(open(a.tekst, encoding="utf-8"))[naam] if a.tekst else None
-    bron = "asr" if asr else "script"
+    # asr_beurten.json -> 'asr' (Whisper), qwen_beurten.json -> 'qwen' (tweede lezing), anders de scripttekst
+    bron = os.path.basename(a.tekst).removesuffix(".json").removesuffix("_beurten") if asr else "script"
     uit = os.path.join(a.uit, f"gehoor_{naam}_{bron}_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     beurten = laad(a.recept)
     F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}

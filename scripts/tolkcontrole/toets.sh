@@ -1,6 +1,7 @@
 #!/bin/sh
 # Meet de tolkcontrole op Whisper-tekst (Qwen3-235B op vLLM, 2 GPU's).
-# Gebruik: sh toets.sh dev <run>   bekende gehoren, live, 6 tegelijk (hierop mag nog bijgesteld worden)
+# Gebruik: sh toets.sh dev <run>   bekende gehoren, live, op Whisper- en Qwen3-ASR-tekst = 12 tegelijk (hierop mag nog
+#                                  bijgesteld worden); samenvoegen met tweede_lezing.py
 #          sh toets.sh blind       pas als de methode vastligt: blind gehoor, 3 runs live (8 gehoren tegelijk), daarna
 #                                  achteraf op Whisper- en scripttekst en 1x de toetsparen
 # Vooraf: pod_setup.sh (model in /workspace/m235) en voor 'blind' /workspace/paren_tr.jsonl (paren_maken.py). De
@@ -11,6 +12,7 @@ REPO=/workspace/WhisperLiveKit-Trivias
 R=/workspace/toets
 ARGS="--api openai --url http://localhost:8000 --parallel 16"
 ASR="--tekst asr_beurten.json"
+QWEN="--tekst qwen_beurten.json"   # tweede lezing (tweede_lezing_asr.py)
 BEKEND="gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar gehoor_tr_dienstweigeraar"
 BLIND=gehoor_tr_bedreigde_vrouw
 mkdir -p "$R"
@@ -40,7 +42,8 @@ g() {  # g <map> <recept> <variant> <opties>: op de achtergrond, pid in P (geen 
 
 case $FASE in
 dev)
-  for rec in $BEKEND; do for v in fout schoon; do g dev_$v/run$RUN $rec $v --methoden live $ASR; done; done; wait $P ;;
+  for rec in $BEKEND; do for v in fout schoon; do g dev_$v/run$RUN $rec $v --methoden live $ASR; g dev_$v/run$RUN $rec $v --methoden live $QWEN
+  done; done; wait $P ;;
 blind)
   for v in fout schoon; do
     for run in 1 2 3; do g blind_$v/run$run $BLIND $v --methoden live $ASR; done
