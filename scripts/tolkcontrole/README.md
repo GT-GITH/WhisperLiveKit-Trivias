@@ -299,3 +299,24 @@ Geslaagd als alles klopt, op `gehoor_tr_bedreigde_vrouw` (8 fouten, 156 beurten)
 
 Wijziging vooraf: bij elke melding geeft het model na de uitleg aan of er echt een verschil is (`verschil`: ja/nee), tegen meldingen die
 zelf "dit klopt" zeggen. Eerst gemeten op de drie bekende gehoren. Beperking: computerstemmen, dus beter verstaanbaar dan echte mensen.
+
+**Stand na de bekende gehoren (2026-12-11 avond): blind gehoor NIET gedraaid.** De eis was kansloos en het gehoor blijft zo bruikbaar.
+Live, Whisper-tekst, 6 gehoren tegelijk, 1 run, commit e445a38, 2x A100 SXM:
+
+| Gehoor | Gevonden | Overige beurten met een melding | Vertraging p90 |
+|---|---|---|---|
+| alevitisch | 7/8 | 15 (57 per uur) | 23 s |
+| dienstweigeraar | 7/7 | 10 (31 per uur) | 25 s |
+| ontslagen leraar | 8/8 | 10 (44 per uur) | 25 s |
+
+- Samen 35 in 0,81 uur = **43 per uur**. Bij 34 van de 35 wijkt de Whisper-tekst af van wat er gezegd is. De meeste wijzen op een echte
+  herkenningsfout (terk -> takip, Cezaevinde -> Cezayirinde, Kayseri -> K-serie); naar eigen inschatting zijn 5 à 6 (~7 per uur)
+  echt vals. Formeel telt een melding door een herkenningsfout niet als vals, maar met 43 per uur kijkt niemand meer.
+- **24 van de 35 zitten op het Turks van de tolk** (120 van de 236 tolkbeurten). Die stem is de enige Turkse computerstem, kunstmatig
+  hoger en sneller gezet. Niet gemeten of dat de oorzaak is.
+- Geprobeerd en teruggedraaid (2547213): derde uitkomst "herkenning" bij het wegen. Achteraf, 2 runs: gevonden 8+7/8, 7+7/7, 8+8/8,
+  maar nog 39 per uur overig: het model herkent een verkeerd verstaan woord te weinig.
+- Geprobeerd en afgewezen: het model het verwachte woord laten noemen en de klank met code vergelijken. Zou ook echte tolkfouten als
+  herkenningsfout wegzetten (Van / Varto).
+
+Kosten: L4 58 min (~$0,67) + 2x A100 40 min (~$2,90). Ruwe uitvoer lokaal in Log/tolk_whisper_dev_2026-12-11.txz.
