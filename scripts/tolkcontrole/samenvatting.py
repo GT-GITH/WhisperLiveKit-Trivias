@@ -56,7 +56,7 @@ def main():
             Fsrc = set(F) | {b["src"] for b in beurten if b["err"]}
             cs = [(v, c) for v, r in xs for c in r.get("correcties", [])]
             print(f"   herstel: {sum(c['toegepast'] for _, c in cs)} correcties toegepast, "
-                  f"{sum(not c['toegepast'] for _, c in cs)} niet (oude tekst niet gevonden)")
+                  f"{sum(not c['toegepast'] for _, c in cs)} niet (geen wijziging of oude tekst niet gevonden)")
             for v, c in cs:
                 if v == "fout" and c["toegepast"] and c["beurt"] in Fsrc:
                     print(f"   LET OP correctie op foutbeurt {c['beurt']}: '{c['oud']}' -> '{c['vervang_door']}' ({c['reden']})")

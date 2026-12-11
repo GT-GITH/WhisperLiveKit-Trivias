@@ -7,8 +7,9 @@ Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
   verschillen: één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet? Plus getallen tellen.
   wegen      : elk verschil apart beoordelen met het gehoor als context; alleen de terechte blijven over.
-  herstel    : eerst verkeerd verstane woorden herstellen, per spreker op grond van diens eigen woorden en het onderwerp
-               (nooit met wat de ander zei, anders verdwijnen echte tolkfouten); daarna
+  herstel    : eerst verkeerd verstane woorden herstellen, per spreker: het model krijgt ALLEEN de beurten van die ene
+               spreker, zodat het een tolkbeurt niet gelijk kan trekken met wat de ander zei (met het hele gehoor deed
+               Qwen3-235B dat wel: "twee dagen" -> "vier dagen", 2026-12-11); daarna
   geheel     : het hele (herstelde) gehoor in één vraag vergelijken, tolkbeurt voor tolkbeurt.
                Opzet van de user, 2026-12-11, eerst met de hand in ChatGPT geprobeerd.
 
@@ -53,19 +54,12 @@ INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor be
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
          "vertaalt en geef bij elke afwijking de tolk_beurt.\n\n")
 
-HERSTEL = ("Je krijgt de automatische spraakherkenning van een asielgehoor bij de IND. Er spreken drie mensen: de "
-           "hoormedewerker (Nederlands), de vreemdeling en de tolk (vertaalt elke beurt naar de andere taal). De "
+HERSTEL = ("Je krijgt de beurten van één spreker uit een asielgehoor bij de IND, uit automatische spraakherkenning. De "
            "spraakherkenning verstaat soms woorden verkeerd: een ander woord dat er op lijkt, een verkeerd gespelde naam, een "
-           "woord dat in de zin geen betekenis heeft.\n"
-           "Opdracht: corrigeer alleen herkenningsfouten. Regels:\n"
-           "- Corrigeer elke spreker alleen op grond van wat die spreker zelf zegt, het onderwerp van het gehoor en gewone "
-           "taalkennis.\n"
-           "- Gebruik NIET wat de andere spreker zei om de tolk 'goed' te maken. Als de tolk iets anders zegt dan de spreker, "
-           "maar het is een normale, zinnige zin, laat het staan: dat kan een echte tolkfout zijn en die moet zichtbaar "
-           "blijven.\n"
-           "- Geef per correctie: beurtnummer, de oude tekst letterlijk zoals hij er staat (zo kort mogelijk), waarom, en de "
-           "nieuwe tekst.\n"
-           "- Twijfel je, verbeter dan niet.")
+           "woord dat in de zin geen betekenis heeft. Corrigeer alleen zulke herkenningsfouten, op grond van wat deze spreker "
+           "zelf zegt, het onderwerp van een asielgehoor en gewone taalkennis. Een normale, zinnige zin laat je staan, ook "
+           "als hij inhoudelijk vreemd lijkt. Geef per correctie: beurtnummer, de oude tekst letterlijk zoals hij er staat "
+           "(zo kort mogelijk), waarom, de nieuwe tekst, en of je echt wijzigt (ja/nee). Twijfel je: niet wijzigen.")
 
 GEHEEL = ("Je krijgt het transcript van een asielgehoor bij de IND, beurt voor beurt. Elke beurt van de hoormedewerker of de "
           "vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die hij vertaalt. "
@@ -87,10 +81,11 @@ VERSCHILLEN = {"type": "object", "properties": {
         "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"},
         "verschil": {"type": "string", "enum": ["ja", "nee"]}},
         "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
-# Alfabetisch: beurt, oud, reden, vervang_door -> eerst de reden, dan pas de nieuwe tekst.
+# Alfabetisch: beurt, oud, reden, vervang_door, wijzig -> eerst de reden, dan de nieuwe tekst, dan pas het besluit.
 CORRECTIES = {"type": "object", "properties": {"correcties": {"type": "array", "items": {"type": "object", "properties": {
     "beurt": {"type": "integer"}, "oud": {"type": "string"}, "reden": {"type": "string"},
-    "vervang_door": {"type": "string"}}, "required": ["beurt", "oud", "reden", "vervang_door"]}}},
+    "vervang_door": {"type": "string"}, "wijzig": {"type": "string", "enum": ["ja", "nee"]}},
+    "required": ["beurt", "oud", "reden", "vervang_door", "wijzig"]}}},
     "required": ["correcties"]}
 MELDINGEN = {"type": "object", "properties": {"meldingen": {"type": "array", "items": {"type": "object", "properties": {
     "spreker": {"type": "string"}, "tolk": {"type": "string"}, "tolk_beurt": {"type": "integer"},
@@ -130,21 +125,28 @@ class Controle:
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
 
     def herstel(self, beurten):
-        """Verkeerd verstane woorden herstellen. Geeft (herstelde beurten, correcties). Een correctie waarvan de oude tekst
-        niet letterlijk in de beurt staat, wordt niet toegepast (wel bewaard, met toegepast = False)."""
-        try:
-            out = self.chat(HERSTEL, transcript(beurten), CORRECTIES, max_tokens=6000)["correcties"]
-        except json.JSONDecodeError:
-            with self._lock:
-                self.afgebroken += 1
-            return beurten, []
+        """Verkeerd verstane woorden herstellen, per spreker (alleen diens eigen beurten). Geeft (herstelde beurten,
+        correcties). Toegepast alleen bij wijzig = ja, een echte wijziging, en oude tekst letterlijk in die beurt."""
+        def taak(rol):
+            eigen = [b for b in beurten if b["role"] == rol]
+            try:
+                out = self.chat(HERSTEL, transcript(eigen), CORRECTIES, max_tokens=6000)["correcties"]
+            except json.JSONDecodeError:
+                with self._lock:
+                    self.afgebroken += 1
+                return []
+            nrs = {b["n"] for b in eigen}
+            return [c for c in out if c["beurt"] in nrs]
+
         nieuw = {b["n"]: dict(b) for b in beurten}
-        for c in out:
-            b = nieuw.get(c["beurt"])
-            c["toegepast"] = bool(b and c["oud"] and c["oud"] in b["text"])
+        alles = [c for cs in self._samen(taak, sorted({b["role"] for b in beurten})) for c in cs]
+        for c in alles:
+            b = nieuw[c["beurt"]]
+            c["toegepast"] = bool(c["wijzig"] == "ja" and c["oud"] and c["oud"] != c["vervang_door"]
+                                  and c["oud"] in b["text"])
             if c["toegepast"]:
                 b["text"] = b["text"].replace(c["oud"], c["vervang_door"], 1)
-        return [nieuw[b["n"]] for b in beurten], out
+        return [nieuw[b["n"]] for b in beurten], alles
 
     def geheel(self, beurten):
         """Het hele gehoor in één vraag: elke tolkbeurt tegen de beurt die hij vertaalt."""
