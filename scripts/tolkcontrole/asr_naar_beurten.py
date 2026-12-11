@@ -5,7 +5,8 @@ zonder overlap (verzonnen tekst in stilte) tellen apart. De tekst is wat de gebr
 (text_final, ook onbevestigde segmenten).
 
 Gebruik: python scripts/tolkcontrole/asr_naar_beurten.py <offline_refresh.json> <uit.json> <naam> [<naam> ...]
-Uit: {naam: {"fout": {beurt: tekst}, "schoon": {beurt: tekst}}} (schoon uit scenario <naam>_schoon).
+Uit: {naam: {"fout": {beurt: tekst}, "schoon": {beurt: tekst}, "duur_s": {"fout": s, "schoon": s}}} (schoon uit
+scenario <naam>_schoon).
 """
 import json
 import sys
@@ -32,12 +33,16 @@ def beurten(asr, scenario):
             if not d:
                 leeg.append(n)
     print(f"{scenario}: {len(teksten)} beurten, zonder tekst {sorted(leeg)}, losse segmenten {los}")
-    return teksten
+    duur = max(u["end_ms"] for info in ref["channels"].values() for u in info["utterances"]) / 1000
+    return teksten, duur
 
 
 def main():
     asr = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    uit = {n: {"fout": beurten(asr, n), "schoon": beurten(asr, n + "_schoon")} for n in sys.argv[3:]}
+    uit = {}
+    for n in sys.argv[3:]:
+        (fout, duur_f), (schoon, duur_s) = beurten(asr, n), beurten(asr, n + "_schoon")
+        uit[n] = {"fout": fout, "schoon": schoon, "duur_s": {"fout": duur_f, "schoon": duur_s}}
     Path(sys.argv[2]).write_text(json.dumps(uit, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

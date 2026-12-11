@@ -22,7 +22,6 @@ def main():
     ap.add_argument("paren")
     ap.add_argument("model")
     ap.add_argument("--deel", default="dev")
-    ap.add_argument("--methode", choices=["driestaps", "tweestaps"], default="tweestaps")
     ap.add_argument("--richting", choices=["tr>nl", "nl>tr"], help="alleen deze richting")
     ap.add_argument("--max", type=int, default=0, help="alleen de eerste N paren (0 = alle)")
     ap.add_argument("--uit", default=".")
@@ -30,7 +29,6 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
-    ap.add_argument("--engels", choices=["nee", "naast"], default="nee", help="Engelse hulpvertaling erbij")
     ap.add_argument("--tegelijk", type=int, default=8, help="paren tegelijk ('sec' per paar is dan onder belasting)")
     a = ap.parse_args()
 
@@ -43,14 +41,13 @@ def main():
     if not regels:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                                 cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
-        regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit, "engels": a.engels,
-                                "methode": a.methode}}]
+        regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit}}]
         open(uit, "w", encoding="utf-8").write(json.dumps(regels[0], ensure_ascii=False) + "\n")
     elif regels[0]["herkomst"]["prompt_versie"] != PROMPT_VERSIE:
         raise SystemExit(f"{uit} is gemaakt met andere prompts; verwijder het bestand of kies een andere --uit")
     klaar = {r["id"]: r for r in regels[1:]}
 
-    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api, engels=a.engels)
+    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api)
     lock = threading.Lock()
     todo = [p for p in paren if p["id"] not in klaar]
 
@@ -58,11 +55,9 @@ def main():
         beurten = [{"n": 1, "role": p["bron"]["role"], "lang": p["bron"]["lang"], "text": p["bron"]["text"]},
                    {"n": 2, "role": "tolk", "lang": p["tolk"]["lang"], "text": p["tolk"]["text"], "src": 1}]
         t0 = time.time()
-        tweestaps = a.methode == "tweestaps"
-        kand = ctl.verschillen(beurten) if tweestaps else ctl.kandidaten(beurten)
+        kand = ctl.verschillen(beurten)
         r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
-             "meldingen": ctl.wegen(beurten, kand) if tweestaps else ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1),
-             "engels": {b["n"]: ctl.vertaald[b["text"]] for b in beurten if b["text"] in ctl.vertaald}}
+             "meldingen": ctl.wegen(beurten, kand), "sec": round(time.time() - t0, 1)}
         with lock:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             f.flush()
@@ -76,9 +71,9 @@ def main():
     rs = [r for r in klaar.values() if r["id"] in ids]
     d = sorted(r["sec"] for r in rs)
     print(f"\ntijd per paar: mediaan {d[len(d) // 2]}s, p90 {d[int(0.9 * len(d)) - 1]}s ({a.tegelijk} tegelijk), "
-          f"afgebroken {ctl.afgebroken}, zonder citaat {ctl.zonder_citaat}, opnieuw gevraagd {ctl.opnieuw}")
+          f"afgebroken {ctl.afgebroken}")
     print(f"{a.deel}  model {a.model}  prompts {PROMPT_VERSIE}  paren {len(rs)}")
-    print(f"{'richting':8} {'soort':17} {'n':>4} {'na stap 2':>10} {'na stap 3':>10}")
+    print(f"{'richting':8} {'soort':17} {'n':>4} {'gezien':>10} {'na wegen':>10}")
     for richting in ("tr>nl", "nl>tr"):
         for soort in ("weglating_zin", "weglating_bijzin", "getal", "schoon"):
             g = [r for r in rs if r["richting"] == richting and r["soort"] == soort]

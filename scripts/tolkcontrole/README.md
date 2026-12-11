@@ -11,35 +11,39 @@ metingen laten zien dat het werkt, met de gemeten score erbij. Geen melding bete
 
 | Bestand | Wat |
 |---|---|
-| `controle.py` | De methoden: `leesronde`, `kandidaten` (stap 1+2), `oordeel` (stap 3). Promptversie = hash van alle prompts. |
+| `controle.py` | De methode: `verschillen` (één vraag per tolkbeurt + getallen tellen) en `wegen` (elk verschil apart, met het gesprek als context); ter vergelijking `leesronde`. Promptversie = hash van alle prompts. |
 | `meting_gehoor.py` | Meten op een heel testgehoor (`tests/e2e/recipes/gehoor_tr_*.json`), varianten `fout` en `schoon`; achteraf of `live` (beurt voor beurt, vertraging per tolkbeurt); op scripttekst of met `--tekst` op Whisper-tekst. |
-| `schoon_recept.py` | Bouwt de schone variant van een testgehoor als audio (voor de Whisper-tekst). |
+| `schoon_recept.py` | Schone variant van een testgehoor, als tekst en als audio (voor de Whisper-tekst). |
 | `asr_naar_beurten.py` | Koppelt Whisper-segmenten (`tests/e2e/offline_refresh.py`, = Ververs-pad) aan de beurten. |
-| `paren_maken.py` | Maakt ~680 korte Turks-Nederlandse testparen uit FLEURS met aangebrachte fouten (weglating zin/bijzin, getal) en schone controles. |
-| `meting_paren.py` | Meten op die paren: per soort fout het aandeel gevonden, op schone paren het aandeel valse meldingen. |
+| `paren_maken.py` | Maakt ~680 korte Turks-Nederlandse testparen uit FLEURS met aangebrachte fouten (weglating zin/bijzin, getal) en ongewijzigde controles. |
+| `meting_paren.py` | Meten op die paren: per soort fout het aandeel gevonden, op ongewijzigde paren het aandeel meldingen. |
 | `pod_setup.sh` | Verse GPU-pod klaarzetten: vLLM (eigen venv), deze repo, modellen. |
-| `fase_a.sh` | De hele meetketen voor één model op vLLM (live 1/4/8 gehoren, achteraf 3 runs, paren 3 runs). |
-| `proef_engels.sh` | Meet de controle zonder en met Engelse hulpvertaling (`--engels naast`): dev, tijd, toets. |
-| `vergelijk_paren.py` | Vergelijkt varianten paar voor paar (erbij / weg, tekentoets). |
-| `samenvatting.py` | Vat `fase_a.sh`-uitvoer samen en toetst aan de criteria (`features/tolk-kwaliteit.md`). |
+| `toets.sh` | De meetketen op Whisper-tekst: `dev` (bekende gehoren) en `blind`. |
+| `samenvatting.py` | Vat de uitvoer van `toets.sh` samen; `--meldingen` toont per melding wat er gezegd en herkend is. |
+
+De oudere uitslagen hieronder noemen ook de driestapsmethode (`kandidaten`, `oordeel`), de Engelse hulpvertaling en de scripts
+`fase_a.sh`, `proef_engels.sh`, `stap2.py`, `verschil_30b.sh` en `vergelijk_paren.py`; die staan in git tot en met 496a52c.
 
 ## Werkwijze
 
-1. Bijstellen alleen op de **ontwikkelsets**: `gehoor_tr_alevitisch` en paren-deel `dev`.
-2. De **blinde toetsen** (`gehoor_tr_ontslagen_leraar`, paren-deel `toets`) één keer draaien als de methode vastligt.
+1. Bijstellen mag op `gehoor_tr_alevitisch`, `gehoor_tr_ontslagen_leraar`, `gehoor_tr_dienstweigeraar` en paren-deel `dev`
+   (leraar en dienstweigeraar waren blind tot 2026-12-11).
+2. **Blind** is `gehoor_tr_bedreigde_vrouw`: pas draaien als de methode vastligt. Daarna is het gezien en is een nieuw gehoor nodig.
 3. Elke uitvoer begint met een herkomstregel (model, promptversie, commit). Zet een nieuwe uitslag in de tabel hieronder.
 
 ```sh
 # Whisper-tekst (pod met het netwerkvolume, e2e-venv + server-venv):
-e2e-venv/bin/python tests/e2e/build_scenarios.py gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar
-e2e-venv/bin/python scripts/tolkcontrole/schoon_recept.py gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar
-.venv/bin/python tests/e2e/offline_refresh.py gehoor_tr_alevitisch gehoor_tr_alevitisch_schoon     gehoor_tr_ontslagen_leraar gehoor_tr_ontslagen_leraar_schoon --out tolk_asr.json
-.venv/bin/python scripts/tolkcontrole/asr_naar_beurten.py tolk_asr.json /workspace/asr_beurten.json     gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar
+G="gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar gehoor_tr_dienstweigeraar gehoor_tr_bedreigde_vrouw"
+e2e-venv/bin/python tests/e2e/build_scenarios.py $G
+e2e-venv/bin/python scripts/tolkcontrole/schoon_recept.py $G
+.venv/bin/python tests/e2e/offline_refresh.py $G $(for g in $G; do echo ${g}_schoon; done) --out tolk_asr.json
+.venv/bin/python scripts/tolkcontrole/asr_naar_beurten.py tolk_asr.json /workspace/asr_beurten.json $G
 # Model (GPU-pod): vLLM + meetketen
 sh scripts/tolkcontrole/pod_setup.sh QuantTrio/Qwen3-235B-A22B-Instruct-2507-AWQ=/workspace/m235
 python3 scripts/tolkcontrole/paren_maken.py --uit /workspace/paren_tr.jsonl --cache /workspace/fleurs
-sh scripts/tolkcontrole/fase_a.sh qwen3-235b-awq /workspace/m235 '--tensor-parallel-size 2 --gpu-memory-utilization 0.92'
-python3 scripts/tolkcontrole/samenvatting.py /workspace/fase_a /workspace/asr_beurten.json
+sh scripts/tolkcontrole/toets.sh dev 1
+sh scripts/tolkcontrole/toets.sh blind
+python3 scripts/tolkcontrole/samenvatting.py /workspace/toets /workspace/asr_beurten.json --meldingen
 ```
 
 Beperkingen van de paren: het zijn nieuwsteksten (FLEURS), geen gehoren; een beurt kan twee onderwerpen bevatten;
@@ -280,3 +284,17 @@ Nagelezen (mens noch vertaler, eigen oordeel):
 - Beide gehoren zijn nu gezien; voor een volgende versie is een nieuw blind gehoor nodig.
 
 Kosten: 72 min, ~$5,30. Pod verwijderd.
+
+### Toets op spraakherkenning (vooraf vastgelegd op 2026-12-11, vóór de eerste uitslag)
+
+Besluit gebruiker: de eis voor valse meldingen gaat van <= 1 naar <= 5 per uur, maar gemeten op **Whisper-tekst** en te bevestigen
+op een nieuw blind gehoor. Reden: 3-4 per uur is werkbaar; het risico is dat niemand meer kijkt als bijna alles vals is.
+
+Geslaagd als alles klopt, op `gehoor_tr_bedreigde_vrouw` (8 fouten, 156 beurten), live, Whisper-tekst, 3 runs:
+1. gemiddeld >= 6/8 gevonden;
+2. <= 5 valse meldingen per uur (fout + schoon samen). Vals = geen reden in wat er gezegd is en ook niet in de herkenning. Een melding
+   waarbij Whisper de betekenis verandert telt apart ("luister zelf" is dan terecht). Het totaal wordt ook gemeld;
+3. vertraging p90 <= 30 s met 8 gehoren tegelijk.
+
+Wijziging vooraf: bij elke melding geeft het model na de uitleg aan of er echt een verschil is (`verschil`: ja/nee), tegen meldingen die
+zelf "dit klopt" zeggen. Eerst gemeten op de drie bekende gehoren. Beperking: computerstemmen, dus beter verstaanbaar dan echte mensen.

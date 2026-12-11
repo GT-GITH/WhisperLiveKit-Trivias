@@ -6,13 +6,12 @@ Tekst: standaard de scripttekst; met --tekst de Whisper-tekst per beurt (asr_naa
 controleur hem in werkelijkheid krijgt.
 
 Methoden:
-  leesronde, verschillen, wegen, kandidaten, oordeel : achteraf over het hele gehoor
-                                   ('wegen' gebruikt de opgeslagen 'verschillen', 'oordeel' de 'kandidaten')
+  leesronde, verschillen, wegen  : achteraf over het hele gehoor ('wegen' gebruikt de opgeslagen 'verschillen')
   live                           : zoals tijdens het gehoor: tolkbeurt na tolkbeurt, verschillen van dat beurtpaar,
                                    wegen met het gehoor tot en met die beurt; meet de vertraging per tolkbeurt
 
 Gebruik:
-  python scripts/tolkcontrole/meting_gehoor.py <recept.json> <model> [methode ...] [--tekst asr_beurten.json]
+  python scripts/tolkcontrole/meting_gehoor.py <recept.json> <model> [--methoden live ...] [--tekst asr_beurten.json]
          [--varianten fout schoon] [--uit MAP] [--url http://localhost:11434] [--parallel N] [--ctx N] [--api ollama|openai]
 Hervatbaar: klare onderdelen worden overgeslagen.
 Uitvoer: <MAP>/gehoor_<recept>_<script|asr>_<model>.jsonl (eerste regel = herkomst: model, promptversie, commit).
@@ -64,7 +63,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("recept")
     ap.add_argument("model")
-    ap.add_argument("methoden", nargs="*", default=["verschillen", "wegen"])
+    ap.add_argument("--methoden", nargs="+", default=["verschillen", "wegen"],
+                    choices=["leesronde", "verschillen", "wegen", "live"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
@@ -72,7 +72,6 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
-    ap.add_argument("--engels", choices=["nee", "naast"], default="nee", help="Engelse hulpvertaling erbij")
     a = ap.parse_args()
 
     naam = os.path.basename(a.recept).removesuffix(".json")
@@ -81,14 +80,14 @@ def main():
     uit = os.path.join(a.uit, f"gehoor_{naam}_{bron}_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     beurten = laad(a.recept)
     F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api, engels=a.engels)
+    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api)
 
     regels = [json.loads(x) for x in open(uit, encoding="utf-8")] if os.path.exists(uit) else []
     if not regels:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                                 cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
         regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit, "recept": naam,
-                                "engels": a.engels, "tekst": bron, "parallel": a.parallel, "api": a.api}}]
+                                "tekst": bron, "parallel": a.parallel, "api": a.api}}]
         open(uit, "w", encoding="utf-8").write(json.dumps(regels[0], ensure_ascii=False) + "\n")
     elif regels[0]["herkomst"]["prompt_versie"] != PROMPT_VERSIE:
         raise SystemExit(f"{uit} is gemaakt met andere prompts; verwijder het bestand of kies een andere --uit")
@@ -100,19 +99,18 @@ def main():
                 if (m, v) in klaar:
                     continue
                 ts = variant(beurten, naam, v, asr)
-                t0, ctl.afgebroken, ctl.zonder_citaat = time.time(), 0, 0
+                t0, ctl.afgebroken = time.time(), 0
                 r = {"methode": m, "variant": v}
-                if m in ("oordeel", "wegen"):
-                    vorige = {"oordeel": "kandidaten", "wegen": "verschillen"}[m]
-                    if (vorige, v) not in klaar:
-                        raise SystemExit(f"eerst '{vorige}' draaien")
-                    res = getattr(ctl, m)(ts, klaar[(vorige, v)]["meldingen"])
+                if m == "wegen":
+                    if ("verschillen", v) not in klaar:
+                        raise SystemExit("eerst 'verschillen' draaien")
+                    res = ctl.wegen(ts, klaar[("verschillen", v)]["meldingen"])
                 elif m == "live":
                     res, r["vertraging"] = live(ctl, ts)
                 else:
-                    res = {"leesronde": ctl.leesronde, "verschillen": ctl.verschillen, "kandidaten": ctl.kandidaten}[m](ts)
+                    res = {"leesronde": ctl.leesronde, "verschillen": ctl.verschillen}[m](ts)
                 r.update({"sec": round(time.time() - t0), "meldingen": res,
-                          "afgebroken": ctl.afgebroken, "zonder_citaat": ctl.zonder_citaat})
+                          "afgebroken": ctl.afgebroken})
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
                 f.flush()
                 klaar[(m, v)] = r

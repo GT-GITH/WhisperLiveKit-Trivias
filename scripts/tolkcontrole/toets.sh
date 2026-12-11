@@ -1,0 +1,58 @@
+#!/bin/sh
+# Meet de tolkcontrole op Whisper-tekst (Qwen3-235B op vLLM, 2 GPU's).
+# Gebruik: sh toets.sh dev <run>   bekende gehoren, live, 6 tegelijk (hierop mag nog bijgesteld worden)
+#          sh toets.sh blind       pas als de methode vastligt: blind gehoor, 3 runs live (8 gehoren tegelijk), daarna
+#                                  achteraf op Whisper- en scripttekst en 1x de toetsparen
+# Vooraf: pod_setup.sh (model in /workspace/m235), /workspace/asr_beurten.json (asr_naar_beurten.py) en voor 'blind'
+# /workspace/paren_tr.jsonl (paren_maken.py). vLLM blijft na afloop draaien.
+# Uitvoer: /workspace/toets/<fase>/run<N>, logboek toets.log, eind: KLAAR <fase>. Samenvatten: samenvatting.py.
+FASE=$1; RUN=${2:-1}
+REPO=/workspace/WhisperLiveKit-Trivias
+R=/workspace/toets
+ARGS="--api openai --url http://localhost:8000 --parallel 16"
+ASR="--tekst /workspace/asr_beurten.json"
+BEKEND="gehoor_tr_alevitisch gehoor_tr_ontslagen_leraar gehoor_tr_dienstweigeraar"
+BLIND=gehoor_tr_bedreigde_vrouw
+mkdir -p "$R"
+cd $REPO/scripts/tolkcontrole || exit 1
+log() { echo "$(date +%H:%M:%S) $*" >> "$R/toets.log"; }
+
+if ! curl -sf localhost:8000/v1/models >/dev/null; then
+  setsid nohup /root/vllm-venv/bin/vllm serve /workspace/m235 --served-model-name q235 --port 8000 \
+    --max-model-len 16384 --enable-prefix-caching --max-num-seqs 64 --tensor-parallel-size 2 \
+    --gpu-memory-utilization 0.92 > "$R/vllm.log" 2>&1 &
+  VLLM=$!
+  until curl -sf localhost:8000/v1/models >/dev/null; do
+    kill -0 $VLLM 2>/dev/null || { log "MISLUKT vLLM gestopt, zie vllm.log"; exit 1; }
+    sleep 10
+  done
+  log "vLLM klaar"
+fi
+
+P=""
+g() {  # g <map> <recept> <variant> <opties>: op de achtergrond, pid in P (geen kale wait: die wacht ook op vLLM)
+  uit=$R/$1; rec=$2; v=$3; shift 3
+  mkdir -p "$uit"
+  python3 meting_gehoor.py "$REPO/tests/e2e/recipes/$rec.json" q235 $ARGS --varianten $v --uit "$uit" "$@" \
+    > "$uit/$rec.$v.out" 2>&1 || log "MISLUKT $uit $rec $v" &
+  P="$P $!"
+}
+
+case $FASE in
+dev)
+  for rec in $BEKEND; do for v in fout schoon; do g dev_$v/run$RUN $rec $v --methoden live $ASR; done; done; wait $P ;;
+blind)
+  for v in fout schoon; do
+    for run in 1 2 3; do g blind_$v/run$run $BLIND $v --methoden live $ASR; done
+    g belasting_$v/run1 gehoor_tr_dienstweigeraar $v --methoden live $ASR
+  done; wait $P; log "blind live klaar"
+  P=""
+  for run in 1 2 3; do for v in fout schoon; do
+    g achteraf_$v/run$run $BLIND $v $ASR
+    g script_$v/run$run $BLIND $v
+  done; done; wait $P; log "blind achteraf klaar"
+  mkdir -p "$R/paren/run1"
+  python3 meting_paren.py /workspace/paren_tr.jsonl q235 $ARGS --deel toets --tegelijk 30 --uit "$R/paren/run1" \
+    > "$R/paren/run1/paren.out" 2>&1 || log "MISLUKT paren" ;;
+esac
+log "KLAAR $FASE $RUN"
