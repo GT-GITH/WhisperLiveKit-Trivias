@@ -17,10 +17,11 @@ log() { echo "$(date +%H:%M:%S) $*" >> "$R/v30.log"; }
 meet() {  # meet <naam> <model> <api-opties>
   naam=$1; model=$2; shift 2
   [ -s "$R/vragen.json" ] || python3 stap2.py vragen "$DEV" "$model" "$@" --uit "$R/vragen.json" >> "$R/$naam.out" 2>&1
-  python3 stap2.py antwoord "$R/vragen.json" "$model" "$@" --uit "$R/antw_$naam.json" >> "$R/$naam.out" 2>&1
+  [ -s "$R/antw_$naam.json" ] || python3 stap2.py antwoord "$R/vragen.json" "$model" "$@" --uit "$R/antw_$naam.json" >> "$R/$naam.out" 2>&1
   log "$naam stap2 klaar"
   for run in 1 2 3; do
     v="fout"; [ $run = 1 ] && v="fout schoon"
+    mkdir -p "$R/$naam/run$run"
     python3 meting_gehoor.py "$DEV" "$model" kandidaten oordeel --varianten $v "$@" --uit "$R/$naam/run$run" \
       >> "$R/$naam.out" 2>&1
   done
@@ -48,6 +49,7 @@ log "ollama klaar"
 meet ollama "$OLM" --api ollama --url http://localhost:11434 --ctx 16384 --parallel 8
 kill $pid; wait $pid 2>/dev/null
 
+until grep -q KLAAR /workspace/tolk_setup.log; do sleep 20; done  # beide vLLM-modellen binnen
 vllm awq /workspace/m30awq "--gpu-memory-utilization 0.9"
 vllm bf16 /workspace/m30bf16 "--gpu-memory-utilization 0.92"
 vllm bf16-json /workspace/m30bf16 "--gpu-memory-utilization 0.92 $STRUCT_OPT"
