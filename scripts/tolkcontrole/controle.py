@@ -123,6 +123,12 @@ class Controle:
         with ThreadPoolExecutor(self.parallel) as ex:
             return list(ex.map(fn, taken))
 
+    def controleer(self, s, t, uit_beurt, punt):
+        """Stap 2: staat een punt uit beurt s (uit_beurt) of uit tolkbeurt t inhoudelijk ook in de andere?"""
+        return self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
+                                    f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
+                                    f"Punt (uit de {'beurt' if uit_beurt else 'vertaling'}):\n{punt}", CHECK)
+
     def kandidaten(self, beurten):
         by = {b["n"]: b for b in beurten}
         taken = [(by[t["src"]], t, richting) for t in beurten if t["role"] == "tolk" and t.get("src") in by
@@ -134,9 +140,7 @@ class Controle:
             out = []
             for punt in self.punten(herkomst):
                 try:
-                    c = self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
-                                             f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
-                                             f"Punt (uit de {'beurt' if herkomst is s else 'vertaling'}):\n{punt}", CHECK)
+                    c = self.controleer(s, t, herkomst is s, punt)
                 except json.JSONDecodeError:
                     # Afgekapte controle: het punt blijft kandidaat (gezien op 2026-12-10 bij qwen3-30b-awq).
                     with self._lock:
