@@ -18,7 +18,7 @@ import threading
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch"}
+LANG = {"nl": "Nederlands", "tr": "Turks", "ar": "Arabisch", "fa": "Perzisch", "en": "Engels"}
 
 LEESRONDE = """Je bent controleur van de tolkkwaliteit bij een gehoor van de Nederlandse immigratiedienst (IND).
 Je krijgt wat een spreker zei en wat de tolk daarvan maakte. Beide teksten komen uit automatische
@@ -57,6 +57,11 @@ SYS_JUDGE = ("Je controleert een tolk in een asielgehoor en kent het hele gespre
              "niet met de beurt waar het uit komt, dan is het altijd vals; dan vergiste de eerste controle zich, niet de "
              "tolk. Geef eerst de toelichting met citaten uit beide beurten, daarna de uitkomst.")
 
+# Proef 2026-12-11: Engels als tussentaal. De vertaler ziet alleen die ene beurt, nooit de tolkbeurt ernaast.
+SYS_ENGELS = ("Vertaal de beurt uit een asielgehoor naar het Engels. Volledig en letterlijk: laat niets weg, voeg niets "
+              "toe, verzacht niets. Getallen, data en namen precies overnemen. Is in de brontaal niet te zien of het om "
+              "een man of vrouw gaat, gebruik dan 'he/she'.")
+
 # Herkomst (ADR-001): elke meting legt vast met welke prompts ze gemaakt is.
 PROMPT_VERSIE = hashlib.sha256("\n".join([LEESRONDE, INTRO, SYS_EXTRACT, SYS_CHECK, SYS_JUDGE]).encode()).hexdigest()[:12]
 
@@ -73,14 +78,18 @@ CHECK = {"type": "object", "properties": {"oordeel": {"type": "string", "enum": 
 OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
                                             "uitkomst": {"type": "string", "enum": ["echt", "vals"]}},
            "required": ["toelichting", "uitkomst"]}
+ENGELS = {"type": "object", "properties": {"engels": {"type": "string"}}, "required": ["engels"]}
 
 
 class Controle:
     # Eén vaste contextgrootte voor alle vragen: een andere num_ctx laat Ollama het hele model opnieuw laden.
     # 'parallel' vragen tegelijk; de Ollama-server moet minstens zoveel slots hebben (OLLAMA_NUM_PARALLEL).
     # api 'ollama' (/api/chat) of 'openai' (/v1/chat/completions, bijv. vLLM).
-    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama"):
+    # engels: 'nee'; 'naast' = niet-Nederlandse beurt met Engelse hulpvertaling erbij; 'alleen' = Engels i.p.v. het origineel.
+    def __init__(self, model, url="http://localhost:11434", ctx=16384, parallel=1, api="ollama", engels="nee"):
         self.model, self.url, self.ctx, self.parallel, self.api = model, url.rstrip("/"), ctx, parallel, api
+        self.engels = engels
+        self.vertaald = {}      # tekst -> Engelse vertaling
         self.afgebroken = 0      # extracties of controles die vastliepen (afgekapte uitvoer)
         self.zonder_citaat = 0   # punten weggelaten omdat het citaat niet letterlijk in de beurt staat
         self._lock = threading.Lock()
@@ -104,11 +113,35 @@ class Controle:
         out = self.chat(LEESRONDE, INTRO + transcript(beurten), AFW)
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
 
+    def met_engels(self, beurten):
+        """Beurten zoals de controle ze ziet, volgens self.engels. Zonder bruikbare vertaling blijft het origineel staan."""
+        if self.engels == "nee":
+            return beurten
+
+        def vertaal(b):
+            if b["lang"] == "nl" or b["text"] in self.vertaald:
+                return
+            try:
+                self.vertaald[b["text"]] = self.chat(SYS_ENGELS, f"Beurt ({LANG[b['lang']]}):\n{b['text']}",
+                                                      ENGELS)["engels"]
+            except json.JSONDecodeError:
+                with self._lock:
+                    self.afgebroken += 1
+
+        self._samen(vertaal, beurten)
+        out = []
+        for b in beurten:
+            en = self.vertaald.get(b["text"]) if b["lang"] != "nl" else None
+            if en:
+                b = {**b, "text": en, "lang": "en"} if self.engels == "alleen" else {**b, "hulp": en}
+            out.append(b)
+        return out
+
     def punten(self, beurt):
         """Inhoudelijke punten uit één beurt, alleen met letterlijk citaat (ADR-001)."""
         try:
             got = self.chat(SYS_EXTRACT, f"Beurt om uit te werken: {beurt['n']}\n"
-                            f"[beurt {beurt['n']}] {beurt['role']}: {beurt['text']}", FEITEN)["punten"]
+                            f"[beurt {beurt['n']}] {beurt['role']}: {beurt['text']}{hulp(beurt)}", FEITEN)["punten"]
         except json.JSONDecodeError:
             with self._lock:
                 self.afgebroken += 1
@@ -125,11 +158,12 @@ class Controle:
 
     def controleer(self, s, t, uit_beurt, punt):
         """Stap 2: staat een punt uit beurt s (uit_beurt) of uit tolkbeurt t inhoudelijk ook in de andere?"""
-        return self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}\n\n"
-                                    f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}\n\n"
+        return self.chat(SYS_CHECK, f"Beurt ({LANG[s['lang']]}):\n{s['text']}{hulp(s)}\n\n"
+                                    f"Vertaling door de tolk ({LANG[t['lang']]}):\n{t['text']}{hulp(t)}\n\n"
                                     f"Punt (uit de {'beurt' if uit_beurt else 'vertaling'}):\n{punt}", CHECK)
 
     def kandidaten(self, beurten):
+        beurten = self.met_engels(beurten)
         by = {b["n"]: b for b in beurten}
         taken = [(by[t["src"]], t, richting) for t in beurten if t["role"] == "tolk" and t.get("src") in by
                  for richting in ("weglating?", "toevoeging?")]
@@ -154,6 +188,7 @@ class Controle:
 
     def oordeel(self, beurten, kandidaten):
         # Eén aanroep per kandidaat: bij een genummerde lijst haalde het model lijstnummer en beurtnummer door elkaar.
+        beurten = self.met_engels(beurten)
         by = {b["n"]: b for b in beurten}
 
         def taak(c):
@@ -162,7 +197,7 @@ class Controle:
             herkomst = s["n"] if c["wat"].startswith("weglating") else t["n"]
             try:
                 r = self.chat(SYS_JUDGE, transcript(beurten) + f"\n\nTolkbeurt {t['n']} vertaalt beurt {s['n']}.\n"
-                              f"[beurt {s['n']}] {s['text']}\n[beurt {t['n']}] {t['text']}\n\n"
+                              f"[beurt {s['n']}] {s['text']}{hulp(s)}\n[beurt {t['n']}] {t['text']}{hulp(t)}\n\n"
                               f"Punt (uit beurt {herkomst}): {c['wat'].split('] ', 1)[1]}", OORDEEL)
             except json.JSONDecodeError:
                 # Afgekapt oordeel (te lange toelichting): de kandidaat blijft staan, niet stil laten vallen.
@@ -171,6 +206,12 @@ class Controle:
                 return {"tolk_beurt": t["n"], "wat": f"{c['wat']} -- {r['toelichting']}"}
 
         return [m for m in self._samen(taak, kandidaten) if m]
+
+
+def hulp(b):
+    """Regel met de Engelse hulpvertaling (alleen bij engels='naast')."""
+    return (f"\n(Automatische Engelse hulpvertaling van deze beurt, kan fouten bevatten; het origineel gaat voor en "
+            f"citaten alleen uit het origineel: {b['hulp']})") if b.get("hulp") else ""
 
 
 def alfabetisch(schema):

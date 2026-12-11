@@ -19,6 +19,8 @@ metingen laten zien dat het werkt, met de gemeten score erbij. Geen melding bete
 | `meting_paren.py` | Meten op die paren: per soort fout het aandeel gevonden, op schone paren het aandeel valse meldingen. |
 | `pod_setup.sh` | Verse GPU-pod klaarzetten: vLLM (eigen venv), deze repo, modellen. |
 | `fase_a.sh` | De hele meetketen voor één model op vLLM (live 1/4/8 gehoren, achteraf 3 runs, paren 3 runs). |
+| `proef_engels.sh` | Proef: Engels als tussentaal (`--engels naast` of `alleen`) tegen de gewone controle. |
+| `vergelijk_paren.py` | Vergelijkt varianten paar voor paar (erbij / weg, tekentoets). |
 | `samenvatting.py` | Vat `fase_a.sh`-uitvoer samen en toetst aan de criteria (`features/tolk-kwaliteit.md`). |
 
 ## Werkwijze

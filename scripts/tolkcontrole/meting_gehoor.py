@@ -73,6 +73,7 @@ def main():
     ap.add_argument("--parallel", type=int, default=1, help="vragen tegelijk (Ollama: OLLAMA_NUM_PARALLEL)")
     ap.add_argument("--ctx", type=int, default=16384, help="contextgrootte; moet het hele gehoor bevatten")
     ap.add_argument("--api", choices=["ollama", "openai"], default="ollama", help="openai = bijv. vLLM")
+    ap.add_argument("--engels", choices=["nee", "naast", "alleen"], default="nee", help="Engels als tussentaal")
     a = ap.parse_args()
 
     naam = os.path.basename(a.recept).removesuffix(".json")
@@ -81,14 +82,14 @@ def main():
     uit = os.path.join(a.uit, f"gehoor_{naam}_{bron}_{re.sub(r'[^\w.-]', '_', a.model)}.jsonl")
     beurten = laad(a.recept)
     F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api)
+    ctl = Controle(a.model, a.url, ctx=a.ctx, parallel=a.parallel, api=a.api, engels=a.engels)
 
     regels = [json.loads(x) for x in open(uit, encoding="utf-8")] if os.path.exists(uit) else []
     if not regels:
         commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
                                 cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
         regels = [{"herkomst": {"model": a.model, "prompt_versie": PROMPT_VERSIE, "commit": commit, "recept": naam,
-                                "tekst": bron, "parallel": a.parallel, "api": a.api}}]
+                                "engels": a.engels, "tekst": bron, "parallel": a.parallel, "api": a.api}}]
         open(uit, "w", encoding="utf-8").write(json.dumps(regels[0], ensure_ascii=False) + "\n")
     elif regels[0]["herkomst"]["prompt_versie"] != PROMPT_VERSIE:
         raise SystemExit(f"{uit} is gemaakt met andere prompts; verwijder het bestand of kies een andere --uit")
