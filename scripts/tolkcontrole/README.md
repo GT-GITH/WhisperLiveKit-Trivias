@@ -393,3 +393,18 @@ zo exact mogelijk nagedaan (`chatgpt_opzet.py`: één gesprek, dezelfde woorden,
   "K-serie" -> "Kayseri" via beurt 51). In de foutversie is daarbij geen geplante fout weggepoetst, maar het is een risico.
 - Eén gehoor, één run: te weinig om op te beslissen. Kosten: 2x A100 65 min (~$4,75). Ruwe uitvoer: Log/tolk_denkmodellen_2026-12-11.txz.
 
+**Qwen3-235B-Thinking in ChatGPT-opzet op 3 bekende gehoren (2026-12-12 nacht; 2x A100, 2 runs, seeds 1 en 2)**
+
+| Gehoor | Gevonden | Overige meldingen per uur |
+|---|---|---|
+| alevitisch | 5, 7 van 8 | 7,5 |
+| dienstweigeraar | 5, 4 van 7 | 7,8 |
+| ontslagen leraar | 7, 8 van 8 | 6,6 |
+
+Eis: >=6/8 en <=5 per uur: niet gehaald. Oorzaak per gemiste fout (uit de antwoorden):
+- Dienstweigeraar: stap 1 poetst tolkfouten weg met de andere spreker, ondanks de regel: "maart 2021" -> "2020"
+  ("de vreemdeling zegt in beurt 35 Mart 2020"), "twee keer" -> "drie keer", Belgrado -> Sarajevo. Zelfde fout als de
+  Instruct-versie met het hele gehoor (v1). Herstel met het hele gehoor in beeld is dus bij beide Qwen-modellen onbetrouwbaar.
+- Alevitisch/leraar: fouten niet weggepoetst maar in stap 2 niet gemeld (F3 getal, F7 vraag, F8 plaats; leraar F4 getal).
+- Tijd: 10-13 min per gehoor (12 tegelijk). Kosten ~$3,95. Uitvoer: Log/tolk_denk_3gehoren_2026-12-11.txz.
+
