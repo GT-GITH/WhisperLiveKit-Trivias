@@ -355,3 +355,20 @@ Melding als "mogelijke tolkfout" alleen als de controle hem op de Whisper-tekst 
 - Niet als methode vastgezet; blind gehoor niet gedraaid. Qwen3-ASR: 784 beurten in 7,5 min op een L4.
 Kosten: L4 14 min (~$0,16) + 2x A100 47 min (~$3,43). Ruwe uitvoer lokaal: Log/tolk_tweede_lezing_2026-12-11.txz.
 
+**Eerst verkeerd verstaan herstellen, dan controleren (2026-12-11, idee user; 2x A100 SXM, achteraf, Whisper-tekst, 2 runs)**
+Met de hand in ChatGPT (gehoor ontslagen leraar, 1 run): herstel met het hele gehoor, daarna controle in één vraag: 8/8 gevonden,
+0 overige meldingen, geen tolkfout weggepoetst. Hetzelfde on-prem met Qwen3-235B:
+
+| Opzet | Gevonden (alev. / dienstw. / leraar) | Overige per uur | Tolkfouten weggepoetst |
+|---|---|---|---|
+| herstel met hele gehoor (161dc78) + controle in één vraag | 7,7 / 5,5 / 8,4 | 55 / 48 / 26 | ja, veel ("twee" -> "vier dagen", Belgrado -> Bosnië, broer weg) |
+| herstel met hele gehoor + per beurtpaar | 3,3 / 1,5 / 8,7 | 11 / 12,5 / 9 | ja (daarom zo weinig gevonden) |
+| herstel per spreker (9421d9c) + controle in één vraag | 7,7 / 7,7 / 8,7 | **29 samen** | nee |
+| herstel per spreker + per beurtpaar | 6,8 / 7,6 / 8,7 | 31 samen | nee |
+
+- Qwen3-235B houdt zich niet aan "trek de tolk niet gelijk met de spreker" als het de ander kan zien; ChatGPT wel. Per spreker
+  herstellen dwingt het af: geen tolkfout meer weggepoetst.
+- Maar per spreker herstelt Qwen3-235B te weinig: "takip ettiniz", "K-serie", "Aydeniz", "de Brood", "Oğlan dayı" blijven staan
+  (ChatGPT herstelde K-serie en Aydeniz wel). Van 46 naar 29 overige meldingen per uur; eis 5. Het on-prem model is hier de zwakke schakel.
+Kosten: 2x A100 58 min (~$4,23). Ruwe uitvoer lokaal: Log/tolk_herstel_2026-12-11.txz (toets = per spreker, toets_v1 = hele gehoor).
+
