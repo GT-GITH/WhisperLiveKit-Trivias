@@ -338,3 +338,20 @@ Dezelfde FLEURS-zinnen (de eerste 200; zonder cijfers ~160) door echte mensen en
   Een echt gehoor geeft dus waarschijnlijk niet minder herkenningsfouten. Het probleem van 43 meldingen per uur is niet
   (alleen) een testartefact. Kosten: L4 19 min, ~$0,22.
 
+**Tweede lezing (Qwen3-ASR) als zeef (2026-12-11, d99635f, L4 + 2x A100 SXM, live, 12 gehoren tegelijk, 2 runs)**
+Melding als "mogelijke tolkfout" alleen als de controle hem op de Whisper-tekst EN op de Qwen3-ASR-tekst geeft
+(`tweede_lezing_asr.py`, `tweede_lezing.py`):
+
+| Gehoor | Gevonden (beide) | Overige per uur: Whisper alleen -> beide | Vertraging p90 (beide) |
+|---|---|---|---|
+| alevitisch | 6, 7 van 8 | 60 -> 23 | 35 s |
+| dienstweigeraar | 7, 7 van 7 | 25 -> 12,5 | 35 s |
+| ontslagen leraar | 7, 8 van 8 | 59 -> 35 | 35 s |
+| samen | 6,9 gemiddeld | **46 -> 22 per uur** | |
+
+- Halveert de overige meldingen, maar eis <= 5 per uur ver weg. Wat overblijft is vooral een misverstand dat BEIDE herkenners
+  maken (Koert, K-serie, cevap, Cezayirinde, yeni zaman): op deze computerstem zijn hun fouten niet onafhankelijk.
+- Kost soms een gevonden fout (alevitisch 6/8) en ~4 s extra vertraging (p90 35 s, eis 30 s; wel 12 tegelijk).
+- Niet als methode vastgezet; blind gehoor niet gedraaid. Qwen3-ASR: 784 beurten in 7,5 min op een L4.
+Kosten: L4 14 min (~$0,16) + 2x A100 47 min (~$3,43). Ruwe uitvoer lokaal: Log/tolk_tweede_lezing_2026-12-11.txz.
+
