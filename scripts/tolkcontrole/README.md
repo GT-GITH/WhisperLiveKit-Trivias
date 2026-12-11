@@ -134,9 +134,34 @@ herkend (taal per beurt), een spraakherkenningspunt los van de tolkcontrole.
 **Qwen3-30B-A3B (1 GPU, 0,5 van 80 GB)**: snel (p90 3-6 s) maar **onbruikbaar onder vLLM**: dev 1/8, blind 0-3/8,
 zowel AWQ (`cyankiwi/...-AWQ-4bit`) als de officiële FP8. Diagnose: stap 1 (punten met citaat) is goed, stap 2 is
 te mild ("ja, staat erin" met een citaat dat het punt niet dekt, bv. "omdat ik Koerd ben" als bewijs voor
-"is Aleviet"). Via Ollama (q4_K_M) vond hetzelfde model eerder 8/8; dat verschil is niet onderzocht. De
+"is Aleviet"). Via Ollama (q4_K_M) vond hetzelfde model eerder 8/8; uitgezocht op 2026-12-11, zie hieronder. De
 30B-AWQ-paren en de rest van de FP8-keten zijn afgebroken (uitkomst stond vast).
 
 Kosten: 2x A100 ~1,9 u (~$8,20) + 4090 voor Whisper ~0,3 u (~$0,30). Onderweg ~15 min stilstand door een fout in
 `fase_a.sh` (kale `wait`), hersteld in e4fa08c.
 
+### Waarom 30B via Ollama 8/8 vindt en onder vLLM 1/8 (2026-12-11, 1x A100 80GB, commit f7e1cfa, prompts e072c1ed1385)
+
+`verschil_30b.sh` + `stap2.py`: dezelfde 43 stap-2-vragen (uit stap 1 van Ollama, alle 8 geplante fouten van het
+dev-gehoor) aan elke motor, plus het dev-gehoor achteraf 3x.
+
+| Motor | Door stap 2 (zelfde vragen) | Dev-gehoor 3 runs (vals) |
+|---|---|---|
+| Ollama 0.40.21, q4_K_M | **8/8** | 8, 7, 7 (1, 2, 6) |
+| Ollama, fp16 (ongecomprimeerd) | 5/8 | - |
+| vLLM 0.35, AWQ 4-bit | 1/8 | 1, 1, 1 (0) |
+| vLLM, BF16 (ongecomprimeerd) | 2/8 | 1, 0, 0 (0) |
+| vLLM, BF16, JSON-dwang via `guidance` i.p.v. xgrammar | 3/8 | 2, 1, - |
+
+Uitgesloten: de modelinstellingen (generation_config: alleen temperatuur/top_k/top_p, bij temperatuur 0 zonder
+effect; geen herhalingsstraf), het gespreksformaat en de veldvolgorde (beide motoren schrijven `citaat` vóór
+`oordeel`), de prompt (Ollama haalt met de huidige code opnieuw 8/8; beide motoren tellen voor dezelfde vraag
+268 prompt-tokens).
+
+Doorslaggevend: **zonder JSON-dwang zeggen beide motoren "Ja"** op F1 ("Aleviet" weggelaten): het model zelf
+beoordeelt het fout. Met Ollama's JSON-dwang kiest het eerst een kort, precies citaat ("Omdat ik Koerd ben.") en
+komt dan op "nee". De 8/8 is dus een bijeffect van compressie (q4 8/8 tegen fp16 5/8) en van de manier van
+JSON-dwingen (Ollama-fp16 5/8 tegen vLLM-BF16 2/8), geen beter begrip van Turks. Conclusie: stap 2 van 30B hangt
+af van toevallige decodeerdetails en is daarom geen betrouwbare basis; 235B gaf op beide motoren 7-8/8.
+
+Kosten: ~46 min A100 80GB ($2,19/u, ~$1,70). Ruwe uitvoer niet bewaard (pod zonder volume; EU-RO-1 had geen A100).
