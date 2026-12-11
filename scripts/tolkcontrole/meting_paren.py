@@ -58,9 +58,9 @@ def main():
         beurten = [{"n": 1, "role": p["bron"]["role"], "lang": p["bron"]["lang"], "text": p["bron"]["text"]},
                    {"n": 2, "role": "tolk", "lang": p["tolk"]["lang"], "text": p["tolk"]["text"], "src": 1}]
         t0 = time.time()
-        kand = ctl.direct(beurten) if a.methode == "direct" else ctl.kandidaten(beurten)
+        kand = ctl.verschillen(beurten) if a.methode == "direct" else ctl.kandidaten(beurten)
         r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
-             "meldingen": kand if a.methode == "direct" else ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1),
+             "meldingen": [k for k in kand if k["verschil"] == "groot"] if a.methode == "direct" else ctl.oordeel(beurten, kand), "sec": round(time.time() - t0, 1),
              "engels": {b["n"]: ctl.vertaald[b["text"]] for b in beurten if b["text"] in ctl.vertaald}}
         with lock:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

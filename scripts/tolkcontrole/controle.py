@@ -35,9 +35,11 @@ Citeer letterlijk uit de teksten. Geen afwijkingen: lege lijst."""
 
 DIRECT = ("Je krijgt wat een spreker zei en wat de tolk daarvan maakte, uit een gehoor. Wat klopt er niet aan de vertaling? "
           "Loop in de analyse eerst alles langs wat de spreker zei en kijk of de tolk het ook zei, en daarna andersom: "
-          "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de inhoudelijke verschillen als "
-          "meldingen, met letterlijke citaten (leeg als het er niet staat). Andere woorden met dezelfde betekenis zijn geen "
-          "verschil. Klopt alles, dan is de lijst leeg.")
+          "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de verschillen als meldingen, met "
+          "letterlijke citaten (leeg als het er niet staat), uitleg, en hoe groot het verschil is. 'groot' = wie alleen de "
+          "tolk hoort, mist een feit, hoort een feit dat niet gezegd is, of begrijpt een feit verkeerd (wie, wat, waar, "
+          "wanneer, hoeveel, waarom, wel of niet, hoe ernstig). 'klein' = nuance, toon, stijl of woordkeuze; het feit blijft "
+          "hetzelfde. 'geen' = bij nader inzien hetzelfde. Klopt alles, dan is de lijst leeg.")
 
 INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
@@ -96,8 +98,9 @@ OORDEEL = {"type": "object", "properties": {"toelichting": {"type": "string"},
 VERSCHILLEN = {"type": "object", "properties": {
     "analyse": {"type": "string"},
     "meldingen": {"type": "array", "items": {"type": "object", "properties": {
-        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"}},
-        "required": ["citaat_spreker", "citaat_tolk", "uitleg"]}}}, "required": ["analyse", "meldingen"]}
+        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"},
+        "verschil": {"type": "string", "enum": ["geen", "klein", "groot"]}},
+        "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
 ENGELS = {"type": "object", "properties": {"engels": {"type": "string"}}, "required": ["engels"]}
 
 
@@ -135,6 +138,10 @@ class Controle:
         return [{"tolk_beurt": a["tolk_beurt"], "wat": f"{a['soort']}: {a['uitleg']}"} for a in out["afwijkingen"]]
 
     def direct(self, beurten):
+        return [v for v in self.verschillen(beurten) if v["verschil"] == "groot"]
+
+    def verschillen(self, beurten):
+        """Alle verschillen per tolkbeurt uit één vraag, met hoe groot ze zijn (geen, klein, groot)."""
         beurten = self.met_engels(beurten)
         by = {b["n"]: b for b in beurten}
 
@@ -147,7 +154,8 @@ class Controle:
                 with self._lock:
                     self.afgebroken += 1
                 return []
-            return [{"tolk_beurt": t["n"], "wat": f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]"}
+            return [{"tolk_beurt": t["n"], "wat": f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]",
+                     "verschil": m["verschil"]}
                     for m in r["meldingen"]]
 
         taken = [t for t in beurten if t["role"] == "tolk" and t.get("src") in by]
