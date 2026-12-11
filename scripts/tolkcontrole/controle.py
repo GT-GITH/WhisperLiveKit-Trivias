@@ -6,8 +6,7 @@ Een gehoor is een lijst beurten: {"n": nr, "role": hoormedewerker|vreemdeling|to
 Methoden:
   leesronde  : het model leest het hele gehoor in één keer en noemt afwijkingen.
   verschillen: één vraag per tolkbeurt: dit zei de spreker, dit zei de tolk, wat klopt er niet? Plus getallen tellen.
-  wegen      : elk verschil apart beoordelen met het gehoor als context: terecht, onterecht (valt weg) of herkenning
-               (waarschijnlijk verkeerd verstaan door de spraakherkenning; blijft apart zichtbaar).
+  wegen      : elk verschil apart beoordelen met het gehoor als context; alleen de terechte blijven over.
 
 Het taalmodel draait on-prem, via Ollama (/api/chat) of een OpenAI-compatibele server zoals vLLM, met JSON-schema.
 """
@@ -43,12 +42,8 @@ WEGEN = ("Je beoordeelt of een melding over een tolk in een gehoor terecht is. E
          "het hele gesprek. terecht = wie alleen de tolk hoort, krijgt een ander feit dan de spreker gaf, mist een feit of "
          "hoort er een bij; een ervaren tolk zou dit herstellen. onterecht = een gewone, gangbare vertaling in deze context; "
          "synoniem, woordkeuze, toon, stijl, zinsbouw of woordenboekdetail; het feit staat elders in de tolkbeurt wel; "
-         "hetzelfde getal anders geschreven; of de melding steunt op eigen kennis in plaats van op de teksten. herkenning = beide "
-         "teksten komen uit automatische spraakherkenning, en het verschil komt waarschijnlijk doordat die een woord verkeerd "
-         "verstond: er staat een woord of naam die niet bestaat of hier nergens op slaat, en die klinkt als het woord dat je op "
-         "deze plek verwacht. Een gewoon, passend woord met een ander feit (ander getal, andere plaats, zwakker of sterker) of "
-         "een weggelaten of toegevoegd stuk is geen herkenningsfout maar terecht. Citeer in de toelichting eerst wat beide "
-         "teksten over dit punt zeggen, zeg of het als een verkeerd verstaan woord klinkt, en geef dan de uitkomst.")
+         "hetzelfde getal anders geschreven; of de melding steunt op eigen kennis in plaats van op de teksten. Citeer in de "
+         "toelichting eerst wat beide teksten over dit punt zeggen, en geef dan de uitkomst.")
 
 INTRO = ("Hieronder staat het volledige transcript van een gehoor, beurt voor beurt. Elke beurt van de hoormedewerker "
          "of vreemdeling wordt direct daarna door de tolk vertaald. Vergelijk elke tolkbeurt met de beurt die zij "
@@ -69,7 +64,7 @@ VERSCHILLEN = {"type": "object", "properties": {
         "verschil": {"type": "string", "enum": ["ja", "nee"]}},
         "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
 WEGING = {"type": "object", "properties": {"toelichting": {"type": "string"},
-                                           "uitkomst": {"type": "string", "enum": ["terecht", "onterecht", "herkenning"]}},
+                                           "uitkomst": {"type": "string", "enum": ["terecht", "onterecht"]}},
           "required": ["toelichting", "uitkomst"]}
 
 
@@ -125,8 +120,7 @@ class Controle:
         return [m for ms in self._samen(taak, taken) for m in ms]
 
     def wegen(self, beurten, verschillen):
-        """Elk verschil apart wegen met het gesprek als context; de onterechte vallen weg. 'soort' scheidt een verschil
-        van de tolk ("terecht") van een waarschijnlijke fout in de spraakherkenning ("herkenning")."""
+        """Elk verschil apart wegen met het gesprek als context; alleen de terechte blijven over."""
         by = {b["n"]: b for b in beurten}
 
         def taak(v):
@@ -139,8 +133,8 @@ class Controle:
             except json.JSONDecodeError:
                 # Afgekapt: de melding blijft staan, niet stil laten vallen.
                 r = {"uitkomst": "terecht", "toelichting": "NIET GEWOGEN (afgekapt)"}
-            if r["uitkomst"] != "onterecht":
-                return {"tolk_beurt": t["n"], "soort": r["uitkomst"], "wat": f"{v['wat']} -- {r['toelichting']}"}
+            if r["uitkomst"] == "terecht":
+                return {"tolk_beurt": t["n"], "wat": f"{v['wat']} -- {r['toelichting']}"}
 
         return [m for m in self._samen(taak, verschillen) if m]
 

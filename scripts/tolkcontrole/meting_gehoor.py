@@ -119,10 +119,9 @@ def main():
     for (m, v), r in klaar.items():
         if m not in a.methoden or v not in a.varianten:
             continue
-        tolk = [x for x in r["meldingen"] if x.get("soort", "terecht") == "terecht"]
-        hit = sorted({F[x["tolk_beurt"]] for x in tolk if v == "fout" and x["tolk_beurt"] in F},
+        hit = sorted({F[x["tolk_beurt"]] for x in r["meldingen"] if v == "fout" and x["tolk_beurt"] in F},
                      key=lambda x: int(x[1:]))
-        vals = [x for x in tolk if v == "schoon" or x["tolk_beurt"] not in F]
+        vals = [x for x in r["meldingen"] if v == "schoon" or x["tolk_beurt"] not in F]
         lat = ""
         if r.get("vertraging"):
             d = sorted(r["vertraging"])

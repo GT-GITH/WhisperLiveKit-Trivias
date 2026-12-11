@@ -57,7 +57,7 @@ def main():
         t0 = time.time()
         kand = ctl.verschillen(beurten)
         r = {"id": p["id"], "richting": p["richting"], "soort": p["soort"], "kandidaten": kand,
-             "meldingen": [m for m in ctl.wegen(beurten, kand) if m["soort"] == "terecht"], "sec": round(time.time() - t0, 1)}
+             "meldingen": ctl.wegen(beurten, kand), "sec": round(time.time() - t0, 1)}
         with lock:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             f.flush()

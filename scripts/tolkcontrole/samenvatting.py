@@ -2,8 +2,7 @@
 
 Gebruik: python scripts/tolkcontrole/samenvatting.py <toets-map> <asr_beurten.json> [--meldingen]
 
-Meldingen met soort 'herkenning' (waarschijnlijk verkeerd verstaan) tellen apart en niet als gevonden.
-Elke andere melding buiten de geplante fouten telt als 'overig'. Op Whisper-tekst kan zo'n melding terecht zijn (de herkenning
+Elke melding buiten de geplante fouten telt als 'overig'. Op Whisper-tekst kan zo'n melding terecht zijn (de herkenning
 verandert de betekenis: "luister zelf"); dat beoordeelt een mens. --meldingen toont ze daarom per beurt, met wat er
 gezegd is en wat Whisper ervan maakte.
 """
@@ -38,22 +37,18 @@ def main():
     for (fase, rec, tekst, methode), xs in groepen.items():
         beurten = laad(os.path.join(RECEPTEN, f"{rec}.json"))
         F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-        gevonden, overig, uur, vertraging, herkenning, zoek = [], {}, 0.0, [], 0, []
+        gevonden, overig, uur, vertraging = [], {}, 0.0, []
         for v, r in xs:
             uur += asr[rec]["duur_s"][v] / 3600
             vertraging += r.get("vertraging", [])
-            tolk = [m for m in r["meldingen"] if m["soort"] == "terecht"]
-            herkenning += len({m["tolk_beurt"] for m in r["meldingen"]} - {m["tolk_beurt"] for m in tolk})
             if v == "fout":
-                zoek.append(sorted(set(F.values()) - {F.get(m["tolk_beurt"]) for m in tolk}))
-                gevonden.append(len({m["tolk_beurt"] for m in tolk} & set(F)))
-            for n in {m["tolk_beurt"] for m in tolk if v == "schoon" or m["tolk_beurt"] not in F}:
-                overig.setdefault((v, n), []).append(next(m["wat"] for m in tolk if m["tolk_beurt"] == n))
+                gevonden.append(len({m["tolk_beurt"] for m in r["meldingen"]} & set(F)))
+            for n in {m["tolk_beurt"] for m in r["meldingen"] if v == "schoon" or m["tolk_beurt"] not in F}:
+                overig.setdefault((v, n), []).append(next(m["wat"] for m in r["meldingen"] if m["tolk_beurt"] == n))
         n_overig = sum(map(len, overig.values()))
         print(f"\n## {fase} {rec} ({tekst}, {methode}): gevonden {gevonden} van {len(F)}"
-              + (f", gem. {statistics.mean(gevonden):.1f}, gemist {zoek}" if gevonden else "")
+              + (f", gem. {statistics.mean(gevonden):.1f}" if gevonden else "")
               + f"; overige beurten met een melding {n_overig} in {uur:.2f} u = {n_overig / uur:.1f} per uur"
-              + f"; beurten met alleen 'herkenning' {herkenning} = {herkenning / uur:.1f} per uur"
               + f"; afgebroken {sum(r['afgebroken'] for _, r in xs)}")
         if vertraging:
             d = sorted(vertraging)
