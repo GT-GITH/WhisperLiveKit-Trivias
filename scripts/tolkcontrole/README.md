@@ -491,3 +491,20 @@ citaat leeg en het andere minstens 4 woorden. Grote geplante fouten = weglating,
 Live vangt de eerste regel de helft van de grote fouten zonder overige meldingen; de rest gaat naar het beoordelen na het
 gehoor. Kanttekeningen: bekende gehoren (dev), 2 runs, gemaakt met Qwen3-235B: of een klein model (lichte hardware,
 besluit user: v1 niet zwaar) hetzelfde signaal geeft, is niet gemeten.
+
+**v1-meting: kleine modellen op de live-regel (2026-12-12; `toets.sh klein`, 1x A100, 28 GB per model, 12 gehoren tegelijk)**
+Alleen stap 1 (`live_stap1`) + `controle.duidelijk`. Vooraf vastgelegd: >= 15 van 30 grote fouten (2 runs), <= 1 overig
+per uur, p90 <= 30 s, past in 28 GB.
+
+| Model (Instruct, AWQ 4-bit) | Grote fouten live | Overig per uur | p90 | Afgebroken antwoorden |
+|---|---|---|---|---|
+| Qwen3-235B (B2, ter vergelijking) | 16 van 30 | 0 | 28-32 s (2 GPU's) | 9 |
+| Qwen3-30B-A3B | 6 van 30 | 0 | 12-14 s | 23 |
+| Qwen3-14B | 6 van 30 | 0 | 8-13 s | 36 |
+| Qwen3-8B | 13 van 30 | 0 | 5-6 s | 18 |
+| ChatGPT, hele gehoor in één keer (handmatig, alleen dienstweigeraar, 1 run) | 3 van 4 | 0 | – | – |
+
+**Niet gehaald** (geen model >= 15/30). Wel: nul overige meldingen bij alle modellen, snel genoeg en past in 28 GB.
+Kanttekening: veel antwoorden afgebroken (geen geldige JSON, waarschijnlijk afgekapt op max_tokens 2000; de langste
+vertragingen liggen allemaal rond 20 s). Een afgebroken antwoord geeft geen melding, dus gevonden is hier een
+ondergrens; oorzaak nog niet bevestigd. Kosten: ~1 uur A100, ~$2,20. Uitvoer: Log/tolk_klein_2026-12-12.txz.
