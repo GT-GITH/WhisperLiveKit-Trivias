@@ -549,3 +549,18 @@ nieuw gesprek, 1 run. Nadenken kan in claude.ai niet uit; "Low" is de laagste st
 - Nadenken-niveau maakt weinig uit; het model maakt het verschil (kleine Qwen-modellen: 30+ valse meldingen op schoon).
 - De 4-woordengrens is te streng voor Turks (agglutinerend): "Çocuklarımı yıllarca göremem" = 3 woorden, NL 7. Geldt ook
   voor `controle.duidelijk()`.
+
+**Qwen3-235B Instruct vs Thinking met precies de ChatGPT-invoer (2026-12-12; 2x RTX PRO 6000, vLLM 0.35, AWQ 4-bit,
+12 vragen tegelijk, 2 runs)**. Criteria vooraf: >=10/15 groot per run, 0-1 meldingen op de schone versies samen;
+Instruct kiezen als hooguit 1 groot minder dan Thinking.
+
+| Model | Groot run 1 / run 2 (van 15) | Overig (fout) | Meldingen schoon (6 antwoorden) | Tijd per gehoor | Tokens |
+|---|---|---|---|---|---|
+| Qwen3-235B-Instruct | 11 / 11 | 0-2 | 7 (alle in 1 antwoord) | 4-41 s | 3-2400 |
+| **Qwen3-235B-Thinking** | **13 / 14** | **0** | **1** (leraar 36, herkenningsruis) | 4-6,5 min | 8.400-14.200 |
+| Claude Opus 5.5 (Low/Medium, 1 run) | 12 / 11 | 0 | 0 | seconden | - |
+
+- **Thinking haalt de criteria, Instruct niet** (7 valse meldingen op schoon; antwoorden rommelig, corrigeert zichzelf
+  halverwege, verlaat het formaat). Thinking vindt zelfs meer dan Claude (dienst 48 en leraar 60 ondanks de 4-woordenregel).
+- Tijd: Thinking 4-6,5 min per hele gehoor bij 12 tegelijk (8-14k tokens denken). Live per tolkbeurt met Thinking is niet
+  gemeten. Kosten: ~20 min pod, ~$2. Uitvoer: Log/tolk_235_plak_2026-12-12.txz, scripts Log/chatgpt_plak/.
