@@ -427,3 +427,27 @@ alevitisch F2 -7) scoort even laag als een zwaar verhaspelde beurt die de herken
 IND'de" -23, "Oğlan da yeni zaman" -9). Dit is de bovengrens: met alternatieven van een taalmodel wordt het niet beter.
 Kosten: L4 33 min (~$0,40). Uitvoer lokaal in de scratchpad (scores_t1.json, scores_t1b.json).
 
+
+Herberekend per melding (in plaats van per beurt): van de 34 overige meldingen in de Whisper-meting (1,63 u, 20,9 per
+uur) zeeft -6 er 27 weg en blijven alle 23 geplante fouten staan. Er blijven 7 over (4,3 per uur, bovengrens), waarvan 5
+over namen en plaatsen. Daarop gebouwd: **plan B** (2026-12-12): de audio als scheidsrechter, de alternatieven komen uit
+een taalmodel ("zo klonk het waarschijnlijk") en een namenbank. Drempel vast op -6, niet meer bijstellen.
+
+**B1: namenbank (2026-12-12; `namenbank.py`, `audio_toets.py namen`; L4)**
+Plaatsnamen uit GeoNames (Turkije: provincies, districten, grotere plaatsen; 1688 namen, CC BY 4.0) plus de namen uit
+de sessie (hoormedewerker, IND; in deze toets nagebootst, in het product uit de login). Een kandidaat telt alleen als de
+andere kant die naam noemt, en de audio beslist; de lijst kiest nooit zelf. Vergelijking op letters zonder accenten
+(difflib >= 0,75), ook een naam als staart van een samengeplakt woord (Halavarto -> Hala Varto).
+Vooraf vastgelegd: door als >=3 van de 5 naammeldingen verdwijnen en alle 23 fouten blijven.
+
+| Melding | Alternatief | Score |
+|---|---|---|
+| dienstweigeraar fout, beurt 2 | Andişk -> Van Dijk | -2,1 |
+| dienstweigeraar schoon, beurt 2 | Andişk -> Van Dijk | -4,9 |
+| alevitisch schoon, beurt 76 | Halavarto -> Hala Varto, Yerbakır -> Diyarbakır | -1,0 |
+| leraar fout, beurt 52 (geen naammelding in T1, nu ook weg) | K-serie -> Kayseri | -0,6 |
+
+**Gehaald**: 3 van de 5 naammeldingen weg (plus Kayseri), 0 van de 23 fouten verloren (geen enkele foutbeurt kreeg een
+kandidaat: Van tegenover Varto wordt niet aangeboden omdat Van zelf een plaatsnaam is). Niet opgelost: Neurols (Newroz is
+geen plaats) en Diyarbakir/ı (alleen een accent; dat is geen verschil en hoort het taalmodel niet te melden).
+Kosten: tijdelijke L4 (eigen L4 had geen vrije GPU) ~5 min, ~$0,10.

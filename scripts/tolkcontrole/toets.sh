@@ -1,6 +1,7 @@
 #!/bin/sh
 # Meet de tolkcontrole op Whisper-tekst (Qwen3-235B op vLLM, 2 GPU's).
-# Gebruik: sh toets.sh dev <run>   bekende gehoren, live, op Whisper- en Qwen3-ASR-tekst = 12 tegelijk (hierop mag nog
+# Gebruik: sh toets.sh b2         plan B stap 2: live + audiozeef op de bekende gehoren (zie audio_toets.py zeef)
+#          sh toets.sh dev <run>   bekende gehoren, live, op Whisper- en Qwen3-ASR-tekst = 12 tegelijk (hierop mag nog
 #                                  bijgesteld worden); samenvoegen met tweede_lezing.py
 #          sh toets.sh herstel <run> bekende gehoren, achteraf op Whisper-tekst: eerst verkeerd verstaan herstellen, dan
 #                                  controle (hele gehoor in één vraag)
@@ -46,6 +47,13 @@ case $FASE in
 dev)
   for rec in $BEKEND; do for v in fout schoon; do g dev_$v/run$RUN $rec $v --methoden live $ASR; g dev_$v/run$RUN $rec $v --methoden live $QWEN
   done; done; wait $P ;;
+b2)  # plan B, stap 2: live (taalmodel met 'misschien'-velden), 3 gehoren x fout/schoon x 2 runs = 12 tegelijk; dan
+     # vLLM stoppen en de audiozeef (Whisper large-v3, HF) over alle meldingen; samenvatten: samenvatting.py $R/b2_zeef
+  for rec in $BEKEND; do for v in fout schoon; do for run in 1 2; do g b2/live_$v/run$run $rec $v --methoden live $ASR
+  done; done; done; wait $P; log "b2 live klaar"
+  pkill -f "vllm serve /workspace/m235"
+  until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sort -n | tail -1)" -lt 2000 ]; do sleep 5; done
+  HF_HUB_ENABLE_HF_TRANSFER=0 PYTHONPATH=/workspace/t1lib HF_HOME=/workspace/.cache/huggingface     $REPO/.venv/bin/python audio_toets.py zeef "$R/b2" --uit "$R/b2_zeef" > "$R/b2_zeef.out" 2>&1 || log "MISLUKT zeef" ;;
 herstel)
   for rec in $BEKEND; do for v in fout schoon; do g herstel_$v/run$RUN $rec $v --methoden herstel $ASR
   done; done; wait $P ;;

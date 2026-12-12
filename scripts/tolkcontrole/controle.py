@@ -40,8 +40,10 @@ DIRECT = ("Je krijgt wat een spreker zei en wat de tolk daarvan maakte, uit een 
           "Loop in de analyse eerst alles langs wat de spreker zei en kijk of de tolk het ook zei, en daarna andersom: "
           "weggelaten, toegevoegd, ander getal, andere naam, andere betekenis. Geef daarna de inhoudelijke verschillen als "
           "meldingen, met letterlijke citaten (leeg als het er niet staat). Andere woorden met dezelfde betekenis zijn geen "
-          "verschil. Klopt alles, dan is de lijst leeg. Geef bij elke melding na de uitleg aan of er echt een verschil is (ja "
-          "of nee).")
+          "verschil. Klopt alles, dan is de lijst leeg. Beide teksten komen uit spraakherkenning, die soms een woord verkeerd "
+          "verstaat. Geef daarom per citaat ook hoe het waarschijnlijk werkelijk klonk als het verkeerd verstaan is (anders "
+          "hetzelfde citaat); de audio wordt daarop getoetst. Geef bij elke melding na de uitleg aan of er echt een verschil "
+          "is (ja of nee).")
 
 WEGEN = ("Je beoordeelt of een melding over een tolk in een gehoor terecht is. Een eerste, overijverige controle vond een "
          "verschil tussen wat de spreker zei en wat de tolk zei; zulke controles zoeken vaak spijkers op laag water. Je kent "
@@ -93,9 +95,11 @@ AFW = {"type": "object", "properties": {"afwijkingen": {"type": "array", "items"
 VERSCHILLEN = {"type": "object", "properties": {
     "analyse": {"type": "string"},
     "meldingen": {"type": "array", "items": {"type": "object", "properties": {
-        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"}, "uitleg": {"type": "string"},
+        "citaat_spreker": {"type": "string"}, "citaat_tolk": {"type": "string"},
+        "misschien_spreker": {"type": "string"}, "misschien_tolk": {"type": "string"}, "uitleg": {"type": "string"},
         "verschil": {"type": "string", "enum": ["ja", "nee"]}},
-        "required": ["citaat_spreker", "citaat_tolk", "uitleg", "verschil"]}}}, "required": ["analyse", "meldingen"]}
+        "required": ["citaat_spreker", "citaat_tolk", "misschien_spreker", "misschien_tolk", "uitleg", "verschil"]}}},
+    "required": ["analyse", "meldingen"]}
 # Alfabetisch: beurt, oud, reden, vervang_door, wijzig -> eerst de reden, dan de nieuwe tekst, dan pas het besluit.
 CORRECTIES = {"type": "object", "properties": {"correcties": {"type": "array", "items": {"type": "object", "properties": {
     "beurt": {"type": "integer"}, "oud": {"type": "string"}, "reden": {"type": "string"},
@@ -199,17 +203,21 @@ class Controle:
             s = by[t["src"]]
             # Getallen telt code na (het model ziet soms een ander jaartal over het hoofd).
             a, b = getallen(s["text"]), getallen(t["text"])
-            uit = [f"Getal {g} staat bij de spreker, niet bij de tolk." for g in sorted(a - b)]
-            uit += [f"Getal {g} staat bij de tolk, niet bij de spreker." for g in sorted(b - a)]
+            uit = [(f"Getal {g} staat bij de spreker, niet bij de tolk.", None) for g in sorted(a - b)]
+            uit += [(f"Getal {g} staat bij de tolk, niet bij de spreker.", None) for g in sorted(b - a)]
             try:
                 r = self.chat(DIRECT, f"Spreker ({LANG[s['lang']]}):\n{s['text']}\n\n"
                                       f"Tolk ({LANG[t['lang']]}):\n{t['text']}", VERSCHILLEN)
-                uit += [f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]" for m in r["meldingen"]
-                        if m["verschil"] == "ja"]
+                # Alternatief = hoe het geciteerde stuk klonk als de herkenning het verkeerd verstond; de audiozeef
+                # (audio_toets.py zeef) toetst het, het vervangt nooit de tekst.
+                uit += [(f"{m['uitleg']} [{m['citaat_spreker']} | {m['citaat_tolk']}]",
+                         {"spreker_oud": m["citaat_spreker"], "spreker_nieuw": m["misschien_spreker"],
+                          "tolk_oud": m["citaat_tolk"], "tolk_nieuw": m["misschien_tolk"]})
+                        for m in r["meldingen"] if m["verschil"] == "ja"]
             except json.JSONDecodeError:
                 with self._lock:
                     self.afgebroken += 1
-            return [{"tolk_beurt": t["n"], "wat": w} for w in uit]
+            return [{"tolk_beurt": t["n"], "wat": w, **({"alternatief": alt} if alt else {})} for w, alt in uit]
 
         taken = [t for t in beurten if t["role"] == "tolk" and t.get("src") in by]
         return [m for ms in self._samen(taak, taken) for m in ms]
@@ -229,7 +237,7 @@ class Controle:
                 # Afgekapt: de melding blijft staan, niet stil laten vallen.
                 r = {"uitkomst": "terecht", "toelichting": "NIET GEWOGEN (afgekapt)"}
             if r["uitkomst"] == "terecht":
-                return {"tolk_beurt": t["n"], "wat": f"{v['wat']} -- {r['toelichting']}"}
+                return {**v, "wat": f"{v['wat']} -- {r['toelichting']}"}
 
         return [m for m in self._samen(taak, verschillen) if m]
 

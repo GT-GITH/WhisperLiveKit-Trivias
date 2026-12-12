@@ -13,7 +13,9 @@ Dit is de bovengrens, zonder taalmodel: de alternatieven komen uit het script.
 Gebruik:
   lokaal: python audio_toets.py gevallen <map met meting>/ --uit gevallen.json   (map: */run*/gehoor_*.jsonl)
   pod:    python audio_toets.py score gevallen.json scores.json                 (scenario's in tests/e2e/scenarios)
-  lokaal: python audio_toets.py uitslag scores.json
+  lokaal: python audio_toets.py uitslag scores.json [--drempel -6]
+B1 (namenbank): lokaal 'namen <meting> --uit namen.json', dan 'score' en 'uitslag' zoals hierboven.
+B2 (de keten): pod: python audio_toets.py zeef <map met live-meting> --uit <map>   (daarna samenvatting.py op <map>)
 """
 import argparse
 import glob
@@ -140,42 +142,109 @@ def namen(a):
     print(len(meldingen), "meldingen/fouten,", len(uit), "alternatieven uit de namenbank")
 
 
-def score(a):
-    import soundfile as sf
-    import torch
-    from transformers import WhisperForConditionalGeneration, WhisperProcessor
-    naam = "openai/whisper-large-v3"
-    proc = WhisperProcessor.from_pretrained(naam)
-    model = WhisperForConditionalGeneration.from_pretrained(naam, torch_dtype=torch.float16).cuda().eval()
-    tok = proc.tokenizer
-    gev = json.loads(Path(a.gevallen).read_text(encoding="utf-8"))
-    bundel = gev if isinstance(gev, dict) else None
-    gev = bundel["gevallen"] if bundel else gev
-    knip = {}
+class Audio:
+    """Whisper (HF large-v3) op de GPU: knipt beurten uit de testscenario's en geeft de log-kans van een tekst."""
 
-    def fragment(rec, v, nr):
+    def __init__(self):
+        import torch
+        from transformers import WhisperForConditionalGeneration, WhisperProcessor
+        naam = "openai/whisper-large-v3"
+        self.torch, self.proc = torch, WhisperProcessor.from_pretrained(naam)
+        self.model = WhisperForConditionalGeneration.from_pretrained(naam, torch_dtype=torch.float16).cuda().eval()
+        self.knip = {}
+
+    def fragment(self, rec, v, nr):
+        import soundfile as sf
         scen = rec if v == "fout" else rec + "_schoon"
-        if scen not in knip:
+        if scen not in self.knip:
             ref = json.loads((E2E / "scenarios" / scen / "reference.json").read_text(encoding="utf-8"))
-            knip[scen] = {}
+            self.knip[scen] = {}
             for ch, info in ref["channels"].items():
                 audio, sr = sf.read(E2E / "scenarios" / scen / f"{ch}.wav", dtype="float32")
                 assert sr == SR
                 for u in info["utterances"]:
                     m = u.get("meta") or {}
                     if m.get("turn"):
-                        knip[scen][int(m["turn"])] = audio[max(0, int((u["start_ms"] / 1000 - MARGE) * SR)):
-                                                           int((u["end_ms"] / 1000 + MARGE) * SR)]
-        return knip[scen][nr]
+                        self.knip[scen][int(m["turn"])] = audio[max(0, int((u["start_ms"] / 1000 - MARGE) * SR)):
+                                                                int((u["end_ms"] / 1000 + MARGE) * SR)]
+        return self.knip[scen][nr]
 
-    @torch.no_grad()
-    def logkans(audio, taal, tekst):
-        f = proc(audio, sampling_rate=SR, return_tensors="pt").input_features.half().cuda()
-        tok.set_prefix_tokens(language=taal, task="transcribe", predict_timestamps=False)
-        ids = torch.tensor([tok(" " + tekst.strip()).input_ids]).cuda()
-        lp = torch.log_softmax(model(input_features=f, decoder_input_ids=ids[:, :-1]).logits.float(), -1)
-        per = lp.gather(-1, ids[:, 1:].unsqueeze(-1)).squeeze()
+    def logkans(self, audio, taal, tekst):
+        torch, tok = self.torch, self.proc.tokenizer
+        with torch.no_grad():
+            f = self.proc(audio, sampling_rate=SR, return_tensors="pt").input_features.half().cuda()
+            tok.set_prefix_tokens(language=taal, task="transcribe", predict_timestamps=False)
+            ids = torch.tensor([tok(" " + tekst.strip()).input_ids]).cuda()
+            lp = torch.log_softmax(self.model(input_features=f, decoder_input_ids=ids[:, :-1]).logits.float(), -1)
+            per = lp.gather(-1, ids[:, 1:].unsqueeze(-1)).squeeze()
         return float(per[3:].sum())  # na sot, taal, taak, notimestamps: tekst + einde
+
+
+DREMPEL = -6.0  # vastgelegd na T1 (2026-12-12): alle 23 geplante fouten bleven staan; niet bijstellen op B2/B3
+
+
+def zeef(a):
+    """B2: de audiozeef over een meting (live, --alternatieven). Per melding de alternatieven (taalmodel: 'zo werd het
+    waarschijnlijk werkelijk gezegd'; namenbank) aan beide kanten tegen de audio; past er een binnen DREMPEL, dan was het
+    waarschijnlijk verkeerd verstaan en vervalt de melding. Schrijft dezelfde mappen/bestanden naar --uit (voor
+    samenvatting.py), met per melding de toetsing en de rekentijd."""
+    import time
+    from meting_gehoor import laad, variant
+    from namenbank import kandidaat_tekst, plaatsnamen
+    asr = json.loads((HIER / "asr_beurten.json").read_text(encoding="utf-8"))
+    pn, au = plaatsnamen(), Audio()
+    for p in sorted(glob.glob(str(Path(a.meting) / "*" / "run*" / "*.jsonl"))):
+        regels = [json.loads(x) for x in open(p, encoding="utf-8")]
+        rec = regels[0]["herkomst"]["recept"]
+        b = laad(E2E / "recipes" / f"{rec}.json")
+        for r in regels[1:]:
+            v = r["variant"]
+            ts = {x["n"]: x for x in variant(b, rec, v, asr[rec])}
+            basis, houd = {}, []
+            for m in r["meldingen"]:
+                t0, t = time.time(), ts[m["tolk_beurt"]]
+                s = ts[t["src"]]
+                alt = m.get("alternatief") or {}
+                toets = []
+                for kant, ander, oud, nieuw in ((s, t, alt.get("spreker_oud"), alt.get("spreker_nieuw")),
+                                                (t, s, alt.get("tolk_oud"), alt.get("tolk_nieuw"))):
+                    kandidaten = []
+                    if oud and nieuw and oud != nieuw and oud in kant["text"]:
+                        kandidaten.append(("taalmodel", kant["text"].replace(oud, nieuw, 1)))
+                    naam = kandidaat_tekst(kant["text"], ander["text"], pn + SESSIE.get(rec, []))
+                    if naam:
+                        kandidaten.append(("namenbank", naam))
+                    if not kandidaten:
+                        continue
+                    frag, taal = au.fragment(rec, v, kant["n"]), TAAL[kant["lang"]]
+                    if kant["n"] not in basis:
+                        basis[kant["n"]] = au.logkans(frag, taal, kant["text"])
+                    for bron, tekst in kandidaten:
+                        toets.append({"beurt": kant["n"], "bron": bron, "alt": tekst,
+                                      "delta": round(au.logkans(frag, taal, tekst) - basis[kant["n"]], 1)})
+                m["audio"], m["audio_sec"] = toets, round(time.time() - t0, 2)
+                m["verkeerd_verstaan"] = any(x["delta"] >= DREMPEL for x in toets)
+                if not m["verkeerd_verstaan"]:
+                    houd.append(m)
+            r["voor_zeef"], r["meldingen"] = r["meldingen"], houd
+            if "vertraging" in r:  # live(): één getal per tolkbeurt, in volgorde; de zeef komt erbij
+                tolk = [x["n"] for x in ts.values() if x["role"] == "tolk" and x.get("src") in ts]
+                r["vertraging_taalmodel"] = r["vertraging"]
+                r["vertraging"] = [round(d + sum(m["audio_sec"] for m in r["voor_zeef"] if m["tolk_beurt"] == n), 1)
+                                   for d, n in zip(r["vertraging"], tolk)]
+        doel = Path(a.uit) / Path(p).relative_to(Path(a.meting))
+        doel.parent.mkdir(parents=True, exist_ok=True)
+        doel.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in regels), encoding="utf-8")
+        print(doel, flush=True)
+    print("ZEEFKLAAR")
+
+
+def score(a):
+    au = Audio()
+    gev = json.loads(Path(a.gevallen).read_text(encoding="utf-8"))
+    bundel = gev if isinstance(gev, dict) else None
+    gev = bundel["gevallen"] if bundel else gev
+    fragment, logkans = au.fragment, au.logkans
 
     for g in gev:
         au, taal = fragment(g["recept"], g["variant"], g["beurt"]), TAAL[g["taal"]]
@@ -234,5 +303,6 @@ if __name__ == "__main__":
     p.add_argument("--minimaal", action="store_true", help="alternatief = herkende tekst + alleen inhoudelijke afwijkingen")
     p = sub.add_parser("uitslag"); p.add_argument("scores"); p.add_argument("--drempel", type=float, default=-6)
     p = sub.add_parser("namen"); p.add_argument("meting"); p.add_argument("--uit", required=True)
+    p = sub.add_parser("zeef"); p.add_argument("meting"); p.add_argument("--uit", required=True)
     a = ap.parse_args()
-    {"gevallen": gevallen, "score": score, "uitslag": uitslag, "namen": namen}[a.cmd](a)
+    {"gevallen": gevallen, "score": score, "uitslag": uitslag, "namen": namen, "zeef": zeef}[a.cmd](a)
