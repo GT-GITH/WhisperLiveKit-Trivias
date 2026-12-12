@@ -508,3 +508,16 @@ per uur, p90 <= 30 s, past in 28 GB.
 Kanttekening: veel antwoorden afgebroken (geen geldige JSON, waarschijnlijk afgekapt op max_tokens 2000; de langste
 vertragingen liggen allemaal rond 20 s). Een afgebroken antwoord geeft geen melding, dus gevonden is hier een
 ondergrens; oorzaak nog niet bevestigd. Kosten: ~1 uur A100, ~$2,20. Uitvoer: Log/tolk_klein_2026-12-12.txz.
+
+**Diagnose afgebroken antwoorden (8B, zelfde pod, temperatuur 0, alevitisch + dienstweigeraar fout, 83 tolkbeurten)**
+- Oorzaak: het schema zet het vrije veld `analyse` vóór `meldingen`. Het 8B-model schrijft zijn hele antwoord (de
+  meldingen als JSON) als tekst ín `analyse`. Dan loopt het vast in eindeloze witruimte (afgekapt op 2000 tokens: 4 van
+  83) of sluit het netjes af met een lege lijst (35 van 83): die meldingen vielen stil weg, ook in de meting hierboven.
+- Zonder `analyse`: altijd `{"meldingen": []}` (8 tokens); het model slaat het redeneren over.
+- Vrije analyse + afsluitend JSON-blok (zonder afgedwongen schema): 0 ongeldig. Het 8B-model zegt dan bij **15 van de
+  15 geplante fouten** "verschil: ja", maar ook bij **36 van de 68 andere tolkbeurten** (~30 per uur). En het citeert bij
+  een weglating de dichtstbijzijnde tolkzin in plaats van een leeg citaat, dus de live-regel (één citaat leeg) vangt maar
+  1 van de 9 grote fouten.
+- Conclusie: het 8B-model ziet de verschillen wel, maar kan echte tolkfouten niet scheiden van herkenningsruis, en levert
+  het signaal waar de live-regel op leunt (een leeg citaat) niet. De meetfout veranderde de uitslag dus niet: met
+  dit model en deze opzet is de live-regel niet haalbaar. Scripts: Log/diag_klein/.
