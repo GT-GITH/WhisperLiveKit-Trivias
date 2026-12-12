@@ -1,6 +1,7 @@
 #!/bin/sh
 # Meet de tolkcontrole op Whisper-tekst (Qwen3-235B op vLLM, 2 GPU's).
-# Gebruik: sh toets.sh b2         plan B stap 2: live + audiozeef op de bekende gehoren (zie audio_toets.py zeef)
+# Gebruik: sh toets.sh klein      v1: kleine modellen, alleen stap 1 + live-regel (zie hieronder)
+#          sh toets.sh b2         plan B stap 2: live + audiozeef op de bekende gehoren (zie audio_toets.py zeef)
 #          sh toets.sh dev <run>   bekende gehoren, live, op Whisper- en Qwen3-ASR-tekst = 12 tegelijk (hierop mag nog
 #                                  bijgesteld worden); samenvoegen met tweede_lezing.py
 #          sh toets.sh herstel <run> bekende gehoren, achteraf op Whisper-tekst: eerst verkeerd verstaan herstellen, dan
@@ -57,6 +58,26 @@ b2)  # plan B, stap 2: live (taalmodel met 'misschien'-velden), 3 gehoren x fout
   # Whisper in de vLLM-venv (nieuwe torch, ook op Blackwell); soundfile erbij
   /root/vllm-venv/bin/pip install -q soundfile
   HF_HUB_ENABLE_HF_TRANSFER=0 HF_HOME=/workspace/.cache/huggingface /root/vllm-venv/bin/python audio_toets.py zeef "$R/b2" --uit "$R/b2_zeef" > "$R/b2_zeef.out" 2>&1 || log "MISLUKT zeef" ;;
+klein)  # v1 (lichte hardware): alleen stap 1 + live-regel, per klein model; vLLM krijgt 28 GB (= 48 GB-kaart min
+        # Whisper ~17 GB plus marge). Modellen in /root/<naam> (pod_setup.sh). Samenvatten per model:
+        # samenvatting.py $R/klein/<naam> asr_beurten.json --duidelijk
+  for M in q30b q14b q8b; do
+    setsid nohup /root/vllm-venv/bin/vllm serve /root/$M --served-model-name $M --port 8000 --max-model-len 8192       --enable-prefix-caching --max-num-seqs 64 --gpu-memory-utilization 0.35 > "$R/vllm_$M.log" 2>&1 &
+    V=$!
+    until curl -sf localhost:8000/v1/models >/dev/null; do
+      kill -0 $V 2>/dev/null || { log "MISLUKT vLLM $M, zie vllm_$M.log"; continue 2; }
+      sleep 5
+    done
+    log "$M klaar, GPU $(nvidia-smi --query-gpu=memory.used --format=csv,noheader)"
+    P=""
+    for rec in $BEKEND; do for v in fout schoon; do for run in 1 2; do
+      uit=$R/klein/$M/live_$v/run$run; mkdir -p "$uit"
+      python3 meting_gehoor.py "$REPO/tests/e2e/recipes/$rec.json" $M --api openai --url http://localhost:8000         --parallel 16 --varianten $v --uit "$uit" --methoden live_stap1 $ASR > "$uit/$rec.$v.out" 2>&1         || log "MISLUKT $M $rec $v $run" &
+      P="$P $!"
+    done; done; done
+    wait $P; log "$M meting klaar"
+    kill $V; while kill -0 $V 2>/dev/null; do sleep 2; done
+  done ;;
 herstel)
   for rec in $BEKEND; do for v in fout schoon; do g herstel_$v/run$RUN $rec $v --methoden herstel $ASR
   done; done; wait $P ;;

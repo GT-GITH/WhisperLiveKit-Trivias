@@ -12,6 +12,7 @@ import json
 import os
 import statistics
 
+from controle import duidelijk
 from meting_gehoor import laad, variant
 
 RECEPTEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tests", "e2e", "recipes")
@@ -22,6 +23,7 @@ def main():
     ap.add_argument("map")
     ap.add_argument("asr")
     ap.add_argument("--meldingen", action="store_true")
+    ap.add_argument("--duidelijk", action="store_true", help="alleen meldingen die de live-regel tonen (controle.duidelijk)")
     a = ap.parse_args()
     asr = json.load(open(a.asr, encoding="utf-8"))
 
@@ -37,17 +39,22 @@ def main():
     for (fase, rec, tekst, methode), xs in groepen.items():
         beurten = laad(os.path.join(RECEPTEN, f"{rec}.json"))
         F = {b["n"]: b["err"]["id"] for b in beurten if b["err"]}
-        gevonden, overig, uur, vertraging = [], {}, 0.0, []
+        groot = {b["n"] for b in beurten if b["err"] and b["err"]["type"].startswith(("weglating", "toevoeging", "verzachting"))}
+        gevonden, gevonden_groot, overig, uur, vertraging = [], [], {}, 0.0, []
         for v, r in xs:
+            if a.duidelijk:
+                r = {**r, "meldingen": [m for m in r["meldingen"] if duidelijk(m)]}
             uur += asr[rec]["duur_s"][v] / 3600
             vertraging += r.get("vertraging", [])
             if v == "fout":
                 gevonden.append(len({m["tolk_beurt"] for m in r["meldingen"]} & set(F)))
+                gevonden_groot.append(len({m["tolk_beurt"] for m in r["meldingen"]} & groot))
             for n in {m["tolk_beurt"] for m in r["meldingen"] if v == "schoon" or m["tolk_beurt"] not in F}:
                 overig.setdefault((v, n), []).append(next(m["wat"] for m in r["meldingen"] if m["tolk_beurt"] == n))
         n_overig = sum(map(len, overig.values()))
         print(f"\n## {fase} {rec} ({tekst}, {methode}): gevonden {gevonden} van {len(F)}"
               + (f", gem. {statistics.mean(gevonden):.1f}" if gevonden else "")
+              + f"; grote fouten (weglating/toevoeging/verzachting) {gevonden_groot} van {len(groot)}"
               + f"; overige beurten met een melding {n_overig} in {uur:.2f} u = {n_overig / uur:.1f} per uur"
               + f"; afgebroken {sum(r['afgebroken'] for _, r in xs)}")
         if any("correcties" in r for _, r in xs):

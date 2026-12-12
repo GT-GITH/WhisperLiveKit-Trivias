@@ -141,7 +141,9 @@ class Controle:
             return json.loads(tekst[tekst.find("{"): tekst.rfind("}") + 1])
         if self.api == "openai":
             # Zelfde veldvolgorde als Ollama (alfabetisch), anders verandert de redeneervolgorde van het model.
+            # enable_thinking: Qwen3-8B/14B zijn hybride; zonder dit denken ze eerst (traag, en buiten het schema).
             body = {"model": self.model, "messages": messages, "temperature": 0, "seed": 1, "max_tokens": max_tokens,
+                    "chat_template_kwargs": {"enable_thinking": False},
                     "response_format": {"type": "json_schema",
                                         "json_schema": {"name": "antwoord", "schema": alfabetisch(fmt)}}}
             pad, uit = "/v1/chat/completions", lambda r: r["choices"][0]["message"]["content"]
@@ -245,6 +247,17 @@ class Controle:
         """fn op elke taak, 'parallel' tegelijk; uitkomsten in de volgorde van de taken."""
         with ThreadPoolExecutor(self.parallel) as ex:
             return list(ex.map(fn, taken))
+
+
+def duidelijk(melding, min_woorden=4):
+    """Live-regel (ontwerp 2026-12-12): een stuk staat aan één kant en ontbreekt aan de andere (citaat leeg, het andere
+    minstens min_woorden woorden): een weggelaten of toegevoegde zin. Alleen deze meldingen toont Trivias tijdens het
+    gehoor; meldingen zonder citaten (getallen tellen) tellen niet mee."""
+    a = melding.get("alternatief")
+    if not a:
+        return False
+    s, t = len(a["spreker_oud"].split()), len(a["tolk_oud"].split())
+    return (s == 0 and t >= min_woorden) or (t == 0 and s >= min_woorden)
 
 
 def alfabetisch(schema):

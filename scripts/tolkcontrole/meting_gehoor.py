@@ -48,15 +48,17 @@ def variant(beurten, naam, v, asr):
     return out
 
 
-def live(ctl, ts):
-    """Tolkbeurt na tolkbeurt, zoals tijdens het gehoor. Vertraging = rekentijd na het einde van de tolkbeurt."""
+def live(ctl, ts, wegen=True):
+    """Tolkbeurt na tolkbeurt, zoals tijdens het gehoor. Vertraging = rekentijd na het einde van de tolkbeurt.
+    wegen=False: alleen stap 1 (genoeg voor de live-regel controle.duidelijk)."""
     by = {b["n"]: b for b in ts}
     meldingen, vertraging = [], []
     for i, t in enumerate(ts):
         if t["role"] != "tolk" or t.get("src") not in by:
             continue
         t0 = time.time()
-        meldingen += ctl.wegen(ts[:i + 1], ctl.verschillen([by[t["src"]], t]))
+        v = ctl.verschillen([by[t["src"]], t])
+        meldingen += ctl.wegen(ts[:i + 1], v) if wegen else v
         vertraging.append(round(time.time() - t0, 1))
     return meldingen, vertraging
 
@@ -66,7 +68,7 @@ def main():
     ap.add_argument("recept")
     ap.add_argument("model")
     ap.add_argument("--methoden", nargs="+", default=["verschillen", "wegen"],
-                    choices=["leesronde", "verschillen", "wegen", "live", "herstel", "herstel_heel"])
+                    choices=["leesronde", "verschillen", "wegen", "live", "live_stap1", "herstel", "herstel_heel"])
     ap.add_argument("--tekst", help="Whisper-tekst per beurt (asr_naar_beurten.py) in plaats van de scripttekst")
     ap.add_argument("--varianten", nargs="+", default=["fout", "schoon"], choices=["fout", "schoon"])
     ap.add_argument("--uit", default=".")
@@ -113,8 +115,8 @@ def main():
                     # Eerst verkeerd verstane woorden herstellen, dan controleren (achteraf, het hele gehoor).
                     hersteld, r["correcties"] = ctl.herstel(ts, per_spreker=m == "herstel")
                     res = ctl.geheel(hersteld)
-                elif m == "live":
-                    res, r["vertraging"] = live(ctl, ts)
+                elif m in ("live", "live_stap1"):
+                    res, r["vertraging"] = live(ctl, ts, wegen=m == "live")
                 else:
                     res = {"leesronde": ctl.leesronde, "verschillen": ctl.verschillen}[m](ts)
                 r.update({"sec": round(time.time() - t0), "meldingen": res,
