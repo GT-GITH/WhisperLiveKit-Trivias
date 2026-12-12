@@ -24,7 +24,7 @@ mkdir -p "$R"
 cd $REPO/scripts/tolkcontrole || exit 1
 log() { echo "$(date +%H:%M:%S) $*" >> "$R/toets.log"; }
 
-if ! curl -sf localhost:8000/v1/models >/dev/null; then
+if [ "$FASE" != klein ] && ! curl -sf localhost:8000/v1/models >/dev/null; then  # klein start zelf per model
   setsid nohup /root/vllm-venv/bin/vllm serve $M235 --served-model-name q235 --port 8000 \
     --max-model-len 16384 --enable-prefix-caching --max-num-seqs 64 --tensor-parallel-size 2 \
     --gpu-memory-utilization 0.92 > "$R/vllm.log" 2>&1 &
