@@ -1,0 +1,152 @@
+"""T1: kan de audio een herkenningsfout onderscheiden van een echte tolkfout? (plan 2026-12-12)
+
+Idee: bij een verschil tussen spreker en tolk laat Whisper uitrekenen hoe goed een alternatief bij de audio van die beurt
+past, vergeleken met wat Whisper zelf hoorde (gedwongen decodering, som van de log-kansen van tekst + einde).
+- Verkeerd verstaan: wat er echt gezegd is past ongeveer even goed -> verschil klein -> geen melding.
+- Echte tolkfout: de getrouwe vertaling zit niet in de audio -> verschil groot negatief -> melding.
+
+Dit is de bovengrens, zonder taalmodel: de alternatieven komen uit het script.
+- 'vals':  overige meldingen uit een meting op Whisper-tekst; alternatief = scripttekst van de kant die anders herkend is.
+- 'fout':  de geplante tolkfouten; alternatief = de getrouwe vertaling (schone variant) op de plek van de tolkbeurt.
+- 'afwijking': elke beurt waar Whisper anders schreef dan het script (breder dan de meldingen).
+
+Gebruik:
+  lokaal: python audio_toets.py gevallen <map met meting>/ --uit gevallen.json   (map: */run*/gehoor_*.jsonl)
+  pod:    python audio_toets.py score gevallen.json scores.json                 (scenario's in tests/e2e/scenarios)
+  lokaal: python audio_toets.py uitslag scores.json
+"""
+import argparse
+import glob
+import json
+import sys
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+E2E = HIER.parents[1] / "tests" / "e2e"
+sys.path.insert(0, str(E2E))
+from scoring import normalize  # noqa: E402
+
+TAAL = {"tr": "turkish", "nl": "dutch"}
+MARGE, SR = 0.2, 16000
+
+
+def gevallen(a):
+    from meting_gehoor import laad, variant
+    asr = json.loads((HIER / "asr_beurten.json").read_text(encoding="utf-8"))
+    uit, gezien = [], set()
+
+    def voeg(soort, rec, v, nr, beurt, tekst_asr, alt, extra=""):
+        k = (soort, rec, v, nr, alt)
+        if k not in gezien:
+            gezien.add(k)
+            uit.append({"soort": soort, "recept": rec, "variant": v, "beurt": nr, "taal": beurt["lang"],
+                        "asr": tekst_asr, "alt": alt, "extra": extra})
+
+    recepten = set()
+    for p in sorted(glob.glob(str(Path(a.meting) / "*" / "run*" / "*.jsonl"))):
+        regels = [json.loads(x) for x in open(p, encoding="utf-8")]
+        rec = regels[0]["herkomst"]["recept"]
+        recepten.add(rec)
+        b = laad(E2E / "recipes" / f"{rec}.json")
+        F = {x["n"] for x in b if x["err"]}
+        for r in regels[1:]:
+            v = r["variant"]
+            echt = {x["n"]: x for x in variant(b, rec, v, None)}
+            ts = {x["n"]: x for x in variant(b, rec, v, asr[rec])}
+            for m in r["meldingen"]:
+                nr = m["tolk_beurt"]
+                if v == "fout" and nr in F:
+                    continue
+                kanten = [x for x in (nr, echt[nr]["src"]) if normalize(ts[x]["text"]) != normalize(echt[x]["text"])]
+                if not kanten:
+                    voeg("vals_zonder_herkenningsfout", rec, v, nr, echt[nr], ts[nr]["text"], ts[nr]["text"])
+                for x in kanten:
+                    voeg("vals", rec, v, x, echt[x], ts[x]["text"], echt[x]["text"], extra=f"melding {nr}")
+    for rec in sorted(recepten):
+        b = laad(E2E / "recipes" / f"{rec}.json")
+        schoon = {x["n"]: x for x in variant(b, rec, "schoon", None)}
+        for v in ("fout", "schoon"):
+            echt = {x["n"]: x for x in variant(b, rec, v, None)}
+            ts = {x["n"]: x for x in variant(b, rec, v, asr[rec])}
+            for nr, x in echt.items():
+                if v == "fout" and x.get("err"):
+                    voeg("fout", rec, v, nr, x, ts[nr]["text"], schoon[nr]["text"], extra=x["err"]["id"])
+                if normalize(ts[nr]["text"]) != normalize(x["text"]):
+                    voeg("afwijking", rec, v, nr, x, ts[nr]["text"], x["text"])
+    Path(a.uit).write_text(json.dumps(uit, ensure_ascii=False, indent=1), encoding="utf-8")
+    from collections import Counter
+    print(Counter(g["soort"] for g in uit))
+
+
+def score(a):
+    import soundfile as sf
+    import torch
+    from transformers import WhisperForConditionalGeneration, WhisperProcessor
+    naam = "openai/whisper-large-v3"
+    proc = WhisperProcessor.from_pretrained(naam)
+    model = WhisperForConditionalGeneration.from_pretrained(naam, torch_dtype=torch.float16).cuda().eval()
+    tok = proc.tokenizer
+    gev = json.loads(Path(a.gevallen).read_text(encoding="utf-8"))
+    knip = {}
+
+    def fragment(rec, v, nr):
+        scen = rec if v == "fout" else rec + "_schoon"
+        if scen not in knip:
+            ref = json.loads((E2E / "scenarios" / scen / "reference.json").read_text(encoding="utf-8"))
+            knip[scen] = {}
+            for ch, info in ref["channels"].items():
+                audio, sr = sf.read(E2E / "scenarios" / scen / f"{ch}.wav", dtype="float32")
+                assert sr == SR
+                for u in info["utterances"]:
+                    m = u.get("meta") or {}
+                    if m.get("turn"):
+                        knip[scen][int(m["turn"])] = audio[max(0, int((u["start_ms"] / 1000 - MARGE) * SR)):
+                                                           int((u["end_ms"] / 1000 + MARGE) * SR)]
+        return knip[scen][nr]
+
+    @torch.no_grad()
+    def logkans(audio, taal, tekst):
+        f = proc(audio, sampling_rate=SR, return_tensors="pt").input_features.half().cuda()
+        tok.set_prefix_tokens(language=taal, task="transcribe", predict_timestamps=False)
+        ids = torch.tensor([tok(" " + tekst.strip()).input_ids]).cuda()
+        lp = torch.log_softmax(model(input_features=f, decoder_input_ids=ids[:, :-1]).logits.float(), -1)
+        per = lp.gather(-1, ids[:, 1:].unsqueeze(-1)).squeeze()
+        return float(per[3:].sum())  # na sot, taal, taak, notimestamps: tekst + einde
+
+    for g in gev:
+        au, taal = fragment(g["recept"], g["variant"], g["beurt"]), TAAL[g["taal"]]
+        g["ruw"] = logkans(au, taal, g["alt"]) - logkans(au, taal, g["asr"])
+        g["norm"] = logkans(au, taal, normalize(g["alt"])) - logkans(au, taal, normalize(g["asr"]))
+        g["sec"] = round(len(au) / SR, 1)
+    Path(a.scores).write_text(json.dumps(gev, ensure_ascii=False, indent=1), encoding="utf-8")
+    print("KLAAR", len(gev))
+
+
+def uitslag(a):
+    gev = json.loads(Path(a.scores).read_text(encoding="utf-8"))
+    for maat in ("ruw", "norm"):
+        vals = sorted(g[maat] for g in gev if g["soort"] == "vals")
+        fout = sorted(g[maat] for g in gev if g["soort"] == "fout")
+        afw = sorted(g[maat] for g in gev if g["soort"] == "afwijking")
+        print(f"\n== {maat}: vals n={len(vals)}, fout n={len(fout)}, afwijking n={len(afw)}")
+        for d in (-2, -4, -6, -8, -10, -15, -20, -30):
+            print(f"drempel {d:>4}: vals weg (>= drempel) {sum(x >= d for x in vals) / len(vals):5.0%}   "
+                  f"afwijking weg {sum(x >= d for x in afw) / len(afw):5.0%}   "
+                  f"fout blijft (< drempel) {sum(x < d for x in fout) / len(fout):5.0%}")
+        print("fout:", [round(x, 1) for x in fout])
+        print("vals (laagste 10):", [round(x, 1) for x in vals[:10]])
+    print("\nvals zonder herkenningsfout (niet te zeven):", sum(g["soort"] == "vals_zonder_herkenningsfout" for g in gev))
+    for g in sorted(gev, key=lambda g: g["norm"]):
+        if g["soort"] in ("fout", "vals"):
+            print(f'{g["soort"]:5} {g["norm"]:7.1f} {g["ruw"]:7.1f} {g["recept"][10:15]} {g["variant"][:2]} {g["beurt"]:>3} '
+                  f'{g["extra"]:<11} ASR: {g["asr"][:60]} | ALT: {g["alt"][:60]}')
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("gevallen"); p.add_argument("meting"); p.add_argument("--uit", required=True)
+    p = sub.add_parser("score"); p.add_argument("gevallen"); p.add_argument("scores")
+    p = sub.add_parser("uitslag"); p.add_argument("scores")
+    a = ap.parse_args()
+    {"gevallen": gevallen, "score": score, "uitslag": uitslag}[a.cmd](a)
