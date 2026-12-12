@@ -96,6 +96,50 @@ def gevallen(a):
     print(Counter(g["soort"] for g in uit))
 
 
+# Namen uit de sessie (in het product: de ingelogde hoormedewerker en de organisatie); hier nagebootst per testgehoor.
+SESSIE = {"gehoor_tr_alevitisch": ["De Groot", "IND"], "gehoor_tr_ontslagen_leraar": ["Bakker", "IND"],
+          "gehoor_tr_dienstweigeraar": ["Van Dijk", "IND"]}
+
+
+def namen(a):
+    """B1: per overige melding en per geplante fout, aan beide kanten het alternatief uit de namenbank (op Whisper-tekst,
+    zonder scriptkennis). Een melding verdwijnt als een alternatief binnen de drempel bij de audio past."""
+    from meting_gehoor import laad, variant
+    from namenbank import kandidaat_tekst, plaatsnamen
+    asr = json.loads((HIER / "asr_beurten.json").read_text(encoding="utf-8"))
+    pn, uit, gezien = plaatsnamen(), [], set()
+
+    def voeg(soort, rec, v, melding, ts, echt):
+        for kant, ander in ((melding, echt[melding]["src"]), (echt[melding]["src"], melding)):
+            alt = kandidaat_tekst(ts[kant]["text"], ts[ander]["text"], pn + SESSIE[rec])
+            k = (soort, rec, v, melding, kant)
+            if alt and k not in gezien:
+                gezien.add(k)
+                uit.append({"soort": soort, "recept": rec, "variant": v, "beurt": kant, "taal": echt[kant]["lang"],
+                            "asr": ts[kant]["text"], "alt": alt, "extra": f"melding {melding}"})
+
+    meldingen = []
+    for p in sorted(glob.glob(str(Path(a.meting) / "*" / "run*" / "*.jsonl"))):
+        regels = [json.loads(x) for x in open(p, encoding="utf-8")]
+        rec = regels[0]["herkomst"]["recept"]
+        b = laad(E2E / "recipes" / f"{rec}.json")
+        F = {x["n"]: x["err"]["id"] for x in b if x["err"]}
+        for r in regels[1:]:
+            v = r["variant"]
+            echt = {x["n"]: x for x in variant(b, rec, v, None)}
+            ts = {x["n"]: x for x in variant(b, rec, v, asr[rec])}
+            for nr in sorted({m["tolk_beurt"] for m in r["meldingen"]} - (set(F) if v == "fout" else set())):
+                meldingen.append({"recept": rec, "variant": v, "melding": nr})
+                voeg("naam_vals", rec, v, nr, ts, echt)
+            if v == "fout":
+                for nr, fid in F.items():
+                    meldingen.append({"recept": rec, "variant": v, "melding": nr, "fout": fid})
+                    voeg("naam_fout", rec, v, nr, ts, echt)
+    Path(a.uit).write_text(json.dumps({"meldingen": meldingen, "gevallen": uit}, ensure_ascii=False, indent=1),
+                           encoding="utf-8")
+    print(len(meldingen), "meldingen/fouten,", len(uit), "alternatieven uit de namenbank")
+
+
 def score(a):
     import soundfile as sf
     import torch
@@ -105,6 +149,8 @@ def score(a):
     model = WhisperForConditionalGeneration.from_pretrained(naam, torch_dtype=torch.float16).cuda().eval()
     tok = proc.tokenizer
     gev = json.loads(Path(a.gevallen).read_text(encoding="utf-8"))
+    bundel = gev if isinstance(gev, dict) else None
+    gev = bundel["gevallen"] if bundel else gev
     knip = {}
 
     def fragment(rec, v, nr):
@@ -140,12 +186,28 @@ def score(a):
         g["ruw"] = logkans(au, taal, g["alt"]) - logkans(au, taal, g["asr"])
         g["norm"] = logkans(au, taal, normalize(g["alt"])) - logkans(au, taal, normalize(g["asr"]))
         g["sec"] = round(len(au) / SR, 1)
-    Path(a.scores).write_text(json.dumps(gev, ensure_ascii=False, indent=1), encoding="utf-8")
+    if bundel:
+        bundel["gevallen"] = gev
+    Path(a.scores).write_text(json.dumps(bundel or gev, ensure_ascii=False, indent=1), encoding="utf-8")
     print("KLAAR", len(gev))
 
 
 def uitslag(a):
     gev = json.loads(Path(a.scores).read_text(encoding="utf-8"))
+    if isinstance(gev, dict):  # B1: per melding
+        d = a.drempel
+        for m in gev["meldingen"]:
+            alts = [g for g in gev["gevallen"] if (g["recept"], g["variant"], g["extra"]) ==
+                    (m["recept"], m["variant"], f'melding {m["melding"]}')]
+            weg = any(g["ruw"] >= d for g in alts)
+            if alts:
+                print(f'{m.get("fout", "overig"):6} {"WEG" if weg else "blijft":6} {m["recept"][10:15]} {m["variant"][:2]} '
+                      f'{m["melding"]:>3}  ' + " || ".join(f'{g["ruw"]:.1f} {g["asr"][:45]} -> {g["alt"][:45]}' for g in alts))
+        fouten = [m for m in gev["meldingen"] if "fout" in m]
+        verloren = [m for m in fouten if any(g["ruw"] >= d for g in gev["gevallen"] if (g["recept"], g["variant"], g["extra"])
+                                             == (m["recept"], m["variant"], f'melding {m["melding"]}'))]
+        print(f"\ndrempel {d}: geplante fouten verloren {len(verloren)} van {len(fouten)}")
+        return
     for maat in ("ruw", "norm"):
         vals = sorted(g[maat] for g in gev if g["soort"] == "vals")
         fout = sorted(g[maat] for g in gev if g["soort"] == "fout")
@@ -170,6 +232,7 @@ if __name__ == "__main__":
     p = sub.add_parser("gevallen"); p.add_argument("meting"); p.add_argument("--uit", required=True)
     p = sub.add_parser("score"); p.add_argument("gevallen"); p.add_argument("scores")
     p.add_argument("--minimaal", action="store_true", help="alternatief = herkende tekst + alleen inhoudelijke afwijkingen")
-    p = sub.add_parser("uitslag"); p.add_argument("scores")
+    p = sub.add_parser("uitslag"); p.add_argument("scores"); p.add_argument("--drempel", type=float, default=-6)
+    p = sub.add_parser("namen"); p.add_argument("meting"); p.add_argument("--uit", required=True)
     a = ap.parse_args()
-    {"gevallen": gevallen, "score": score, "uitslag": uitslag}[a.cmd](a)
+    {"gevallen": gevallen, "score": score, "uitslag": uitslag, "namen": namen}[a.cmd](a)

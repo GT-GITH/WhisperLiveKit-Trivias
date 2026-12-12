@@ -1,0 +1,1690 @@
+# Plaatsnamen Turkije: provincies, districten (ADM1/ADM2) en plaatsen >= 5000 inwoners.
+# Bron: GeoNames (download.geonames.org/export/dump/TR.zip, 2026-12-12), licentie CC BY 4.0, www.geonames.org
+14 Kasım Mahallesi
+Abana İlçesi
+Abide
+Acarlar
+Acıgöl
+Acıgöl İlçesi
+Acıpayam
+Acıpayam İlçesi
+Acırlı
+Adaklı İlçesi
+Adalar
+Adana
+Adapazarı
+Adilcevaz
+Adilcevaz İlçesi
+Adıyaman
+Afyonkarahisar
+Afşin
+Afşin İlçesi
+Ahlat
+Ahlat İlçesi
+Ahmedihani
+Ahmet Taner Kışlalı
+Ahmetli
+Ahmetli İlçesi
+Ahırlı İlçesi
+Akarsu
+Akbez
+Akdağmadeni
+Akdağmadeni İlçesi
+Akdeniz
+Akgedik
+Akhisar
+Akhisar İlçesi
+Akkuş
+Akkışla İlçesi
+Akpınar İlçesi
+Aksaray
+Akseki
+Akseki İlçesi
+Aksu
+Aksu İlçesi
+Aktoprak
+Akyaka İlçesi
+Akyazı
+Akyazı İlçesi
+Akyurt
+Akyurt İlçesi
+Akçaabat
+Akçadağ
+Akçadağ İlçesi
+Akçakale
+Akçakale İlçesi
+Akçakent İlçesi
+Akçakoca
+Akçakoca İlçesi
+Akçapınar
+Akören İlçesi
+Akıncılar İlçesi
+Akşehir
+Akşehir İlçesi
+Alaca
+Alaca İlçesi
+Alacakaya İlçesi
+Aladağ
+Alanya
+Alaplı
+Alaplı İlçesi
+Alaçam İlçesi
+Alaşehir
+Alaşehir İlçesi
+Aliağa
+Alifakı
+Almus
+Almus İlçesi
+Alpu
+Alpu İlçesi
+Altpınar
+Altunhisar İlçesi
+Altunizade
+Altıeylül İlçesi
+Altındağ
+Altınekin
+Altınekin İlçesi
+Altınkum
+Altınoluk
+Altınordu
+Altınova İlçesi
+Altınsu
+Altıntaş İlçesi
+Altınyayla
+Altınyayla İlçesi
+Altınözü İlçesi
+Altınşehir
+Alucra İlçesi
+Amasra
+Amasra İlçesi
+Amasya
+Ambar
+Anamur
+Anamur İlçesi
+Andırın
+Andırın İlçesi
+Ankara
+Antakya
+Antakya İlçesi
+Antalya
+Araban
+Araklı
+Aralık
+Aralık İlçesi
+Arapgir
+Arapgir İlçesi
+Araç
+Araç İlçesi
+Ardahan
+Ardanuç
+Ardanuç İlçesi
+Ardeşen
+Arguvan
+Arhavi
+Arhavi İlçesi
+Arifiye
+Armutlu İlçesi
+Arnavutköy
+Arpaçay İlçesi
+Arpaçbahşiş
+Arsin
+Arsuz
+Artova
+Artova İlçesi
+Artuklu
+Artvin
+Arıcak
+Arıcak İlçesi
+Asarcık İlçesi
+Aslanapa İlçesi
+Atabey
+Atabey İlçesi
+Atakent
+Atakum
+Atatürk
+Atayurt
+Ataşehir
+Atkaracalar
+Atkaracalar İlçesi
+Atça
+Avanos
+Avanos İlçesi
+Avcılar
+Avsallar
+Avsuyu
+Ayancık
+Ayazlı
+Ayaş
+Ayaş İlçesi
+Aybastı İlçesi
+Aydın
+Aydıncık
+Aydıncık İlçesi
+Aydıntepe
+Aydıntepe İlçesi
+Ayrancı İlçesi
+Ayvacık
+Ayvacık İlçesi
+Ayvalık
+Ayvalık İlçesi
+Azdavay İlçesi
+Aziziye
+Ağaçören
+Ağaçören İlçesi
+Ağlasun İlçesi
+Ağlı İlçesi
+Ağrı
+Ağva
+Ağın
+Aşağı Hisar
+Aşkale
+Aşkale İlçesi
+Babadağ İlçesi
+Babaeski
+Babaeski İlçesi
+Bafra
+Bahçe
+Bahçe İlçesi
+Bahçecik
+Bahçelievler
+Bahçesaray İlçesi
+Bahşılı İlçesi
+Baklan
+Baklan İlçesi
+Bakırköy
+Bala İlçesi
+Balatçık
+Balya İlçesi
+Balçova
+Balıkesir
+Balışeyh İlçesi
+Banaz
+Banaz İlçesi
+Bandırma
+Bandırma İlçesi
+Bartin
+Bartın
+Baskil
+Baskil İlçesi
+Batikent
+Batman
+Battalgazi
+Bayat
+Bayat İlçesi
+Bayburt
+Baykan
+Baykan İlçesi
+Bayraklı
+Bayramiç İlçesi
+Bayrampaşa
+Bayramören İlçesi
+Bayındır
+Bayındır İlçesi
+Bağarası
+Bağcılar
+Bağlar
+Bağlar Mahallesi
+Başakşehir
+Başiskele
+Başkale
+Başkale İlçesi
+Başmakçı
+Başmakçı İlçesi
+Başverimli
+Başyayla
+Başyayla İlçesi
+Başçiftlik
+Başçiftlik İlçesi
+Bebek
+Bekilli
+Belek
+Belen
+Belen İlçesi
+Bergama
+Besni
+Besni İlçesi
+Beyağaç İlçesi
+Beydağ
+Beykonak
+Beykoz
+Beylerbeyi
+Beylikdüzü
+Beylikova
+Beylikova İlçesi
+Beyoğlu
+Beypazari
+Beypazarı
+Beytüşşebap
+Beyşehir
+Beyşehir İlçesi
+Beşikdüzü
+Beşiktaş
+Beşiri
+Beşiri İlçesi
+Biga
+Bigadiç
+Bigadiç İlçesi
+Bilecik
+Bingol
+Bingöl
+Birecik
+Birecik İlçesi
+Bismil
+Bismil İlçesi
+Bitez
+Bitlis
+Bodrum
+Bolluca
+Bolu
+Bolvadin
+Bolvadin İlçesi
+Bor
+Bornova
+Borçka
+Borçka İlçesi
+Bostanbükü
+Bostanlı
+Boyabat
+Boyabat İlçesi
+Boyalık
+Bozcaada
+Bozdoğan
+Bozdoğan İlçesi
+Bozkurt
+Bozkurt İlçesi
+Bozkır
+Bozkır İlçesi
+Bozova
+Bozova İlçesi
+Boztepe İlçesi
+Bozyazı
+Bozyazı İlçesi
+Bozüyük
+Bozüyük İlçesi
+Boğazkale İlçesi
+Boğazkent
+Boğazlıyan İlçesi
+Buca
+Bucak
+Bucak İlçesi
+Buharkent
+Buharkent İlçesi
+Bulancak
+Bulancak İlçesi
+Bulanık
+Bulanık İlçesi
+Buldan
+Buldan İlçesi
+Burdur
+Burhaniye
+Burhaniye İlçesi
+Bursa
+Bünyan
+Bünyan İlçesi
+Büyük Ağrı
+Büyükdere
+Büyükorhan İlçesi
+Büyükçekmece
+Canakkale
+Canik
+Cankiri
+Celâliye
+Ceyhan
+Ceylanpınar
+Ceylanpınar İlçesi
+Cide
+Cihanbeyli
+Cihanbeyli District
+Cikcilli
+Cizre
+Cizre İlçesi
+Corum
+Cumayeri
+Cumayeri İlçesi
+Cumhuriyet
+Cumhuriyet Mahallesi
+Daday
+Daday İlçesi
+Dalaman
+Dalyan
+Damal İlçesi
+Darende
+Darende İlçesi
+Dargeçit
+Dargeçit İlçesi
+Darıca
+Datça
+Datça İlçesi
+Davutlar
+Dazkırı
+Dazkırı İlçesi
+Defne
+Delice
+Delice İlçesi
+Demirci
+Demirci İlçesi
+Demirköprü
+Demirköy İlçesi
+Demirtaş
+Demirözü İlçesi
+Demre
+Demre İlçesi
+Denizciler
+Denizli
+Derbent
+Derbent İlçesi
+Derebucak
+Derebucak İlçesi
+Derecik
+Dereli
+Derepazarı İlçesi
+Derik İlçesi
+Derince
+Derince İlçesi
+Derinkuyu
+Derinkuyu İlçesi
+Dernekpazarı
+Dernekpazarı İlçesi
+Develi
+Devrek
+Devrek İlçesi
+Devrekani
+Devrekani İlçesi
+Dicle
+Dicle İlçesi
+Didim
+Digor İlçesi
+Dikili
+Dikili İlçesi
+Dikmen İlçesi
+Dilek
+Diliskelesi
+Dilovası
+Dinar
+Dinar İlçesi
+Divriği
+Divriği İlçesi
+Diyadin
+Diyadin İlçesi
+Diyarbakır
+Dodurga İlçesi
+Domaniç
+Domaniç İlçesi
+Doski Aşireti Bölgesi
+Doğanhisar
+Doğanhisar İlçesi
+Doğankent
+Doğankent İlçesi
+Doğanyol
+Doğanyurt İlçesi
+Doğanşar İlçesi
+Doğanşehir
+Doğanşehir İlçesi
+Doğubayazıt
+Doğubayazıt İlçesi
+Dulkadiroğlu
+Dumlupınar İlçesi
+Durağan
+Durağan İlçesi
+Dursunbey
+Dursunbey İlçesi
+Dursunlu
+Duzce
+Dörtdivan İlçesi
+Dörtyol
+Dörtyol İlçesi
+Döşemealtı İlçesi
+Düzce
+Düziçi İlçesi
+Düzköy
+Düzköy İlçesi
+Düğrek
+Eceabat
+Edirne
+Edremit
+Edremit İlçesi
+Efeler
+Eflani İlçesi
+Egekent
+Ekinözü
+Ekinözü İlçesi
+Elazig
+Elazığ
+Elbeyli İlçesi
+Elbistan
+Elbistan İlçesi
+Eldivan
+Eldivan İlçesi
+Eleşkirt
+Eleşkirt İlçesi
+Elmadağ
+Elmadağ İlçesi
+Elmalı
+Elmalı İlçesi
+Elâzığ
+Emek
+Emet
+Emet İlçesi
+Eminönü
+Emirdağ
+Emirdağ İlçesi
+Emirgazi
+Emirgazi İlçesi
+Enez İlçesi
+Erbaa
+Erciş
+Erdek
+Erdek İlçesi
+Erdemli
+Erdemli İlçesi
+Erenler
+Ereğli
+Ereğli İlçesi
+Erfelek İlçesi
+Ergani
+Ergani İlçesi
+Ergene
+Ermenek
+Ermenek İlçesi
+Eruh
+Eruh İlçesi
+Erzin
+Erzin İlçesi
+Erzincan
+Erzurum
+Esenler
+Esentepe
+Esenyurt
+Eskil İlçesi
+Eskipazar İlçesi
+Eskişehir
+Espiye
+Espiye İlçesi
+Etiler
+Etimesgut İlçesi
+Etlik
+Evciler İlçesi
+Evka-Beş
+Evka-Üç
+Evren İlçesi
+Eynesil
+Eynesil İlçesi
+Eyyübiye
+Eyüpsultan
+Ezine
+Ezine İlçesi
+Eğil İlçesi
+Eğirdir
+Eğirdir İlçesi
+Eşme
+Eşme İlçesi
+Fatih
+Fatsa
+Fatsa İlçesi
+Feke
+Felahiye
+Felahiye İlçesi
+Ferizli
+Ferizli İlçesi
+Fethiye
+Finike
+Foça
+Foça İlçesi
+Fındıklı
+Fırat
+Gazi
+Gaziantep
+Gaziemir
+Gaziosmanpaşa
+Gazipaşa
+Gazipaşa İlçesi
+Gebze
+Gediz
+Gediz İlçesi
+Gelendost
+Gelendost İlçesi
+Gelibolu
+Gelibolu İlçesi
+Gelinkaya
+Gemerek
+Gemerek İlçesi
+Gemlik
+Genç
+Genç İlçesi
+Gercüş
+Gercüş İlçesi
+Gerede
+Gerger İlçesi
+Germencik
+Germencik İlçesi
+Gerze
+Gerze İlçesi
+Gevaş
+Gevaş İlçesi
+Geyve
+Geyve İlçesi
+Giresun
+Gumushane
+Guzeltepe
+Göksun
+Göksun İlçesi
+Gökçeada
+Gökçebey
+Gökçebey İlçesi
+Gölbaşı
+Gölbaşı İlçesi
+Gölcük
+Gölcük İlçesi
+Göle
+Göle İlçesi
+Gölhisar
+Gölhisar İlçesi
+Gölköy İlçesi
+Gölmarmara
+Gölmarmara İlçesi
+Gölova İlçesi
+Gölpazarı
+Gölpazarı İlçesi
+Gölyaka İlçesi
+Gömeç İlçesi
+Gönen
+Gönen İlçesi
+Gördes
+Gördes İlçesi
+Görele
+Görele İlçesi
+Göreme
+Görükle
+Göynücek İlçesi
+Göynük
+Göynük İlçesi
+Gözyeri
+Güce İlçesi
+Güdül
+Güdül İlçesi
+Gülağaç İlçesi
+Gülnar
+Gülnar İlçesi
+Gülyalı İlçesi
+Gülşehir
+Gülşehir İlçesi
+Gümüşhacıköy
+Gümüşhacıköy İlçesi
+Gümüşhane
+Gümüşova İlçesi
+Gündoğmuş
+Gündoğmuş İlçesi
+Güney İlçesi
+Güneysu
+Güneysu İlçesi
+Güneysınır İlçesi
+Güngören
+Güngören Merter
+Günyüzü İlçesi
+Gürbüz
+Gürgentepe
+Gürgentepe İlçesi
+Güroymak
+Güroymak İlçesi
+Gürpınar
+Gürpınar İlçesi
+Gürsu
+Gürün
+Gürün İlçesi
+Güzelbahçe
+Güzelyurt İlçesi
+Güzelçamlı
+Güçlükonak İlçesi
+Hacıbektaş
+Hacıbektaş İlçesi
+Hacılar
+Hacılar İlçesi
+Hadim
+Hadim İlçesi
+Hafik İlçesi
+Hakkari
+Hakkâri
+Halfeli
+Halfeti İlçesi
+Haliliye
+Halkapınar İlçesi
+Hamamözü İlçesi
+Hamur İlçesi
+Han İlçesi
+Hanak
+Hanak İlçesi
+Hani
+Hani İlçesi
+Hanönü İlçesi
+Hanımçiftliği
+Harmancık İlçesi
+Harran
+Harran İlçesi
+Hasanbeyli
+Hasanbeyli İlçesi
+Hasankeyf
+Hasankeyf İlçesi
+Hasköy İlçesi
+Hassa
+Hassa İlçesi
+Hasyurt
+Hatay
+Havran
+Havran İlçesi
+Havsa
+Havsa İlçesi
+Havza
+Havza İlçesi
+Haymana
+Haymana İlçesi
+Hayrabolu
+Hayrabolu İlçesi
+Hayrat
+Hayrat İlçesi
+Hazro
+Hazro İlçesi
+Hekimhan
+Hekimhan İlçesi
+Hemşin İlçesi
+Hendek
+Hendek İlçesi
+Hilvan
+Hilvan İlçesi
+Hisarcık İlçesi
+Hizan
+Hizan İlçesi
+Hocalar İlçesi
+Honaz
+Hopa
+Hopa İlçesi
+Horasan
+Horasan İlçesi
+Hozat
+Hozat İlçesi
+Hürriyet
+Hüyük
+Hüyük İlçesi
+Hıdırbey
+Hınıs
+Hınıs İlçesi
+Ilgaz
+Ilgaz İlçesi
+Ilgın
+Ilgın İlçesi
+Ilıca
+Incesu
+Inonu
+Isparta
+Istanbul
+Iğdır
+Iğdır İlçesi
+Işıklar
+Kabadüz İlçesi
+Kabala
+Kabataş
+Kabataş İlçesi
+Kadirli
+Kadirli İlçesi
+Kadriye
+Kadıköy
+Kadınhanı
+Kadınhanı İlçesi
+Kadışehri
+Kadışehri İlçesi
+Kahramankazan
+Kahramanmaraş
+Kale
+Kale İlçesi
+Kalecik
+Kalecik İlçesi
+Kalkandere
+Kaman
+Kaman İlçesi
+Kandıra
+Kandıra İlçesi
+Kangal
+Kangal İlçesi
+Kapaklı
+Karaağaç Mahallesi
+Karabağlar
+Karabuk
+Karaburun İlçesi
+Karabük
+Karacabey
+Karacabey İlçesi
+Karacasu
+Karacaören
+Karahallı İlçesi
+Karaisalı
+Karakeçili
+Karakeçili İlçesi
+Karakise
+Karakoyunlu İlçesi
+Karakoçan
+Karaköprü
+Karaman
+Karamanlı İlçesi
+Karamürsel
+Karamürsel İlçesi
+Karapürçek İlçesi
+Karapınar
+Karapınar İlçesi
+Karasu
+Karasu Mahallesi
+Karasu İlçesi
+Karatay
+Karataş
+Karayazı
+Karayazı İlçesi
+Karayılan
+Karaçoban
+Karaçoban İlçesi
+Karesi İlçesi
+Kargı İlçesi
+Kargıcak
+Karkamış İlçesi
+Karlıova
+Karlıova İlçesi
+Karpuzlu İlçesi
+Kars
+Karslı
+Kartal
+Kartepe
+Karşıyaka
+Karşıyaka İlçesi
+Kastal
+Kastamonu
+Kavak
+Kavak İlçesi
+Kavaklı
+Kavaklıdere
+Kayabağlar
+Kayapınar
+Kaynarca
+Kaynarca İlçesi
+Kaynaşlı
+Kaynaşlı İlçesi
+Kayseri
+Kazım Karabekir
+Kazımkarabekir İlçesi
+Kağızman
+Kağızman İlçesi
+Kaş
+Kaş İlçesi
+Keban
+Keban İlçesi
+Keles İlçesi
+Kelkit
+Kelkit İlçesi
+Kemah İlçesi
+Kemaliye İlçesi
+Kemalpaşa
+Kemer
+Kemer İlçesi
+Kemerağzı
+Kepez İlçesi
+Kepsut
+Kepsut İlçesi
+Keskin
+Keskin İlçesi
+Kestel
+Kestel İlçesi
+Keçiborlu
+Keçiborlu İlçesi
+Keçiören
+Keşan
+Keşan İlçesi
+Keşap
+Kilimli
+Kilis
+Kilis Merkez
+Kindirip
+Kiraz
+Kiraz İlçesi
+Kireçocağı
+Kirikkale
+Kirklareli
+Kirsehir
+Kiğı İlçesi
+Kocaali
+Kocaali İlçesi
+Kocaeli
+Kocahasanlı
+Kocakaymaz
+Kocaköy
+Kocaköy İlçesi
+Kocasinan
+Kofçaz İlçesi
+Konacık
+Konak
+Konaklı
+Konaklı Mahallesi
+Konuklu
+Konya
+Konyaaltı
+Korgan
+Korgan İlçesi
+Korgun
+Korgun İlçesi
+Korkut
+Korkut İlçesi
+Korkuteli
+Korkuteli İlçesi
+Kovancılar
+Kovancılar İlçesi
+Koyulhisar
+Koyulhisar İlçesi
+Kozaklı İlçesi
+Kozan
+Kozlu
+Kozluk
+Kozluk İlçesi
+Koçarlı
+Koçarlı İlçesi
+Kula
+Kullar
+Kulp
+Kulp İlçesi
+Kulu
+Kulu İlçesi
+Kuluncak
+Kuluncak İlçesi
+Kumburgaz
+Kumlu İlçesi
+Kumluca
+Kumru
+Kumru İlçesi
+Kumçatı
+Kurtalan
+Kurtalan İlçesi
+Kurttepe
+Kurucaşile İlçesi
+Kurşunlu
+Kurşunlu İlçesi
+Kutahya
+Kuyucak
+Kuyucak İlçesi
+Kuşadası
+Kuşadası İlçesi
+Kâhta
+Kâhta İlçesi
+Kâğıthane
+Köprübaşı
+Köprübaşı İlçesi
+Köprüköy İlçesi
+Körfez
+Körfez İlçesi
+Köse
+Köse İlçesi
+Köseköy
+Köyceğiz İlçesi
+Köşk
+Köşk İlçesi
+Küre İlçesi
+Kürtün İlçesi
+Kütahya
+Küçükçekmece
+Küçükçiğli
+Kıbrıscık İlçesi
+Kınık
+Kınık İlçesi
+Kırkağaç
+Kırkağaç İlçesi
+Kırklareli
+Kırıkhan
+Kırıkhan İlçesi
+Kırıkkale
+Kırşehir
+Kızılcahamam
+Kızılcahamam İlçesi
+Kızılcaşar
+Kızıltepe
+Kızıltepe İlçesi
+Kızılören İlçesi
+Kızılırmak İlçesi
+Ladik
+Ladik İlçesi
+Lapseki
+Laçin İlçesi
+Lice
+Lice İlçesi
+Lâlapaşa İlçesi
+Lâpseki İlçesi
+Lüleburgaz
+Lüleburgaz İlçesi
+Maden İlçesi
+Mahmudiye İlçesi
+Mahmutlar
+Malatya
+Malazgirt
+Malazgirt İlçesi
+Malkara
+Malkara İlçesi
+Maltepe
+Mamak İlçesi
+Manavgat
+Manavgat İlçesi
+Manisa
+Manyas
+Manyas İlçesi
+Mardin
+Marmara Ereğlisi
+Marmara Ereğlisi İlçesi
+Marmara İlçesi
+Marmaracık
+Marmaris
+Maslak
+Mavikent
+Mavişehir
+Mazgirt İlçesi
+Mazıdağı
+Mazıdağı İlçesi
+Maçka
+Mecitözü
+Mecitözü İlçesi
+Mehmet Akif Ersoy
+Melikgazi
+Menderes
+Menemen
+Mengen İlçesi
+Menteşe
+Meram İlçesi
+Meriç İlçesi
+Merkezefendi
+Merkezefendi İlçesi
+Mersin
+Merter Keresteciler
+Merzifon
+Merzifon İlçesi
+Mesudiye
+Mesudiye İlçesi
+Mezitli İlçesi
+Midyat
+Midyat İlçesi
+Mihalgazi
+Mihalgazi İlçesi
+Mihalıçcık İlçesi
+Milas
+Milas İlçesi
+Mimarsinan
+Mordoğan
+Mucur
+Mucur İlçesi
+Mudanya
+Mudurnu
+Mudurnu İlçesi
+Muradiye / Berkri
+Muratlı İlçesi
+Muratpaşa
+Muratpaşa İlçesi
+Murgul
+Murgul İlçesi
+Mus
+Musabeyli İlçesi
+Mustafakemalpaşa
+Mustafakemalpaşa İlçesi
+Mut
+Mutki
+Mutki İlçesi
+Muğla
+Muş
+Nallıhan
+Nallıhan İlçesi
+Narlı
+Narlıca
+Narlıdere
+Narman
+Narman İlçesi
+Nazilli
+Nazımiye İlçesi
+Nevsehir
+Nevşehir
+Nigde
+Nikfer
+Niksar
+Nilüfer
+Nizip
+Nizip İlçesi
+Niğde
+Nurdağı
+Nurdağı İlçesi
+Nurhak
+Nurhak İlçesi
+Nusaybin
+Nusaybin İlçesi
+Oba
+Odunpazarı
+Of
+Of İlçesi
+Oltu
+Oltu İlçesi
+Olur İlçesi
+Ondokuzmayıs İlçesi
+Onikişubat
+Ordu
+Orhaneli
+Orhaneli İlçesi
+Orhangazi
+Orhangazi İlçesi
+Orta
+Orta İlçesi
+Ortaca
+Ortaca İlçesi
+Ortahisar
+Ortaköy
+Ortaköy İlçesi
+Osmancık
+Osmaneli
+Osmaneli İlçesi
+Osmangazi
+Osmaniye
+Otlukbeli İlçesi
+Ovacık
+Ovacık İlçesi
+Oğuzeli
+Oğuzeli İlçesi
+Oğuzlar İlçesi
+Palandöken
+Palu
+Palu İlçesi
+Pamukkale
+Pamukkale İlçesi
+Pamukova
+Pamukova İlçesi
+Pasinler
+Pasinler İlçesi
+Patnos
+Patnos İlçesi
+Payallar
+Payas
+Pazar
+Pazar İlçesi
+Pazarcık
+Pazarcık İlçesi
+Pazarlar
+Pazarlar İlçesi
+Pazaryeri
+Pazaryeri İlçesi
+Pazaryolu
+Pazaryolu İlçesi
+Pehlivanköy İlçesi
+Pendik
+Pertek
+Pertek İlçesi
+Pervari
+Pervari İlçesi
+Perşembe
+Perşembe İlçesi
+Piraziz
+Piraziz İlçesi
+Polateli İlçesi
+Polatlı
+Posof İlçesi
+Poyracık
+Pozantı
+Pursaklar
+Pülümür İlçesi
+Pütürge
+Pınarbaşı
+Pınarbaşı İlçesi
+Pınarhisar
+Pınarhisar İlçesi
+Pınarkent
+Refahiye
+Refahiye İlçesi
+Reyhanlı
+Reyhanlı İlçesi
+Reşadiye
+Rize
+Safranbolu
+Safranbolu İlçesi
+Saimbeyli
+Sakarya
+Salacak
+Salat
+Salihli
+Salihli İlçesi
+Salıpazarı İlçesi
+Samandağ
+Samsat
+Samsat İlçesi
+Samsun
+Sanayi
+Sancaktepe
+Sandıklı
+Sandıklı İlçesi
+Sapanca
+Sapanca İlçesi
+Saray İlçesi
+Saraydüzü İlçesi
+Saraykent
+Saraykent İlçesi
+Sarayköy
+Sarayönü
+Sarayönü İlçesi
+Sarigerme
+Saruhanlı
+Sarıcakaya İlçesi
+Sarıgöl
+Sarıgöl İlçesi
+Sarıhamzalı
+Sarıkamış
+Sarıkamış İlçesi
+Sarıkaya
+Sarıoğlan
+Sarıoğlan İlçesi
+Sarıveliler
+Sarıveliler İlçesi
+Sarıyahşi
+Sarıyahşi İlçesi
+Sarıyer
+Sarız İlçesi
+Sarıçam
+Sason
+Sason İlçesi
+Savaştepe
+Savaştepe İlçesi
+Savulca
+Savur
+Savur İlçesi
+Seben İlçesi
+Seferihisar
+Selcuklu
+Selendi
+Selendi İlçesi
+Selim
+Selim İlçesi
+Selimpaşa
+Selçuk
+Selçuk İlçesi
+Senirkent
+Senirkent İlçesi
+Serdivan
+Serik
+Serinhisar
+Serinhisar İlçesi
+Serinyol
+Seydikemer
+Seydiler İlçesi
+Seydişehir
+Seydişehir İlçesi
+Seyhan
+Seyitgazi İlçesi
+Side
+Siirt
+Siirt Merkez
+Silifke
+Silifke İlçesi
+Silivri
+Silopi
+Silopi İlçesi
+Silvan
+Silvan İlçesi
+Simav
+Simav İlçesi
+Sinanpaşa
+Sinanpaşa İlçesi
+Sincan İlçesi
+Sincik
+Sincik İlçesi
+Sinop
+Sivas
+Sivaslı
+Sivaslı İlçesi
+Siverek
+Siverek İlçesi
+Sivrice
+Sivrice İlçesi
+Sivrihisar
+Sivrihisar İlçesi
+Solhan
+Solhan İlçesi
+Soma
+Soma İlçesi
+Sorgun
+Sorgun İlçesi
+Sulakyurt
+Sulakyurt İlçesi
+Sultanbeyli
+Sultandağı
+Sultandağı İlçesi
+Sultangazi
+Sultanhanı
+Sultanhisar
+Sultanhisar İlçesi
+Suluova
+Suluova İlçesi
+Sulusaray İlçesi
+Sumbas İlçesi
+Sungurlu
+Sur
+Sursuru
+Suruç
+Suruç İlçesi
+Susurluk
+Susurluk İlçesi
+Susuz İlçesi
+Sutaşı
+Suşehri
+Suşehri İlçesi
+Söke
+Söke İlçesi
+Söğüt İlçesi
+Söğütlü
+Söğütlü Mahallesi
+Söğütlü İlçesi
+Süleymanpaşa
+Süloğlu İlçesi
+Sürmene
+Sürmene İlçesi
+Sütçüler İlçesi
+Sındırgı
+Sındırgı İlçesi
+Sıtkıye
+Talas
+Talas İlçesi
+Tarabya
+Taraklı İlçesi
+Tarsus
+Tatvan
+Tatvan İlçesi
+Tavas
+Tavas İlçesi
+Tavşanlı
+Tavşanlı İlçesi
+Taşkent
+Taşkent İlçesi
+Taşköprü
+Taşköprü İlçesi
+Taşlıçay
+Taşlıçay İlçesi
+Taşova
+Taşova İlçesi
+Taşucu
+Tefenni
+Tefenni İlçesi
+Tekirdağ
+Tekkeköy
+Tekman
+Tekman İlçesi
+Tepebaşı
+Tepecik
+Tercan
+Tercan İlçesi
+Termal İlçesi
+Terme
+Terme İlçesi
+Tillo İlçesi
+Tire
+Tirebolu
+Tokat
+Tokatköy
+Tomarza
+Tomarza İlçesi
+Tonya
+Tonya İlçesi
+Toprakkale
+Topçular Mahallesi
+Torbalı
+Toroslar
+Tortum
+Tortum İlçesi
+Torul İlçesi
+Tosmur
+Tosya
+Tosya İlçesi
+Trabzon
+Tufanbeyli
+Tunceli
+Turgutlu
+Turgutlu İlçesi
+Turgutreis
+Turhal
+Turhal İlçesi
+Turunçova
+Tut
+Tut İlçesi
+Tutak
+Tutak İlçesi
+Tuzla
+Tuzluca
+Tuzluca İlçesi
+Tuzlukçu
+Tuzlukçu İlçesi
+Tuşba
+Türkeli
+Türkeli İlçesi
+Türkler
+Türkoğlu İlçesi
+Ula
+Ula İlçesi
+Ulaş İlçesi
+Ulubey
+Ulubey İlçesi
+Uluborlu
+Uluborlu İlçesi
+Uludere
+Uludere İlçesi
+Ulukisla
+Ulus
+Ulus İlçesi
+Uluyol
+Umurlu
+Urla
+Urla İlçesi
+Usak
+Uskumruköy
+Uzumlu
+Uzundere
+Uzundere İlçesi
+Uzungeçit
+Uzunköprü
+Uzunköprü İlçesi
+Uğur Mumcu
+Uğurludağ
+Uğurludağ İlçesi
+Uşak
+Vakfıkebir
+Van
+Varsak
+Varto
+Varto İlçesi
+Velimeşe
+Vezirköprü
+Vezirköprü İlçesi
+Viranşehir
+Viranşehir İlçesi
+Vize
+Vize İlçesi
+Yahyali
+Yahyalı
+Yahşihan İlçesi
+Yakakent
+Yakakent İlçesi
+Yakuplu
+Yakutiye
+Yakınca
+Yalova
+Yalvaç
+Yalvaç İlçesi
+Yalıhüyük
+Yalıhüyük İlçesi
+Yalıkavak
+Yalıntaş
+Yapraklı
+Yapraklı İlçesi
+Yatağan
+Yavuz
+Yavuzeli
+Yavuzeli İlçesi
+Yayladağı
+Yayladağı İlçesi
+Yayladere İlçesi
+Yazıhan
+Yazıhan İlçesi
+Yağlıdere İlçesi
+Yedisu İlçesi
+Yeni
+Yenice İlçesi
+Yenifakılı
+Yenifakılı İlçesi
+Yeniköy
+Yenimahalle
+Yenipazar
+Yenipazar İlçesi
+Yeniçağa
+Yeniçağa İlçesi
+Yenişarbademli
+Yenişarbademli İlçesi
+Yenişehir
+Yenişehir İlçesi
+Yerköy
+Yerköy İlçesi
+Yesilhisar
+Yeşilhisar
+Yeşilli
+Yeşilli İlçesi
+Yeşilova
+Yeşilova İlçesi
+Yeşilyurt
+Yeşilyurt İlçesi
+Yolbaşı
+Yomra
+Yomra İlçesi
+Yozgat
+Yumurtalık
+Yunak
+Yunak İlçesi
+Yunusemre
+Yusufeli
+Yusufeli İlçesi
+Yuvacık
+Yüksekova
+Yüreğir
+Yüzüncü Yıl
+Yıldırım İlçesi
+Yıldız
+Yıldızeli
+Yıldızeli İlçesi
+Yıldızlı
+Yığılca İlçesi
+Zara
+Zekeriya
+Zeytinburnu
+Zile
+Zile İlçesi
+Zonguldak
+Çal İlçesi
+Çaldıran İlçesi
+Çamardı İlçesi
+Çamaş
+Çamaş İlçesi
+Çameli İlçesi
+Çamlıdere
+Çamlıdere İlçesi
+Çamlıhemşin İlçesi
+Çamlıyayla İlçesi
+Çamoluk İlçesi
+Çamyuva
+Çan
+Çan İlçesi
+Çanakkale
+Çanakçı
+Çandır İlçesi
+Çankaya
+Çankırı
+Çanta
+Çardak
+Çarşamba
+Çarşamba İlçesi
+Çarşıbaşı
+Çat
+Çat İlçesi
+Çatak İlçesi
+Çatalca
+Çatalpınar İlçesi
+Çatalzeytin İlçesi
+Çavdarhisar İlçesi
+Çavdır İlçesi
+Çavuşlu
+Çay
+Çay İlçesi
+Çaybaşı İlçesi
+Çaycuma
+Çaycuma İlçesi
+Çayeli
+Çaykara
+Çaykara İlçesi
+Çayyolu
+Çayıralan
+Çayıralan İlçesi
+Çayırhan
+Çayırlı İlçesi
+Çayırova
+Çağdaş
+Çağlayancerit
+Çağlayancerit İlçesi
+Çekerek
+Çekerek İlçesi
+Çekmeköy
+Çelebi İlçesi
+Çelikhan
+Çelikhan İlçesi
+Çeltik
+Çeltik İlçesi
+Çeltikçi İlçesi
+Çemişgezek İlçesi
+Çengelköy
+Çerkezköy
+Çerkeş
+Çerkeş İlçesi
+Çermik
+Çermik İlçesi
+Çey
+Çeşme
+Çeşme İlçesi
+Çeşmeli
+Çeştepe
+Çifteler
+Çifteler İlçesi
+Çiftepınar
+Çiftlik İlçesi
+Çiftlikköy
+Çiftlikköy İlçesi
+Çilimli İlçesi
+Çine
+Çine İlçesi
+Çivril
+Çivril İlçesi
+Çiçekdağı İlçesi
+Çiğli
+Çobanlar İlçesi
+Çolaklı
+Çorlu
+Çorum
+Çubuk
+Çubuk İlçesi
+Çubuklu
+Çukurca
+Çukurca İlçesi
+Çukurova
+Çumra
+Çumra İlçesi
+Çüngüş
+Çüngüş İlçesi
+Çıldır İlçesi
+Çınar İlçesi
+Çınarcık
+Çınarcık İlçesi
+Çıplaklı
+Ödemiş
+Ödemiş İlçesi
+Ömerli
+Ömerli İlçesi
+Özalp
+Özalp İlçesi
+Özdere
+Özerli
+Özgür Mahallesi
+Özvatan İlçesi
+Ümraniye
+Ünye
+Ünye İlçesi
+Ürgüp
+Üsküdar
+Üzümlü İlçesi
+İbradı
+İbradı İlçesi
+İdil
+İdil İlçesi
+İhsangazi İlçesi
+İhsaniye
+İhsaniye İlçesi
+İkizce
+İkizce İlçesi
+İkizdere İlçesi
+İliç
+İliç İlçesi
+İlkadım
+İmamoğlu
+İmrahor
+İmranlı
+İmranlı İlçesi
+İncek
+İncirli
+İncirliova
+İncirliova İlçesi
+İnebolu
+İnebolu İlçesi
+İnegol
+İnegöl
+İnhisar İlçesi
+İnönü
+İnönü İlçesi
+İpekyolu
+İpsala
+İpsala İlçesi
+İscehisar
+İshakpaşa
+İskenderun
+İskenderun İlçesi
+İskilip
+İskilip İlçesi
+İslahiye İlçesi
+İspir
+İspir İlçesi
+İstanbul
+İstasyon
+İstinye
+İvrindi
+İvrindi İlçesi
+İyidere
+İzkent
+İzmir
+İzmit
+İznik
+İznik İlçesi
+İçmeler
+Şabanözü
+Şahinbey İlçesi
+Şahindere
+Şalpazarı
+Şalpazarı İlçesi
+Şambayadı
+Şanlıurfa
+Şaphane
+Şaphane İlçesi
+Şarkîkaraağaç
+Şarkîkaraağaç İlçesi
+Şarköy İlçesi
+Şarkışla
+Şarkışla İlçesi
+Şavşat
+Şavşat İlçesi
+Şebin Karahisar
+Şebin Karahisar İlçesi
+Şefaatli İlçesi
+Şefaatlı
+Şehitkamil
+Şehitler
+Şehzadeler
+Şemdinli
+Şemdinni İlçesi
+Şemikler
+Şenkaya İlçesi
+Şenköy
+Şenoba
+Şenpazar İlçesi
+Şereflikoçhisar
+Şereflikoçhisar İlçesi
+Şile
+Şiran
+Şiran İlçesi
+Şirintepe
+Şirvan
+Şirvan İlçesi
+Şişli
+Şuhut
+Şuhut İlçesi
+Şırnak
+Şırnak İlçesi
