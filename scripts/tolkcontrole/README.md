@@ -475,3 +475,19 @@ Live, 3 bekende gehoren x fout/schoon x 2 runs, 12 tegelijk; het taalmodel geeft
   verschil opheft.
 - De extra vraag maakte de detector niet lawaaiiger: zonder zeef 38,6 per uur, eerdere meting 43 per uur.
 Kosten: ~35 min, ~$3,15. Uitvoer: Log/tolk_b2_2026-12-12.txz.
+
+**Tweedeling live/achteraf, offline nagerekend op B2 (2026-12-12, geen pod)**
+Ontwerpvoorstel: live alleen "duidelijk verschil" tonen (een stuk staat aan één kant en ontbreekt aan de andere), de rest na
+het gehoor beoordelen. Regel op de bestaande B2-meldingen (vóór de zeef, 3 gehoren x fout/schoon x 2 runs, 1,63 u): een
+citaat leeg en het andere minstens 4 woorden. Grote geplante fouten = weglating, toevoeging, verzachting (30 van 46).
+
+| Regel | Grote fouten live | Kleine fouten live | Overig per uur |
+|---|---|---|---|
+| één citaat leeg, ander >= 4 woorden | 16 van 30 | 0 | **0** |
+| woordverschil >= 6 | 15 van 30 | 1 | 1,2 |
+| woordverschil >= 4 | 19 van 30 | 1 | 4,3 |
+| alles (huidige meldingen) | 29 van 30 | 13 van 16 | 38,7 |
+
+Live vangt de eerste regel de helft van de grote fouten zonder overige meldingen; de rest gaat naar het beoordelen na het
+gehoor. Kanttekeningen: bekende gehoren (dev), 2 runs, gemaakt met Qwen3-235B: of een klein model (lichte hardware,
+besluit user: v1 niet zwaar) hetzelfde signaal geeft, is niet gemeten.
