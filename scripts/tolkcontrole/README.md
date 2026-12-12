@@ -523,3 +523,17 @@ ondergrens; oorzaak nog niet bevestigd. Kosten: ~1 uur A100, ~$2,20. Uitvoer: Lo
   dit model en deze opzet is de live-regel niet haalbaar. Scripts: Log/diag_klein/.
 - Zelfde vrije vorm voor de andere twee: 30B-A3B zegt "ja" bij 14/15 geplant en 29/68 overig (live-regel 2 van 9
   groot), 14B bij 13/15 en 30/68 (live-regel 1 van 9). Alle drie hetzelfde beeld.
+
+**Kleine modellen met precies de ChatGPT-invoer (2026-12-12)**: hele gehoor in één keer, woordelijk dezelfde opdracht en
+tekst als de user in ChatGPT plakte (`Log/chatgpt_plak/`, md5 gelijk op regeleinden na), vrij antwoord, 1 run,
+temperatuur 0,7. Telling op beurtnummers in het antwoord (grof).
+
+| Model | Grote fouten (3 gehoren) | Overige meldingen in fout-versies | Meldingen in schone versies |
+|---|---|---|---|
+| ChatGPT (alleen dienstweigeraar) | 3 van 4 | 0 | 0 |
+| Qwen3-8B | 0 van 15 (antwoordt overal "geen") | 0 | 0 |
+| Qwen3-30B-A3B | 8 van 15 | 8 | 34 |
+| Qwen3-14B | 9 van 15 | 7 | 30 |
+
+De kleine modellen raden: ze melden in de schone versies (geen enkele tolkfout) 30 tot 34 weglatingen. Het verschil
+met ChatGPT zit in het model, niet in de manier van aanbieden.
