@@ -53,7 +53,9 @@ b2)  # plan B, stap 2: live (taalmodel met 'misschien'-velden), 3 gehoren x fout
   done; done; done; wait $P; log "b2 live klaar"
   pkill -f "vllm serve /workspace/m235"
   until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sort -n | tail -1)" -lt 2000 ]; do sleep 5; done
-  HF_HUB_ENABLE_HF_TRANSFER=0 PYTHONPATH=/workspace/t1lib HF_HOME=/workspace/.cache/huggingface     $REPO/.venv/bin/python audio_toets.py zeef "$R/b2" --uit "$R/b2_zeef" > "$R/b2_zeef.out" 2>&1 || log "MISLUKT zeef" ;;
+  # Whisper in de vLLM-venv (nieuwe torch, ook op Blackwell); soundfile erbij
+  /root/vllm-venv/bin/pip install -q soundfile
+  HF_HUB_ENABLE_HF_TRANSFER=0 HF_HOME=/workspace/.cache/huggingface /root/vllm-venv/bin/python audio_toets.py zeef "$R/b2" --uit "$R/b2_zeef" > "$R/b2_zeef.out" 2>&1 || log "MISLUKT zeef" ;;
 herstel)
   for rec in $BEKEND; do for v in fout schoon; do g herstel_$v/run$RUN $rec $v --methoden herstel $ASR
   done; done; wait $P ;;
