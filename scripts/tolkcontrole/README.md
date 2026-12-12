@@ -521,3 +521,5 @@ ondergrens; oorzaak nog niet bevestigd. Kosten: ~1 uur A100, ~$2,20. Uitvoer: Lo
 - Conclusie: het 8B-model ziet de verschillen wel, maar kan echte tolkfouten niet scheiden van herkenningsruis, en levert
   het signaal waar de live-regel op leunt (een leeg citaat) niet. De meetfout veranderde de uitslag dus niet: met
   dit model en deze opzet is de live-regel niet haalbaar. Scripts: Log/diag_klein/.
+- Zelfde vrije vorm voor de andere twee: 30B-A3B zegt "ja" bij 14/15 geplant en 29/68 overig (live-regel 2 van 9
+  groot), 14B bij 13/15 en 30/68 (live-regel 1 van 9). Alle drie hetzelfde beeld.
