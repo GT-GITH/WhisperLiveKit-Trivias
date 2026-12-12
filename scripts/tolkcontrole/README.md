@@ -428,8 +428,9 @@ IND'de" -23, "Oğlan da yeni zaman" -9). Dit is de bovengrens: met alternatieven
 Kosten: L4 33 min (~$0,40). Uitvoer lokaal in de scratchpad (scores_t1.json, scores_t1b.json).
 
 
-Herberekend per melding (in plaats van per beurt): van de 34 overige meldingen in de Whisper-meting (1,63 u, 20,9 per
-uur) zeeft -6 er 27 weg en blijven alle 23 geplante fouten staan. Er blijven 7 over (4,3 per uur, bovengrens), waarvan 5
+Herberekend per melding (in plaats van per beurt): van de 34 overige meldingen in de Whisper-meting (1 run, 0,81 u, 42
+per uur; eerder foutief gedeeld door 1,63 u) zeeft -6 er 27 weg en blijven alle 23 geplante fouten staan. Er blijven 7
+over (8,6 per uur, bovengrens; eerder foutief 4,3 gemeld), waarvan 5
 over namen en plaatsen. Daarop gebouwd: **plan B** (2026-12-12): de audio als scheidsrechter, de alternatieven komen uit
 een taalmodel ("zo klonk het waarschijnlijk") en een namenbank. Drempel vast op -6, niet meer bijstellen.
 
@@ -451,3 +452,26 @@ Vooraf vastgelegd: door als >=3 van de 5 naammeldingen verdwijnen en alle 23 fou
 kandidaat: Van tegenover Varto wordt niet aangeboden omdat Van zelf een plaatsnaam is). Niet opgelost: Neurols (Newroz is
 geen plaats) en Diyarbakir/ı (alleen een accent; dat is geen verschil en hoort het taalmodel niet te melden).
 Kosten: tijdelijke L4 (eigen L4 had geen vrije GPU) ~5 min, ~$0,10.
+
+Na B1 blijven in de bovengrens 4 overige meldingen over: ~4,9 per uur (net onder de eis, zonder marge).
+
+**B2: de hele keten, realistisch (2026-12-12; `toets.sh b2`; 2x RTX PRO 6000, A100 niet beschikbaar)**
+Live, 3 bekende gehoren x fout/schoon x 2 runs, 12 tegelijk; het taalmodel geeft per citaat "zo klonk het waarschijnlijk"
+(`misschien_spreker/_tolk`), de namenbank vult aan, de audio beslist op -6.
+
+| Gehoor | Gevonden zonder zeef | Met zeef | Overig per uur zonder | Met zeef | p90 |
+|---|---|---|---|---|---|
+| alevitisch | 5, 7 van 8 | 5, 6 | 45,3 | 39,6 | 28,4 s |
+| dienstweigeraar | 7, 7 van 7 | 7, 7 | 24,9 | 15,6 | 31,6 s |
+| ontslagen leraar | 8, 8 van 8 | 8, 8 | 50,3 | 28,4 | 30,8 s |
+
+**Niet gehaald** (overig 27 per uur met zeef, eis 5; p90 net boven 30 s op deze hardware). Waarom, per melding (63 overige):
+- 24 niet getoetst: het taalmodel gaf als "misschien" hetzelfde citaat, of het citaat stond niet letterlijk in de tekst.
+- 39 getoetst, 19 weg. De rest scoort -10 tot -170: het taalmodel stelt vaak de betekenis van de andere kant voor in plaats
+  van wat er verkeerd verstaan kan zijn; de audio wijst dat terecht af. De sterkte van T1 kwam uit het script (de waarheid).
+- 1 geplante fout verloren (alevitisch F7, run 2) door een fout in de zeefregel: de melding ging over "vergoordeeld" en het
+  alternatief "veroordeeld" (spreker) past bij de audio (-1,8), maar dat herstelt alleen de spreker en bevestigt juist
+  het verschil met de tolk ("gözaltına alındınız"). Een alternatief mag een melding alleen laten vervallen als het het
+  verschil opheft.
+- De extra vraag maakte de detector niet lawaaiiger: zonder zeef 38,6 per uur, eerdere meting 43 per uur.
+Kosten: ~35 min, ~$3,15. Uitvoer: Log/tolk_b2_2026-12-12.txz.
