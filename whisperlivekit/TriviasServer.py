@@ -2033,10 +2033,10 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
     return result
 
 
-# ====== Tolkcontrole (whisperlivekit/tolkcontrole.py) ======
-# Achteraf, op het definitieve transcript (na Ververs), met de correctielaag erbij: tijdens
-# een Pauze als tussenstap vóór het afsluiten, of na Stop. Het model stelt voor, de
-# medewerker beoordeelt elke melding met de audio (ADR-001 regel 7).
+# ====== Vertaalvergelijking (intern: tolkcontrole, whisperlivekit/tolkcontrole.py) ======
+# Op verzoek van de medewerker (Pauze of na Stop), op het definitieve transcript (na Ververs),
+# met de correctielaag erbij. Het model stelt voor; de signaleringen staan bij de tolkbeurt met
+# beide audiofragmenten (ADR-001 regel 7).
 
 _tolk_taken: Dict[str, tuple] = {}  # session_id -> (asyncio.Task, run_id)
 
@@ -2105,10 +2105,10 @@ async def tolkcontrole_starten(session_id: str, request: Request):
 
 @app.get("/sessions/{session_id}/tolkcontrole")
 async def tolkcontrole_bekijken(session_id: str, request: Request):
-    """De laatste tolkcontrole met per melding het geldende oordeel."""
+    """De laatste vergelijking met haar signaleringen (en herkomst)."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    _user, err = _require_perm(request, "tolkcontrole.beoordelen", "tolkcontrole_inzien", session_id)
+    _user, err = _require_perm(request, "tolkcontrole.inzien", "tolkcontrole_inzien", session_id)
     if err:
         return err
     lopend = _tolk_lopend(session_id)
@@ -2118,32 +2118,6 @@ async def tolkcontrole_bekijken(session_id: str, request: Request):
     st["beschikbaar"] = tolk_llm is not None
     st["kan_starten"] = _tolk_niet_definitief(session_id)  # None = kan; anders de reden
     return st
-
-
-@app.post("/sessions/{session_id}/tolkcontrole/{run_id}/meldingen/{melding_id}")
-async def tolkcontrole_beoordelen(session_id: str, run_id: str, melding_id: str, request: Request):
-    """Body: {oordeel: terecht|niet_terecht|opnieuw_gevraagd, opnieuw_om_ms?, toelichting?}.
-    Een nieuw oordeel vervangt het vorige; de geschiedenis blijft in het bestand."""
-    if not _SESSION_ID_RE.match(session_id):
-        return JSONResponse({"error": "invalid session_id"}, status_code=400)
-    user, err = _require_perm(request, "tolkcontrole.beoordelen", "tolkcontrole_beoordeling", session_id)
-    if err:
-        return err
-    body = await _json_body(request)
-    oordeel = str(body.get("oordeel") or "")
-    om = body.get("opnieuw_om_ms")
-    if om is not None and (not isinstance(om, int) or isinstance(om, bool) or om < 0):
-        return JSONResponse({"error": "opnieuw_om_ms moet een geheel aantal ms >= 0 zijn"}, status_code=400)
-    try:
-        await asyncio.to_thread(tolkcontrole.beoordeel, session_id, run_id, melding_id, oordeel,
-                                (user or {}).get("username"), om, body.get("toelichting"))
-    except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
-    except LookupError as e:
-        return JSONResponse({"error": str(e)}, status_code=409)
-    auth.audit("tolkcontrole_beoordeeld", user, ip=_client_ip(request), session_id=session_id, run_id=run_id,
-               melding_id=melding_id, oordeel=oordeel, opnieuw_om_ms=om)
-    return await asyncio.to_thread(tolkcontrole.stand, session_id, bool(_tolk_lopend(session_id)))
 
 
 @app.get("/sessions/{session_id}/gehoorverslag")

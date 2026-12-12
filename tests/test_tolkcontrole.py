@@ -1,4 +1,4 @@
-"""Tests voor whisperlivekit/tolkcontrole.py (beurten, vraag, antwoord lezen, opslag).
+"""Tests voor whisperlivekit/tolkcontrole.py (beurten, vraag, antwoord lezen, alsnog vertaald, opslag).
 
 Standalone (geen pytest), zoals de andere tests: python tests/test_tolkcontrole.py
 Laadt de module los van het pakket; het taalmodel is een nep-object (geen netwerk).
@@ -60,7 +60,7 @@ def test_prompt():
     assert "de hoormedewerker (Nederlands), de vreemdeling (Turks) en de tolk" in p, p[:400]
     assert "[beurt 2] tolk (Turks), vertaalt beurt 1: Günaydın" in p
     assert "[beurt 3] vreemdeling (Turks): Evet, anlıyorum." in p
-    assert "minstens 4 woorden" in p
+    assert "minstens 4 woorden" in p and "vijfde kolom" in p
 
 
 def test_lees_antwoord():
@@ -71,7 +71,8 @@ def test_lees_antwoord():
              "beurt 4 | **Toevoeging** | ik versta u goed genoeg | extra\n"
              "3 | weglating | iets | 3 is geen tolkbeurt\n")
     m = T.lees_antwoord(tekst, b)
-    assert [(x["tolkbeurt"], x["soort"]) for x in m] == [(2, "weglating"), (4, "toevoeging"), (3, "weglating")], m
+    assert [(x["tolkbeurt"], x["soort"]) for x in m][:3] == [(2, "weglating"), (4, "toevoeging"), (3, "weglating")], m
+    assert m[0]["uitleg"] == "vraag ontbreekt deels" and all(x["alsnog"] is None for x in m)
     assert m[0]["spreker"]["n"] == 1 and m[0]["tolk"]["channel_id"] == "interpreter"
     assert m[0]["spreker"]["start_ms"] == 0 and m[0]["tolk"]["end_ms"] == 9000
     assert m[2]["beurt_onbekend"] and m[2]["spreker"] is None
@@ -88,39 +89,23 @@ def test_lees_antwoord():
         raise AssertionError(f"onleesbaar antwoord geaccepteerd: {slecht[:40]!r}")
 
 
-def test_run_en_beoordeling():
+def test_run_en_alsnog():
     T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
     assert T.stand(SID) == {"status": "geen"}
-    llm = NepLLM("2 | weglating | Kunt u de tolk verstaan | ontbreekt")
+    llm = NepLLM("2 | weglating | Kunt u de tolk verstaan | ontbreekt |")
     uit = T.voer_uit(SID, GEHOOR, TALEN, llm, user="hm1")
     assert uit["type"] == "run_klaar", uit
     st = T.stand(SID)
     assert st["status"] == "klaar" and st["open"] == 1 and st["model"] == "nep" and st["model_antwoordde"] == "nep-1"
     assert st["prompt_versie"] == T.PROMPT_VERSIE and len(st["transcript_sha256"]) == 64
-    mid = st["meldingen"][0]["melding_id"]
-    for fout in [("onzin", None), ("opnieuw_gevraagd", None)]:
-        try:
-            T.beoordeel(SID, st["run_id"], mid, fout[0], "hm1", opnieuw_om_ms=fout[1])
-        except ValueError:
-            continue
-        raise AssertionError(f"fout oordeel geaccepteerd: {fout}")
-    T.beoordeel(SID, st["run_id"], mid, "terecht", "hm1")
-    T.beoordeel(SID, st["run_id"], mid, "opnieuw_gevraagd", "hm2", opnieuw_om_ms=61000, toelichting=" vraag herhaald ")
+    assert st["meldingen"][0]["alsnog"] is None
+    # volgende vergelijking: het stuk kwam later terug in tolkbeurt 4 -> alsnog vertaald, niet meer open
+    T.voer_uit(SID, GEHOOR, TALEN, NepLLM("2 | weglating | Kunt u de tolk verstaan | ontbrak | 4"), user="hm1")
     st = T.stand(SID)
-    bo = st["meldingen"][0]["beoordeling"]
-    assert st["open"] == 0 and bo["oordeel"] == "opnieuw_gevraagd" and bo["opnieuw_om_ms"] == 61000
-    assert bo["user"] == "hm2" and bo["toelichting"] == "vraag herhaald"
-    # geschiedenis blijft: beide beoordelingen staan in het bestand
-    assert sum(1 for g in T.laad(SID) if g["type"] == "beoordeling") == 2
-    # een nieuwe run maakt oordelen over de oude run ongeldig
-    T.voer_uit(SID, GEHOOR, TALEN, NepLLM("geen"), user="hm1")
-    try:
-        T.beoordeel(SID, st["run_id"], mid, "terecht", "hm1")
-    except LookupError:
-        pass
-    else:
-        raise AssertionError("oordeel op een oude run geaccepteerd")
-    assert T.stand(SID)["meldingen"] == []
+    m = st["meldingen"][0]
+    assert st["open"] == 0 and m["alsnog"]["n"] == 4 and m["alsnog"]["start_ms"] == 11500, m
+    # vroegere run blijft in het bestand
+    assert sum(1 for g in T.laad(SID) if g["type"] == "run_klaar") == 2
 
 
 def test_mislukt_en_afgebroken():

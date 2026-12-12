@@ -2815,6 +2815,7 @@ function renderPlaybackFiltered() {
     .flat();
 
   if (liveTranscriptDiv) renderTranscript(renderLines, "", "", "active_transcription");
+  plaatsSignaleringen();
 }
 
 // === Klik op segment tijdens LIVE opnemen → losse clip terugluisteren ===
@@ -3533,15 +3534,9 @@ async function vaststellenClicked() {
   const warning = open ? `<p class="vaststelling-warning"><strong>Let op: ${open} ${open === 1 ? "regel is" : "regels zijn"} niet bevestigd.</strong>
       Het systeem is daar niet zeker van de tekst. Vaststellen kan, maar in het verslag staat er dan
       "niet bevestigd" achter.</p>` : "";
-  const tolkOpen = tolkStand?.status === "klaar" ? tolkStand.open : 0;
-  const tolkWarning = tolkOpen ? `<p class="vaststelling-warning"><strong>Let op: ${tolkOpen} ${tolkOpen === 1 ? "melding" : "meldingen"}
-      van de tolkcontrole ${tolkOpen === 1 ? "is" : "zijn"} nog niet beoordeeld.</strong> Vaststellen kan wel.</p>` : "";
-  const review = [
-    ...(open ? [{ label: "Eerst langslopen", onClick: () => { setTimeout(gotoNextUnconfirmed, 0); } }] : []),
-    ...(tolkOpen ? [{ label: "Tolkcontrole bekijken", onClick: () => { setTimeout(toonTolkcontrole, 0); } }] : []),
-  ];
+  const review = open ? [{ label: "Eerst langslopen", onClick: () => { setTimeout(gotoNextUnconfirmed, 0); } }] : [];
   showModal(`Gehoor vaststellen (versie ${next})`,
-    `${warning}${tolkWarning}<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
+    `${warning}<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
       inclusief een vingerafdruk (SHA-256) van de audio. Daarna zijn correcties en Ververs niet meer
       mogelijk, tenzij iemand het gehoor met opgave van reden heropent.</p>
      <p class="meta">Wordt vastgelegd op naam van ${escapeHtml(currentUser?.full_name || currentUser?.username || "")}.</p>`,
@@ -3598,17 +3593,17 @@ document.getElementById("vaststellenButton")?.addEventListener("click", vaststel
 document.getElementById("heropenenButton")?.addEventListener("click", heropenenClicked);
 document.getElementById("verifyButton")?.addEventListener("click", verifyClicked);
 
-// === Tolkcontrole (whisperlivekit/tolkcontrole.py) ===
-// Achteraf op het definitieve transcript: tijdens een Pauze (tussenstap vóór het afsluiten;
-// de opname blijft zolang gepauzeerd) of bij terugluisteren. Het taalmodel stelt voor, de
-// medewerker beoordeelt elke melding met de audio erbij.
+// === Vertaalvergelijking (intern: tolkcontrole, whisperlivekit/tolkcontrole.py) ===
+// De medewerker kiest wanneer ("Vertaling vergelijken"): in een Pauze of na Stop, altijd op het
+// definitieve transcript. De signaleringen staan bij de tolkbeurt in het transcript, met beide
+// audiofragmenten en de herkomst; geen verplicht oordeel. Geen tekst noemt de tolk als oorzaak.
 
 function tolkKanStarten() {
   return !!currentUser?.tolkcontrole?.beschikbaar && hasPerm("tolkcontrole.uitvoeren");
 }
 
 async function laadTolkStand(sessionId = currentSessionId) {
-  if (!sessionId || !hasPerm("tolkcontrole.beoordelen")) { tolkStand = null; renderTolkStatus(); return null; }
+  if (!sessionId || !hasPerm("tolkcontrole.inzien")) { tolkStand = null; renderTolkStatus(); return null; }
   try {
     const res = await fetch(`/sessions/${encodeURIComponent(sessionId)}/tolkcontrole`);
     const st = res.ok ? await res.json() : null;
@@ -3616,6 +3611,7 @@ async function laadTolkStand(sessionId = currentSessionId) {
     tolkStand = st;
   } catch { tolkStand = null; }
   renderTolkStatus();
+  plaatsSignaleringen();
   return tolkStand;
 }
 
@@ -3627,59 +3623,117 @@ function renderTolkStatus() {
   const st = tolkStand || {};
   btn.classList.toggle("hidden", !zicht || !tolkKanStarten() || st.status === "bezig" || tolkBezig);
   let tekst = "";
-  if (st.status === "bezig" || tolkBezig) tekst = "Tolkcontrole loopt…";
+  if (st.status === "bezig" || tolkBezig) tekst = "Vertaling wordt vergeleken…";
   else if (st.status === "klaar") {
-    const n = st.meldingen.length;
-    tekst = n === 0 ? "Tolkcontrole: geen meldingen"
-      : st.open ? `Tolkcontrole: ${st.open} van ${n} te beoordelen` : `Tolkcontrole: ${n} beoordeeld`;
-  } else if (st.status === "mislukt") tekst = "Tolkcontrole mislukt";
-  else if (st.status === "afgebroken") tekst = "Tolkcontrole afgebroken";
+    const n = st.meldingen.length, alsnog = n - st.open;
+    tekst = n === 0 ? "Vertaling vergeleken: niets gevonden"
+      : `Vertaling vergeleken: ${n} ${n === 1 ? "signalering" : "signaleringen"}${alsnog ? ` (${alsnog} alsnog vertaald)` : ""}`;
+  } else if (st.status === "mislukt") tekst = "Vertaling vergelijken mislukt";
+  else if (st.status === "afgebroken") tekst = "Vertaling vergelijken afgebroken";
   el.textContent = tekst;
   el.classList.toggle("hidden", !zicht || !tekst);
   el.classList.toggle("open", !!(st.status === "klaar" && st.open));
-  el.onclick = toonTolkcontrole;
-  el.onkeydown = e => { if (e.key === "Enter") toonTolkcontrole(); };
+  el.onclick = tolkStatusClicked;
+  el.onkeydown = e => { if (e.key === "Enter") tolkStatusClicked(); };
+}
+
+function tolkHerkomst(st) {
+  return `${escapeHtml(st.model || "")}${st.model_antwoordde && st.model_antwoordde !== st.model
+    ? ` (antwoord van ${escapeHtml(st.model_antwoordde)})` : ""} · ${st.extern ? "extern" : "on-prem"} ·
+    ${escapeHtml(formatIso(st.ts))} · ${escapeHtml(st.user || "")} · opdracht ${escapeHtml(st.prompt_versie || "")}`;
+}
+
+// Klik op de status: naar de eerste open signalering, of (mislukt) de reden met herkomst.
+function tolkStatusClicked() {
+  const st = tolkStand || {};
+  if (st.status === "mislukt" || st.status === "afgebroken") {
+    showModal("Vertaling vergelijken " + (st.status === "mislukt" ? "mislukt" : "afgebroken"),
+      `<p>${escapeHtml(st.fout || "De vergelijking is niet afgerond (bijvoorbeeld door een herstart van de server).")}</p>
+       <p class="meta">${tolkHerkomst(st)}</p>`, [{ label: "Sluiten" }]);
+    return;
+  }
+  const el = document.querySelector(".tolk-sig:not(.alsnog)") || document.querySelector(".tolk-sig");
+  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// Zet de signaleringen van de laatste vergelijking direct onder hun tolkbeurt in het transcript.
+// De beurt wordt gevonden op kanaal + tijd (de audio is de sleutel, ADR-001), niet op nummer.
+function plaatsSignaleringen() {
+  if (!liveTranscriptDiv) return;
+  liveTranscriptDiv.querySelectorAll(".tolk-sig").forEach(e => e.remove());
+  const st = tolkStand;
+  if (!isPlaybackMode || st?.status !== "klaar" || !st.meldingen?.length) return;
+  const segs = [...liveTranscriptDiv.querySelectorAll(".seg-clickable[data-channel]")];
+  const sid = currentSessionId;
+  const knop = (f, wie) => f ? `<button type="button" class="refresh-button button-secondary tolk-play"
+      data-ch="${escapeHtml(f.channel_id)}" data-start="${f.start_ms}" data-end="${f.end_ms}">▶ ${escapeHtml(wie)} ${formatMs(f.start_ms || 0)}</button>` : "";
+  const rolVan = f => f ? getRoleLabel(channelIdToRoleId(f.channel_id)) : "";
+  for (const m of st.meldingen) {
+    const t = m.tolk;
+    if (!t) continue;
+    const inBeurt = segs.filter(e => e.dataset.channel === t.channel_id
+      && +e.dataset.startMs >= t.start_ms - 50 && +e.dataset.startMs <= t.end_ms);
+    let anker = inBeurt[inBeurt.length - 1];
+    if (!anker) continue; // kanaal verborgen of beurt niet (meer) in beeld
+    while (anker.nextElementSibling && !anker.nextElementSibling.classList.contains("seg")
+           && !anker.nextElementSibling.classList.contains("tolk-sig")) anker = anker.nextElementSibling;
+    const weg = m.soort === "weglating";
+    const titel = weg ? "Niet teruggevonden in de vertaling"
+      : `Niet teruggevonden in wat de ${rolVan(m.spreker).toLowerCase() || "spreker"} zei`;
+    const kop = weg ? `${escapeHtml(rolVan(m.spreker))} zei ook: “${escapeHtml(m.stuk)}”` : `“${escapeHtml(m.stuk)}”`;
+    const div = document.createElement("div");
+    div.className = "tolk-sig" + (m.alsnog ? " alsnog" : "");
+    div.innerHTML = `
+      <div class="tolk-sig-kop"><strong>${titel}${m.alsnog ? " · alsnog vertaald" : ""}</strong></div>
+      <div>${kop}</div>
+      ${m.uitleg ? `<div class="meta">Strekking (taalmodel, ter oriëntatie): ${escapeHtml(m.uitleg)}</div>` : ""}
+      ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${formatMs(m.alsnog.start_ms || 0)}.</div>` : ""}
+      ${m.beurt_onbekend ? `<div class="meta">Het taalmodel noemt hier een beurt die geen vertaling is; luister zelf.</div>` : ""}
+      <div class="tolk-knoppen">${knop(m.spreker, rolVan(m.spreker))}${knop(t, rolVan(t))}${m.alsnog ? knop(m.alsnog, "Alsnog " + rolVan(m.alsnog).toLowerCase()) : ""}</div>
+      <div class="meta tolk-herkomst">Vertaalvergelijking · ${tolkHerkomst(st)}</div>`;
+    div.querySelectorAll(".tolk-play").forEach(b => b.addEventListener("click", e => {
+      e.stopPropagation();
+      playLiveSegmentAt(sid, b.dataset.ch, +b.dataset.start, +b.dataset.end, null);
+    }));
+    anker.after(div);
+  }
 }
 
 async function startTolkcontrole(tijdensPauze) {
   const sid = currentSessionId;
   if (!sid || tolkBezig) return;
-  const extern = currentUser?.tolkcontrole?.extern;
   const ok = confirm(
-    "De tolkcontrole zoekt met een taalmodel naar weggelaten en toegevoegde zinnen in de tolkbeurten. " +
-    "Dit duurt enkele minuten." + (tijdensPauze ? " Eerst wordt het definitieve transcript gemaakt; " +
-      "zolang blijft de opname gepauzeerd. Daarna kun je de opname hervatten terwijl de controle loopt." : "") +
-    (extern ? "\n\nLET OP: extern taalmodel. Alleen voor testgegevens." : "") + "\n\nDoorgaan?");
+    "Vertaling vergelijken: Trivias zoekt met een taalmodel naar stukken van minstens 4 woorden die " +
+    "in de vertaling niet terug te vinden zijn, of andersom. Dit duurt enkele minuten." +
+    (tijdensPauze ? " Eerst wordt het definitieve transcript gemaakt; zolang blijft de opname gepauzeerd. " +
+      "Daarna kun je de opname hervatten terwijl de vergelijking loopt." : "") + "\n\nDoorgaan?");
   if (!ok) return;
   const liveBtn = document.getElementById("tolkcontroleLiveButton");
   tolkBezig = true;
   if (liveBtn) liveBtn.disabled = true;
   if (refreshButton) refreshButton.disabled = true;
   renderTolkStatus();
+  let st = null;
   try {
     if (tijdensPauze) {
-      // Eerst het definitieve transcript van alles tot nu toe (Ververs); daarop draait de controle.
+      // Eerst het definitieve transcript van alles tot nu toe (Ververs); daarop wordt vergeleken.
       setAsrStatus("Definitief transcript wordt gemaakt… (opname gepauzeerd)");
       if (!(await verversNu())) return;
     }
     const r = await postJson(`/sessions/${encodeURIComponent(sid)}/tolkcontrole`);
     if (!r.ok && !(r.status === 409 && r.data.status === "bezig")) {
-      alert("Tolkcontrole niet gestart: " + (r.data.error || `HTTP ${r.status}`));
+      alert("Vertaling vergelijken niet gestart: " + (r.data.error || `HTTP ${r.status}`));
       return;
     }
     // Vanaf hier is de tekst vastgelegd: de opname mag weer verder.
-    setAsrStatus(tijdensPauze ? "Tolkcontrole loopt – je kunt de opname hervatten" : "Tolkcontrole loopt…");
-    let st = null;
+    setAsrStatus(tijdensPauze ? "Vertaling wordt vergeleken – je kunt de opname hervatten" : "Vertaling wordt vergeleken…");
     while (sid === currentSessionId) {
       await new Promise(res => setTimeout(res, 3000));
       st = await laadTolkStand(sid);
       if (st && st.status !== "bezig") break;
     }
-    if (!st || sid !== currentSessionId) return;
-    if (st.status === "klaar") { await toonTolkcontrole(); }
-    else alert("Tolkcontrole mislukt: " + (st.fout || st.status));
   } catch (e) {
-    alert("Tolkcontrole mislukt: " + e.message);
+    alert("Vertaling vergelijken mislukt: " + e.message);
   } finally {
     tolkBezig = false;
     if (liveBtn) liveBtn.disabled = false;
@@ -3687,94 +3741,11 @@ async function startTolkcontrole(tijdensPauze) {
     setAsrStatus(!isRecording ? "Klaar" : isPaused ? "Gepauzeerd" : "Live transcriptie actief");
     renderTolkStatus();
   }
-}
-
-// Knop bij Pauze: bestaat er al een afgeronde controle, dan eerst kiezen (bekijken kost niets,
-// opnieuw controleren wel tijd en een vraag aan het taalmodel).
-async function tolkLiveClicked() {
-  const st = await laadTolkStand();
-  if (st?.status !== "klaar") { startTolkcontrole(true); return; }
-  showModal("Tolkcontrole", `<p>Er is al een tolkcontrole uitgevoerd (${escapeHtml(formatIso(st.ts))}).
-      Wil je de meldingen bekijken, of de tolkbeurten tot nu toe opnieuw laten controleren?</p>`,
-    [{ label: "Annuleren" },
-     { label: "Opnieuw controleren", onClick: () => { setTimeout(() => startTolkcontrole(true), 0); } },
-     { label: "Meldingen bekijken", primary: true, onClick: () => { setTimeout(toonTolkcontrole, 0); } }]);
-}
-
-const TOLK_OORDEEL = { terecht: "Terecht", niet_terecht: "Niet terecht", opnieuw_gevraagd: "Opnieuw gevraagd" };
-
-function parseTijd(v) { // "mm:ss" of "uu:mm:ss" -> ms, anders null
-  const d = String(v || "").trim().split(":").map(x => Number(x));
-  if (d.length < 2 || d.length > 3 || d.some(x => !Number.isFinite(x) || x < 0)) return null;
-  return Math.round(d.reduce((a, x) => a * 60 + x, 0) * 1000);
-}
-
-async function toonTolkcontrole() {
-  const sid = currentSessionId;
-  const st = await laadTolkStand(sid);
-  if (!st || st.status === "geen") return;
-  if (st.status === "bezig") { alert("De tolkcontrole loopt nog."); return; }
-  const herkomst = `<p class="meta">Taalmodel: ${escapeHtml(st.model || "")}${
-      st.model_antwoordde && st.model_antwoordde !== st.model ? ` (antwoord van ${escapeHtml(st.model_antwoordde)})` : ""} ·
-    ${st.extern ? "<strong>extern</strong>" : "on-prem"} · gestart ${escapeHtml(formatIso(st.ts))} door
-    ${escapeHtml(st.user || "")} · opdrachtversie ${escapeHtml(st.prompt_versie || "")}</p>`;
-  if (st.status !== "klaar") {
-    showModal("Tolkcontrole " + (st.status === "mislukt" ? "mislukt" : "afgebroken"),
-      `<p>${escapeHtml(st.fout || "De controle is niet afgerond (bijvoorbeeld door een herstart van de server).")}</p>${herkomst}`,
-      [{ label: "Sluiten" }]);
-    return;
+  if (st && sid === currentSessionId) {
+    if (st.status === "klaar") tolkStatusClicked();
+    else if (st.status === "mislukt") tolkStatusClicked();
   }
-  const magOordelen = hasPerm("tolkcontrole.beoordelen");
-  const frag = (f, kop) => f ? `<div class="tolk-frag">
-      <div class="meta">${escapeHtml(kop)} · beurt ${f.n} · ${formatMs(f.start_ms || 0)}</div>
-      <div>${escapeHtml(f.text)}</div>
-      <audio controls preload="none" src="/audio/${encodeURIComponent(sid)}/${encodeURIComponent(f.channel_id)}?start_ms=${f.start_ms}&end_ms=${f.end_ms}"></audio>
-    </div>` : "";
-  const rows = st.meldingen.map(m => {
-    const b = m.beoordeling;
-    const oordeel = b ? `<div class="tolk-oordeel"><strong>${escapeHtml(TOLK_OORDEEL[b.oordeel] || b.oordeel)}</strong>${
-        b.opnieuw_om_ms != null ? ` om ${formatMs(b.opnieuw_om_ms)}` : ""} · ${escapeHtml(b.user || "")} · ${escapeHtml(formatIso(b.ts))}${
-        b.toelichting ? `<div class="meta">${escapeHtml(b.toelichting)}</div>` : ""}</div>`
-      : `<div class="tolk-oordeel leeg">Nog niet beoordeeld</div>`;
-    const soort = m.soort === "weglating" ? "Weggelaten" : m.soort === "toevoeging" ? "Toegevoegd" : m.soort;
-    return `<li data-melding="${escapeHtml(m.melding_id)}">
-      <div><strong>Tolkbeurt ${m.tolkbeurt}</strong> · ${escapeHtml(soort)}: “${escapeHtml(m.stuk)}”</div>
-      ${m.uitleg ? `<div class="meta">${escapeHtml(m.uitleg)}</div>` : ""}
-      ${m.beurt_onbekend ? `<p class="vaststelling-warning">Het taalmodel noemt een beurt die geen tolkbeurt is. Controleer dit zelf.</p>` : ""}
-      ${m.spreker ? frag(m.spreker, getRoleLabel(m.spreker.rol)) : ""}${m.tolk ? frag(m.tolk, getRoleLabel(m.tolk.rol)) : ""}
-      ${oordeel}
-      ${magOordelen ? `<div class="tolk-knoppen">${Object.entries(TOLK_OORDEEL).map(([k, v]) =>
-          `<button type="button" class="refresh-button button-secondary" data-oordeel="${k}">${v}</button>`).join("")}</div>` : ""}
-    </li>`;
-  }).join("");
-  const n = st.meldingen.length;
-  showModal(n ? `Tolkcontrole · ${st.open} van ${n} te beoordelen` : "Tolkcontrole · geen meldingen",
-    `<p>Controleert op weggelaten en toegevoegde zinnen (stukken van minstens 4 woorden). Andere fouten,
-       zoals een verkeerd getal of een verkeerde naam, vallen hier buiten.</p>
-     <p>${n ? "Het taalmodel stelt deze meldingen voor. Beoordeel elke melding met de audio erbij."
-            : "Het taalmodel vond geen weggelaten of toegevoegde stukken."}</p>
-     <ul class="corr-history tolk-lijst">${rows}</ul>${herkomst}`,
-    [{ label: "Sluiten" }]);
-  document.querySelectorAll("#triviasModalBody [data-oordeel]").forEach(btn => btn.addEventListener("click", async () => {
-    const mid = btn.closest("[data-melding]").dataset.melding;
-    const oordeel = btn.dataset.oordeel;
-    const body = { oordeel };
-    if (oordeel === "opnieuw_gevraagd") {
-      const v = prompt("Waar in de opname is de vraag opnieuw gesteld? (mm:ss of uu:mm:ss)");
-      if (v === null) return;
-      body.opnieuw_om_ms = parseTijd(v);
-      if (body.opnieuw_om_ms === null) { alert("Geef de tijd als mm:ss of uu:mm:ss."); return; }
-    }
-    const t = prompt("Toelichting (mag leeg blijven):", "");
-    if (t === null) return;
-    body.toelichting = t;
-    const r = await postJson(`/sessions/${encodeURIComponent(sid)}/tolkcontrole/${encodeURIComponent(st.run_id)}/meldingen/${encodeURIComponent(mid)}`, body);
-    if (!r.ok) { alert(r.data.error || "Beoordelen mislukt"); return; }
-    tolkStand = r.data;
-    renderTolkStatus();
-    await toonTolkcontrole();
-  }));
 }
 
 document.getElementById("tolkcontroleButton")?.addEventListener("click", () => startTolkcontrole(false));
-document.getElementById("tolkcontroleLiveButton")?.addEventListener("click", tolkLiveClicked);
+document.getElementById("tolkcontroleLiveButton")?.addEventListener("click", () => startTolkcontrole(true));

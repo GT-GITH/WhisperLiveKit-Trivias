@@ -2278,15 +2278,15 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   margin-left: -3px; /* compenseert de border zodat de rij niet opschuift */
 }
 
-/* === Tolkcontrole (whisperlivekit/tolkcontrole.py) === */
+/* === Vertaalvergelijking (intern: tolkcontrole, whisperlivekit/tolkcontrole.py) === */
 .tolk-status { color: var(--text-muted); font-weight: 600; cursor: pointer; text-decoration: underline; }
-.tolk-status.open { color: #6b5200; }
+.tolk-status.open { color: var(--warning); }
 .tolk-status.hidden { display: none; }
-.trivias-modal-card:has(.tolk-lijst) { max-width: 780px; }
-.tolk-lijst li { padding: 6px 0 8px 10px; }
-.tolk-frag { margin: 6px 0; padding: 6px 8px; background: var(--bg, #f3f5f8); border-radius: 4px; }
-.tolk-frag audio { display: block; width: 100%; height: 32px; margin-top: 4px; }
-.tolk-oordeel { margin-top: 6px; font-size: 13px; }
-.tolk-oordeel.leeg { color: #6b5200; font-weight: 600; }
+/* Signalering onder de tolkbeurt in het transcript (plaatsSignaleringen() in app.js). */
+.tolk-sig { margin: 4px 0 10px 24px; padding: 10px 12px; background: var(--warning-soft); border: 1px solid #e6c98f;
+  border-radius: 6px; font-size: 14px; line-height: 1.5; display: flex; flex-direction: column; gap: 4px; }
+.tolk-sig.alsnog { background: var(--bg-subtle); border: 1px dashed var(--border-strong); color: var(--text-muted); }
+.tolk-sig .meta { font-size: 12.5px; color: var(--text-muted); }
+.tolk-sig .tolk-herkomst { font-size: 11.5px; color: var(--text-soft); }
 .tolk-knoppen { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .tolk-knoppen .refresh-button { padding: 4px 10px; font-size: 13px; }

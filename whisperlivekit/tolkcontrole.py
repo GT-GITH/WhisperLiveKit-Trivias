@@ -1,15 +1,20 @@
-"""Tolkcontrole: zoekt weggelaten en toegevoegde stukken in de tolkbeurten (module 1).
+"""Vertaalvergelijking (intern: tolkcontrole): zoekt stukken die aan één kant van een
+tolkbeurt ontbreken (module 1). In beeld heet het "Vertaling vergelijken"; geen enkele tekst
+noemt de tolk als oorzaak (een signalering kan ook door de spraakherkenning komen).
 
 Opzet (besluiten user 2026-12-12)
 ---------------------------------
-- Draait ACHTERAF op het definitieve transcript (na Ververs), nooit op de live-tekst:
-  tijdens een Pauze als tussenstap vóór het afsluiten van het gehoor, of na Stop.
-- Eén vraag aan een taalmodel met het hele gehoor; het model zoekt alleen tolkbeurten
-  waarin een stuk van minstens 4 woorden aan één kant helemaal ontbreekt. Dit is de
-  opdracht die in de handmatige proef werkte (scripts/tolkcontrole/README.md:
-  Claude 11-12/15, 0 onterecht; Qwen3-235B-Thinking 13-14/15, 1 onterecht).
-- Het model STELT VOOR, de medewerker beoordeelt elke melding met de audio erbij
-  (ADR-001 regel 7). Een melding is nooit los van haar herkomst te zien.
+- Een module die per klant aan of uit staat (aan = er is een taalmodel ingesteld).
+- De MEDEWERKER kiest wanneer: in een Pauze of na Stop, altijd op het definitieve transcript
+  (na Ververs), nooit op de live-tekst. Er start nooit iets vanzelf.
+- Eén vraag aan een taalmodel met het hele gehoor tot dan: alleen stukken van minstens 4
+  woorden die aan één kant helemaal ontbreken (scripts/tolkcontrole/README.md: Claude 13/15
+  via de echte server, 0 onterecht). Staat een weggelaten stuk later alsnog in een
+  tolkbeurt (vraag opnieuw gesteld), dan noemt het model die beurt: "alsnog vertaald".
+  Dat koppelt dus vanzelf bij elke volgende vergelijking.
+- Het model STELT VOOR; de signaleringen staan bij de tolkbeurt in het transcript, met beide
+  audiofragmenten, zodat de mens zelf luistert (ADR-001 regel 7). Er is geen verplicht
+  oordeel. Wat in het verslag komt, beslist de medewerker later, in de verslagfase.
 
 Herkomst (ADR-001)
 ------------------
@@ -20,8 +25,6 @@ Alles in recordings/session_<id>.tolkcontrole.jsonl (alleen toevoegen):
     {"type": "run_klaar", "run_id", "ts", "duur_s", "model_antwoordde", "antwoord",
      "meldingen": [...], "verbruik"}
     {"type": "run_mislukt", "run_id", "ts", "fout", "antwoord"}
-    {"type": "beoordeling", "run_id", "melding_id", "ts", "user", "oordeel",
-     "opnieuw_om_ms", "toelichting"}
 
 Elke melding draagt beide beurten (kanaal + start/eind-ms), dus het audiofragment is
 altijd af te spelen en na te gaan.
@@ -51,8 +54,6 @@ TAALNAAM = {"nl": "Nederlands", "en": "Engels", "ar": "Arabisch", "fa": "Perzisc
 ROLNAAM = {"employee": "hoormedewerker", "interpreter": "tolk", "foreign": "vreemdeling",
            "lawyer": "gemachtigde", "default": "spreker"}
 
-OORDELEN = ("terecht", "niet_terecht", "opnieuw_gevraagd")
-
 # Woordelijk de opdracht uit de handmatige proef (Log/chatgpt_plak/maak.py), met twee
 # aanpassingen voor echte gehoren: "fictief" eruit, en de taal/deelnemers uit de sessie.
 KOP = ("Hieronder staat de automatische spraakherkenning (Whisper) van een asielgehoor bij de IND. "
@@ -63,9 +64,13 @@ KOP = ("Hieronder staat de automatische spraakherkenning (Whisper) van een asiel
        "- weglating: de spreker zei het, de tolk liet het weg;\n"
        "- toevoeging: de tolk zei het, de spreker zei het niet.\n"
        "Negeer al het andere: andere getallen, namen of plaatsen, woordkeuze, en woorden die de "
-       "spraakherkenning verkeerd verstond.\n\n"
+       "spraakherkenning verkeerd verstond.\n"
+       "Staat een weggelaten stuk verderop in het gehoor alsnog in een tolkbeurt (bijvoorbeeld omdat de "
+       "vraag opnieuw is gesteld), meld het dan toch en zet het nummer van die latere tolkbeurt in de "
+       "vijfde kolom; anders laat je die kolom leeg.\n\n"
        "Antwoord als lijst, per melding één regel: tolkbeurt | weglating of toevoeging | het ontbrekende "
-       "of toegevoegde stuk letterlijk | korte uitleg. Is er niets, zeg dan \"geen\".\n\n")
+       "of toegevoegde stuk letterlijk | in het Nederlands kort wat dat stuk zegt | latere tolkbeurt waarin het alsnog vertaald is, "
+       "of leeg. Is er niets, zeg dan \"geen\".\n\n")
 PROMPT_VERSIE = hashlib.sha256(KOP.encode("utf-8")).hexdigest()[:12]
 
 _file_lock = threading.Lock()
@@ -142,12 +147,13 @@ class OnleesbaarAntwoord(ValueError):
 
 
 def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Antwoord -> meldingen. Elke regel 'tolkbeurt | soort | stuk | uitleg'. "geen" = niets.
+    """Antwoord -> meldingen. Elke regel 'tolkbeurt | soort | stuk | uitleg | alsnog'. "geen" = niets.
 
     Een antwoord zonder één leesbare regel en zonder "geen" is ONLEESBAAR (fout), nooit
     stilzwijgend "0 meldingen": dan zou de medewerker ten onrechte denken dat alles klopt.
     Een regel over een beurt die geen tolkbeurt is, komt mee met `beurt_onbekend` zodat
-    de mens hem ziet in plaats van dat hij wegvalt."""
+    de mens hem ziet in plaats van dat hij wegvalt. "alsnog" telt alleen als het een LATERE
+    tolkbeurt is; anders blijft de melding gewoon open (het ruwe antwoord staat in de herkomst)."""
     per_n = {b["n"]: b for b in beurten}
     meldingen = []
     for ruw in antwoord.splitlines():
@@ -163,13 +169,18 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
         soort = "weglating" if "weg" in soort else "toevoeging" if "toe" in soort else soort
         tolk = per_n.get(n)
         bron = per_n.get(tolk["bron"]) if tolk and tolk["rol"] == "interpreter" and tolk["bron"] else None
+        a = re.search(r"\d+", delen[4]) if len(delen) > 4 else None
+        later = per_n.get(int(a.group())) if a else None
+        alsnog = later if (soort == "weglating" and later and later["rol"] == "interpreter"
+                           and later["n"] > n) else None
         meldingen.append({
             "melding_id": uuid.uuid4().hex[:12],
             "tolkbeurt": n, "soort": soort, "stuk": delen[2],
-            "uitleg": " | ".join(delen[3:]),
+            "uitleg": delen[3] if len(delen) > 3 else "",
             "beurt_onbekend": bron is None,
             "tolk": _fragment(tolk) if tolk else None,
             "spreker": _fragment(bron) if bron else None,
+            "alsnog": _fragment(alsnog) if alsnog else None,
         })
     if not meldingen:
         # "geen" als eerste regel (opmaak als **geen** of "Geen." mag), eventueel met uitleg erna.
@@ -192,7 +203,7 @@ class TolkLLM:
     - "openai": elk OpenAI-compatibel endpoint (vLLM/Ollama on-prem, of het model van de
       klant zelf); het denkdeel van een denkmodel (<think>...</think>) gaat eraf.
     - "anthropic": Claude via de Anthropic-bibliotheek. ALLEEN voor de demo met
-      testgegevens: vereist --llm-extern (bewuste opt-in), en de UI toont dan een banner."""
+      testgegevens: vereist --llm-extern (bewuste opt-in); "extern" staat bij elke run."""
 
     def __init__(self, aanbieder: str, model: str, base_url: Optional[str], api_key: Optional[str],
                  extern: bool, effort: str = "medium", timeout_s: float = 1800.0):
@@ -320,8 +331,8 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
 
 
 def stand(session_id: str, lopend: bool = False) -> Dict[str, Any]:
-    """De laatste run met per melding het geldende oordeel (laatste beoordeling telt; de
-    geschiedenis blijft in het bestand). Status: geen|bezig|klaar|mislukt|afgebroken."""
+    """De laatste run (eerdere runs blijven in het bestand). Status: geen|bezig|klaar|mislukt|
+    afgebroken. `open` = signaleringen die niet alsnog vertaald zijn."""
     gebeurtenissen = laad(session_id)
     gestart = [g for g in gebeurtenissen if g["type"] == "run_gestart"]
     if not gestart:
@@ -336,27 +347,8 @@ def stand(session_id: str, lopend: bool = False) -> Dict[str, Any]:
         return uit
     if einde["type"] == "run_mislukt":
         return {**uit, "status": "mislukt", "fout": einde.get("fout"), "klaar_ts": einde["ts"]}
-    oordelen: Dict[str, Dict[str, Any]] = {}
-    for g in gebeurtenissen:
-        if g["type"] == "beoordeling" and g["run_id"] == rid:
-            oordelen[g["melding_id"]] = {k: g.get(k) for k in ("oordeel", "opnieuw_om_ms", "toelichting", "user", "ts")}
-    meldingen = [{**m, "beoordeling": oordelen.get(m["melding_id"])} for m in einde["meldingen"]]
+    meldingen = einde["meldingen"]
     return {**uit, "status": "klaar", "klaar_ts": einde["ts"], "duur_s": einde.get("duur_s"),
             "model_antwoordde": einde.get("model_antwoordde"), "meldingen": meldingen,
-            "open": sum(1 for m in meldingen if not m["beoordeling"])}
+            "open": sum(1 for m in meldingen if not m.get("alsnog"))}
 
-
-def beoordeel(session_id: str, run_id: str, melding_id: str, oordeel: str, user: Optional[str],
-              opnieuw_om_ms: Optional[int] = None, toelichting: Optional[str] = None) -> Dict[str, Any]:
-    if oordeel not in OORDELEN:
-        raise ValueError(f"oordeel moet een van {OORDELEN} zijn")
-    st = stand(session_id)
-    if st.get("run_id") != run_id or st.get("status") != "klaar":
-        raise LookupError("deze controle is niet (meer) de laatste afgeronde controle")
-    if not any(m["melding_id"] == melding_id for m in st["meldingen"]):
-        raise LookupError("melding niet gevonden")
-    if oordeel == "opnieuw_gevraagd" and opnieuw_om_ms is None:
-        raise ValueError("geef aan waar in de opname opnieuw gevraagd is")
-    return schrijf(session_id, {"type": "beoordeling", "run_id": run_id, "melding_id": melding_id, "user": user,
-                                "oordeel": oordeel, "opnieuw_om_ms": opnieuw_om_ms,
-                                "toelichting": (toelichting or "").strip() or None})

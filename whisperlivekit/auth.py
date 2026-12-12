@@ -68,8 +68,8 @@ ROLE_PERMISSIONS = {
         "transcript.correct",     # correctielaag
         "transcript.vaststellen",  # vaststellen + heropenen
         "report.export",          # gehoorverslag, ook als CONCEPT
-        "tolkcontrole.uitvoeren",  # tolkcontrole starten (taalmodel)
-        "tolkcontrole.beoordelen",  # meldingen van de tolkcontrole inzien en beoordelen
+        "tolkcontrole.uitvoeren",  # "Vertaling vergelijken" starten (taalmodel)
+        "tolkcontrole.inzien",  # signaleringen van de vertaalvergelijking zien
     },
     "external": {
         "session.view_shared",    # alleen sessies met de gebruiker in meta.shared_with
