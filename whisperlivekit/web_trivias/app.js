@@ -3648,7 +3648,8 @@ async function startTolkcontrole(tijdensPauze) {
   const extern = currentUser?.tolkcontrole?.extern;
   const ok = confirm(
     "De tolkcontrole zoekt met een taalmodel naar weggelaten en toegevoegde zinnen in de tolkbeurten. " +
-    "Dit duurt enkele minuten" + (tijdensPauze ? "; de opname blijft zolang gepauzeerd" : "") + "." +
+    "Dit duurt enkele minuten." + (tijdensPauze ? " Eerst wordt het definitieve transcript gemaakt; " +
+      "zolang blijft de opname gepauzeerd. Daarna kun je de opname hervatten terwijl de controle loopt." : "") +
     (extern ? "\n\nLET OP: extern taalmodel. Alleen voor testgegevens." : "") + "\n\nDoorgaan?");
   if (!ok) return;
   const liveBtn = document.getElementById("tolkcontroleLiveButton");
@@ -3667,7 +3668,8 @@ async function startTolkcontrole(tijdensPauze) {
       alert("Tolkcontrole niet gestart: " + (r.data.error || `HTTP ${r.status}`));
       return;
     }
-    setAsrStatus(tijdensPauze ? "Tolkcontrole loopt – opname gepauzeerd" : "Tolkcontrole loopt…");
+    // Vanaf hier is de tekst vastgelegd: de opname mag weer verder.
+    setAsrStatus(tijdensPauze ? "Tolkcontrole loopt – je kunt de opname hervatten" : "Tolkcontrole loopt…");
     let st = null;
     while (sid === currentSessionId) {
       await new Promise(res => setTimeout(res, 3000));
@@ -3683,7 +3685,7 @@ async function startTolkcontrole(tijdensPauze) {
     tolkBezig = false;
     if (liveBtn) liveBtn.disabled = false;
     if (refreshButton) refreshButton.disabled = false;
-    setAsrStatus(isPaused ? "Gepauzeerd" : "Klaar");
+    setAsrStatus(!isRecording ? "Klaar" : isPaused ? "Gepauzeerd" : "Live transcriptie actief");
     renderTolkStatus();
   }
 }
