@@ -172,8 +172,9 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
             "spreker": _fragment(bron) if bron else None,
         })
     if not meldingen:
-        # "geen", eventueel met een korte zin erbij; een lang verhaal zonder lijst is onleesbaar.
-        if re.search(r"\bgeen\b", antwoord.lower()) and len(antwoord.strip()) <= 300:
+        # "geen" als eerste regel (opmaak als **geen** of "Geen." mag), eventueel met uitleg erna.
+        eerste = next((r for r in antwoord.splitlines() if r.strip()), "")
+        if re.sub(r"[^a-z]", "", eerste.lower()) == "geen":
             return []
         raise OnleesbaarAntwoord("het antwoord van het taalmodel is niet te lezen als lijst of als 'geen'")
     return meldingen

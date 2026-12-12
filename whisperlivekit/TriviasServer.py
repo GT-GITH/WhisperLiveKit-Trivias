@@ -154,6 +154,11 @@ class SessionManager:
         self._hydrate(session_id)
         return self._sessions.get(session_id)
 
+    def peek(self, session_id: str) -> Optional[Dict[str, Any]]:
+        """Alleen wat dit proces al in het geheugen heeft (geen disk). Voor /sessions/list,
+        dat de meta van disk zelf (gebundeld, in een thread) leest."""
+        return self._sessions.get(session_id)
+
     def mark_gehoorverslag_generated(self, session_id: str) -> None:
         """Feitelijke tijdstempel -- betekent alleen dat er op dit moment een
         export is gegenereerd, geen afhandel-status (zegt niets over of het
@@ -885,46 +890,88 @@ def _atomic_write_json(path: Path, data: Any) -> None:
     os.replace(tmp, path)
 
 
-@app.get("/sessions/list")
-async def list_sessions_from_disk(request: Request):
-    """Lijst van alle sessies op basis van WAV bestanden op disk (externen: alleen gedeelde)."""
+# Per WAV: (mtime_ns, grootte) -> duur. Een afgeronde opname verandert niet meer, dus de
+# header hoeft alleen opnieuw gelezen te worden als het bestand veranderd is (lopende opname,
+# doorgaan na onderbreking). Meta-bestanden van disk: alleen voor sessies die dit proces niet
+# zelf in het geheugen heeft (die schrijft alleen dit proces, via SessionManager).
+_wav_duration_cache: Dict[str, tuple] = {}
+_meta_disk_cache: Dict[str, Dict[str, Any]] = {}
+
+
+def _scan_sessions() -> Dict[str, Dict[str, Any]]:
+    """Sessies uit de map recordings/, met één directory-listing en één stat per WAV.
+    Het netwerkvolume (RunPod) kost ~1 ms per bestandsbewerking; per-bestand-vragen
+    (bestaat de .json? de header? de meta?) maakten de lijst traag (2026-12-12: 3-4 s bij
+    470 WAV's). Draait in een thread: blokkeert de server (en lopende opnames) niet."""
     recordings_dir = Path("recordings")
     if not recordings_dir.exists():
-        return JSONResponse({"sessions": []})
+        return {}
+    with os.scandir(recordings_dir) as it:
+        entries = [e for e in it if e.name.startswith("session_")]
+    names = {e.name for e in entries}
+    wavs = []
+    for e in entries:
+        if not e.name.endswith(".wav"):
+            continue
+        try:
+            st = e.stat()
+        except OSError:
+            continue
+        wavs.append((e, st))
+    wavs.sort(key=lambda x: x[1].st_mtime, reverse=True)
 
-    sessions = {}
-    for wav_file in sorted(recordings_dir.glob("session_*.wav"),
-                           key=lambda f: f.stat().st_mtime, reverse=True):
-        parsed = _parse_session_wav_name(wav_file.stem)
+    sessions: Dict[str, Dict[str, Any]] = {}
+    for e, st in wavs:
+        stem = e.name[:-4]
+        parsed = _parse_session_wav_name(stem)
         if parsed is None:
             continue
         session_uuid, channel_part, timestamp_part = parsed
-
-        key = session_uuid
-        if key not in sessions:
-            sessions[key] = {
+        if session_uuid not in sessions:
+            sessions[session_uuid] = {
                 "session_id": session_uuid,
                 "channels": [],
                 "created_at": timestamp_part,
-                "wav_size_mb": round(wav_file.stat().st_size / 1024 / 1024, 2),
-                "has_transcript": wav_file.with_suffix(".json").exists(),
+                "wav_size_mb": round(st.st_size / 1024 / 1024, 2),
+                "has_transcript": f"{stem}.json" in names,
                 "duration_ms": None,
             }
-        sessions[key]["channels"].append(channel_part)
-        # Sessieduur = langste kanaal-WAV (kanalen starten niet altijd op
-        # exact hetzelfde moment). Alleen de WAV-header wordt gelezen, geen
-        # audio-transfer.
-        duration = _wav_duration_ms(wav_file)
-        if duration is not None:
-            sessions[key]["duration_ms"] = max(duration, sessions[key]["duration_ms"] or 0)
+        sessions[session_uuid]["channels"].append(channel_part)
+        # Sessieduur = langste kanaal-WAV (kanalen starten niet altijd op exact
+        # hetzelfde moment). Alleen de WAV-header, en alleen als het bestand veranderd is.
+        key = (st.st_mtime_ns, st.st_size)
+        cached = _wav_duration_cache.get(e.name)
+        if cached is None or cached[0] != key:
+            cached = (key, _wav_duration_ms(Path(e.path)))
+            _wav_duration_cache[e.name] = cached
+        if cached[1] is not None:
+            sessions[session_uuid]["duration_ms"] = max(cached[1], sessions[session_uuid]["duration_ms"] or 0)
+
+    for session_id, entry in sessions.items():
+        name = f"session_{session_id}.meta.json"
+        entry["_meta_disk"] = None
+        if name in names:
+            if name not in _meta_disk_cache:
+                try:
+                    _meta_disk_cache[name] = json.loads((recordings_dir / name).read_text(encoding="utf-8"))
+                except Exception:
+                    _meta_disk_cache[name] = {}
+            entry["_meta_disk"] = _meta_disk_cache[name]
+    return sessions
+
+
+@app.get("/sessions/list")
+async def list_sessions_from_disk(request: Request):
+    """Lijst van alle sessies op basis van WAV bestanden op disk (externen: alleen gedeelde)."""
+    sessions = await asyncio.to_thread(_scan_sessions)
 
     # Zaaknummer/cliëntreferentie/gebruiker/gehoorverslag-status komen niet uit
-    # bestandsnamen maar uit de gepersisteerde SessionManager-metadata (die zelf
-    # van disk hydrateert als deze sessie sinds een herstart nog niet is
-    # aangeraakt) -- ontbreekt die (oudere sessies van vóór deze feature), dan
-    # blijven de velden gewoon None, geen harde fout.
+    # bestandsnamen maar uit de SessionManager-metadata: de in-memory versie als dit
+    # proces de sessie kent (actueel), anders de meta.json van disk. Ontbreekt die
+    # (oudere sessies), dan blijven de velden None, geen harde fout.
     for session_id, entry in sessions.items():
-        meta = session_manager.get(session_id) or {}
+        meta = session_manager.peek(session_id) or entry.pop("_meta_disk", None) or {}
+        entry.pop("_meta_disk", None)
         external_refs = meta.get("external_references") or {}
         entry["case_ref"] = external_refs.get("case_ref")
         entry["person_ref"] = external_refs.get("person_ref")

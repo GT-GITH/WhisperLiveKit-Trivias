@@ -77,7 +77,10 @@ def test_lees_antwoord():
     assert m[2]["beurt_onbekend"] and m[2]["spreker"] is None
     assert T.lees_antwoord("geen", b) == []
     assert T.lees_antwoord("Geen.", b) == []
-    for slecht in ["", "Ik heb het gehoor bekeken en het viel me op dat de tolk goed werk deed. " * 8]:
+    # echt antwoord van Claude op een schoon gehoor (2026-12-12): "geen" bovenaan, lange uitleg erna
+    assert T.lees_antwoord("**geen**\n\nIn geen enkele tolkbeurt ontbreekt een stuk. " + "Uitleg. " * 60, b) == []
+    for slecht in ["", "Ik heb het gehoor bekeken en het viel me op dat de tolk goed werk deed. " * 8,
+                   "Ik zie geen grote problemen, maar beurt 4 mist misschien iets."]:
         try:
             T.lees_antwoord(slecht, b)
         except T.OnleesbaarAntwoord:
