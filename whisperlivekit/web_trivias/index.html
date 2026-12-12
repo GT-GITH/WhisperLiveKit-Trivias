@@ -95,6 +95,10 @@
     </svg>
 
     <div class="app-shell">
+      <!-- Alleen bij een EXTERN taalmodel voor de tolkcontrole (--llm-extern): demo met testgegevens. -->
+      <div id="llmExternBanner" class="llm-extern-banner hidden" role="status">
+        Extern taalmodel: alleen testgegevens
+      </div>
       <header class="app-header">
         <div class="app-title">
           <span class="app-mark" aria-hidden="true">
@@ -232,7 +236,9 @@
             <span id="vaststellingStatus" class="vaststelling-status"></span>
             <span id="vaststellingUnconfirmed" class="vaststelling-unconfirmed hidden" role="button" tabindex="0" title="Ga naar de volgende niet-bevestigde regel"></span>
         <span id="vaststellingConflicts" class="vaststelling-conflicts hidden"></span>
+            <span id="tolkcontroleStatus" class="tolk-status hidden" role="button" tabindex="0" title="Meldingen van de tolkcontrole bekijken en beoordelen"></span>
             <span class="vaststelling-actions">
+              <button id="tolkcontroleButton" class="refresh-button button-secondary hidden" type="button" title="Controleer de tolkbeurten op weggelaten en toegevoegde zinnen">Tolkcontrole</button>
               <button id="verifyButton" class="refresh-button button-secondary hidden" type="button">Controleer integriteit</button>
               <button id="heropenenButton" class="refresh-button button-secondary hidden" type="button">Heropenen</button>
               <button id="vaststellenButton" class="refresh-button hidden" type="button"><svg class="icon"><use href="#icon-lock"></use></svg> Vaststellen</button>
@@ -329,6 +335,7 @@
               <button id="pauseButton" class="pause-button hidden"><svg class="icon"><use href="#icon-pause"></use></svg> Pauze</button>
               <button id="stopButton" class="stop-button hidden"><svg class="icon"><use href="#icon-stop"></use></svg> Stop</button>
               <button id="refreshButton" class="refresh-button button-secondary hidden"><svg class="icon"><use href="#icon-refresh"></use></svg> Ververs Transcriptie</button>
+              <button id="tolkcontroleLiveButton" class="refresh-button button-secondary hidden" title="Controleer de tolkbeurten tot nu toe op weggelaten en toegevoegde zinnen (de opname blijft zolang gepauzeerd)">Tolkcontrole</button>
               <p id="hintText" class="hint">
                 Stel kanalen in via <strong>Configuratie</strong>, dan klik <strong>Start</strong>.
               </p>

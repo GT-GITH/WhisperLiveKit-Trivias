@@ -11,7 +11,7 @@ import wave
 import numpy as np
 
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional, Iterable
 from pathlib import Path
 
@@ -32,7 +32,7 @@ from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
-from whisperlivekit.llm_backend import LLMBackend, build_llm_backend
+from whisperlivekit import tolkcontrole
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
 
@@ -282,12 +282,9 @@ def get_wav_path(session_id: str, channel_id: str) -> Optional[str]:
 # ====== Shared transcription engine ======
 transcription_engine: Optional[TranscriptionEngine] = None
 
-# On-prem LLM-backend (optioneel, zie llm_backend.py) -- None zolang
-# --llm-backend-url niet gezet is. Nog niet aangeroepen door een actieve
-# feature (het /translate-endpoint gebruikt sinds 2026-08-16 nllb_backend
-# hieronder, niet dit chatmodel -- zie translate.py's moduledocstring voor
-# waarom) -- gereserveerd voor de volgende roadmap-fase.
-llm_backend: Optional[LLMBackend] = None
+# Taalmodel voor de tolkcontrole (zie tolkcontrole.py) -- None zolang er geen --llm-*
+# is ingesteld; de tolkcontrole antwoordt dan 503.
+tolk_llm: Optional[tolkcontrole.TolkLLM] = None
 
 # On-prem NLLB-vertaalmodel (optioneel, zie nllb_backend.py) -- None zolang
 # --nllb-model niet gezet is; /translate moet hier altijd fail-safe mee omgaan.
@@ -409,15 +406,15 @@ def _extract_batch_snapshot(engine: Any) -> Dict[str, Any]:
 async def lifespan(app: FastAPI):
     _log_kv_block("TRIVIAS SERVER STARTUP PARAMETERS (RAW ARGS)", vars(args))
 
-    global transcription_engine, llm_backend, nllb_backend
+    global transcription_engine, tolk_llm, nllb_backend
 
     logger.info("Initialising TranscriptionEngine for TriviasServer...")
     transcription_engine = TranscriptionEngine(**vars(args))
     logger.info("TranscriptionEngine ready.")
 
-    llm_backend = build_llm_backend(args)
-    if llm_backend is None:
-        logger.info("[LLM] geen --llm-backend-url geconfigureerd (gereserveerd voor toekomstige features).")
+    tolk_llm = tolkcontrole.bouw_llm(args)
+    if tolk_llm is None:
+        logger.info("[TOLK] geen taalmodel ingesteld (--llm-*): tolkcontrole niet beschikbaar.")
 
     nllb_backend = build_nllb_backend(args)
     if nllb_backend is None:
@@ -576,7 +573,12 @@ async def logout(request: Request):
 
 @app.get("/me")
 async def me(request: Request):
-    return current_user(request)
+    user = current_user(request)
+    if not user:
+        return user
+    # Of de tolkcontrole kan draaien, en of het taalmodel EXTERN is (banner in de UI).
+    return {**user, "tolkcontrole": {"beschikbaar": tolk_llm is not None,
+                                     **(tolk_llm.beschrijving() if tolk_llm else {})}}
 
 
 def _ws_user(websocket: WebSocket) -> Optional[dict]:
@@ -1982,6 +1984,119 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
     auth.audit("integriteit_gecontroleerd", current_user(request), ip=_client_ip(request),
                session_id=session_id, version=version, ok=result["ok"])
     return result
+
+
+# ====== Tolkcontrole (whisperlivekit/tolkcontrole.py) ======
+# Achteraf, op het definitieve transcript (na Ververs), met de correctielaag erbij: tijdens
+# een Pauze als tussenstap vóór het afsluiten, of na Stop. Het model stelt voor, de
+# medewerker beoordeelt elke melding met de audio (ADR-001 regel 7).
+
+_tolk_taken: Dict[str, tuple] = {}  # session_id -> (asyncio.Task, run_id)
+
+
+def _tolk_lopend(session_id: str) -> Optional[str]:
+    entry = _tolk_taken.get(session_id)
+    return entry[1] if entry and not entry[0].done() else None
+
+
+def _tolk_niet_definitief(session_id: str) -> Optional[str]:
+    """Reden waarom het transcript nu NIET het definitieve is, of None. Alleen de batch-
+    herbouw (Ververs) is citeerbaar; tekst die daarna nog bijkwam (opname hervat) niet."""
+    lock = _refresh_locks.get(session_id)
+    if lock is not None and lock.locked():
+        return "Ververs loopt nog"
+    rf = (session_manager.get(session_id) or {}).get("refresh") or {}
+    if rf.get("status") != "done" or not rf.get("finished_at"):
+        return "er is nog geen definitief transcript: eerst Ververs"
+    klaar = datetime.fromisoformat(rf["finished_at"].rstrip("Z")).replace(tzinfo=timezone.utc).timestamp()
+    for json_path in Path("recordings").glob(f"session_{session_id}_*.json"):
+        parsed = _parse_session_wav_name(json_path.stem)
+        if parsed and parsed[0] == session_id and json_path.stat().st_mtime > klaar + 2:
+            return "er is na Ververs nieuwe tekst bijgekomen: eerst opnieuw Ververs"
+    return None
+
+
+@app.post("/sessions/{session_id}/tolkcontrole")
+async def tolkcontrole_starten(session_id: str, request: Request):
+    """Start een tolkcontrole op de achtergrond; de client pollt GET .../tolkcontrole."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_perm(request, "tolkcontrole.uitvoeren", "tolkcontrole", session_id)
+    if err:
+        return err
+    if tolk_llm is None:
+        return JSONResponse({"error": "er is geen taalmodel ingesteld voor de tolkcontrole"}, status_code=503)
+    if _tolk_lopend(session_id):
+        return JSONResponse({"status": "bezig"}, status_code=409)
+    reden = _tolk_niet_definitief(session_id)
+    if reden:
+        return JSONResponse({"error": reden}, status_code=409)
+    loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+    if loaded is None:
+        return JSONResponse({"error": "transcript not found"}, status_code=404)
+    merged, segments, _unmatched = loaded
+    segs = [{"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"), "end_ms": sg.get("end_ms"),
+             "text": corrections.effective_text(sg)} for sg in segments if corrections.is_text_segment(sg)]
+    talen = {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
+    if _tolk_lopend(session_id):  # opnieuw: tijdens het laden kan er een gestart zijn
+        return JSONResponse({"status": "bezig"}, status_code=409)
+    run_id = uuid.uuid4().hex[:12]
+    llm, ip = tolk_llm, _client_ip(request)
+    auth.audit("tolkcontrole_gestart", user, ip=ip, session_id=session_id, run_id=run_id, **llm.beschrijving())
+
+    async def _uitvoeren():
+        uit = await asyncio.to_thread(tolkcontrole.voer_uit, session_id, segs, talen, llm,
+                                      (user or {}).get("username"), run_id)
+        ok = uit["type"] == "run_klaar"
+        auth.audit("tolkcontrole_klaar" if ok else "tolkcontrole_mislukt", user, ip=ip, session_id=session_id,
+                   run_id=run_id, duur_s=uit.get("duur_s"), model_antwoordde=uit.get("model_antwoordde"),
+                   meldingen=len(uit.get("meldingen") or []) if ok else None, fout=uit.get("fout"))
+
+    _tolk_taken[session_id] = (asyncio.create_task(_uitvoeren()), run_id)
+    return {"status": "bezig", "run_id": run_id}
+
+
+@app.get("/sessions/{session_id}/tolkcontrole")
+async def tolkcontrole_bekijken(session_id: str, request: Request):
+    """De laatste tolkcontrole met per melding het geldende oordeel."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    _user, err = _require_perm(request, "tolkcontrole.beoordelen", "tolkcontrole_inzien", session_id)
+    if err:
+        return err
+    lopend = _tolk_lopend(session_id)
+    st = await asyncio.to_thread(tolkcontrole.stand, session_id, bool(lopend))
+    if lopend and st.get("run_id") != lopend:
+        st = {"status": "bezig", "run_id": lopend}
+    st["beschikbaar"] = tolk_llm is not None
+    st["kan_starten"] = _tolk_niet_definitief(session_id)  # None = kan; anders de reden
+    return st
+
+
+@app.post("/sessions/{session_id}/tolkcontrole/{run_id}/meldingen/{melding_id}")
+async def tolkcontrole_beoordelen(session_id: str, run_id: str, melding_id: str, request: Request):
+    """Body: {oordeel: terecht|niet_terecht|opnieuw_gevraagd, opnieuw_om_ms?, toelichting?}.
+    Een nieuw oordeel vervangt het vorige; de geschiedenis blijft in het bestand."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    user, err = _require_perm(request, "tolkcontrole.beoordelen", "tolkcontrole_beoordeling", session_id)
+    if err:
+        return err
+    body = await _json_body(request)
+    oordeel = str(body.get("oordeel") or "")
+    om = body.get("opnieuw_om_ms")
+    if om is not None and (not isinstance(om, int) or isinstance(om, bool) or om < 0):
+        return JSONResponse({"error": "opnieuw_om_ms moet een geheel aantal ms >= 0 zijn"}, status_code=400)
+    try:
+        await asyncio.to_thread(tolkcontrole.beoordeel, session_id, run_id, melding_id, oordeel,
+                                (user or {}).get("username"), om, body.get("toelichting"))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    except LookupError as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    auth.audit("tolkcontrole_beoordeeld", user, ip=_client_ip(request), session_id=session_id, run_id=run_id,
+               melding_id=melding_id, oordeel=oordeel, opnieuw_om_ms=om)
+    return await asyncio.to_thread(tolkcontrole.stand, session_id, bool(_tolk_lopend(session_id)))
 
 
 @app.get("/sessions/{session_id}/gehoorverslag")

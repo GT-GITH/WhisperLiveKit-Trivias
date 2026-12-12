@@ -143,6 +143,10 @@ Results are merged before transmission. The tradeoff is tuned by `--frame-thresh
 
 Because this path reads the raw WAVs directly, it bypasses the live client-side anti-leak gate (`web_trivias/leak_gate.js`, a causal light version of `leak_model.py`; no fixed volume threshold), which only ever suppresses samples in the ASR-facing copy during live streaming and is never persisted. For sessions with 2+ channels, `refresh_transcript()` therefore also runs a non-causal, server-side equivalent (`whisperlivekit/cross_channel_gate.py`, `compute_cross_channel_gate_masks()`): channels are aligned via envelope cross-correlation (no shared sub-second start timestamp exists on disk, so timing offset between independently-started channel WebSockets is measured from the audio itself) and arbitrated per-frame (since 2026-12-07 sessions with 2+ channels use `whisperlivekit/leak_model.py` instead: it measures how loudly each speaker leaks into each other mic and mutes only sound fully explained by that leak, so a soft speaker talking over a loud one is kept), always failing safe to no suppression when alignment confidence is too low. As with the live gate, only the in-memory copy passed to `transcribe_full()` is ever masked — the WAV on disk is untouched.
 
+### Tolkcontrole (module 1)
+
+`whisperlivekit/tolkcontrole.py` + endpoints `POST/GET /sessions/{id}/tolkcontrole`, `POST /sessions/{id}/tolkcontrole/{run}/meldingen/{melding}`. Runs **afterwards** on the definitive (refreshed) transcript, with the correction layer applied: during a Pause as a step before closing the hearing (button `#tolkcontroleLiveButton`: Ververs, then the check; recording stays paused meanwhile) or after Stop (`#tolkcontroleButton`). One question to the LLM with the whole hearing: only tolkbeurten where a stretch of ≥4 words is missing on one side (weglating/toevoeging). The model proposes; the employee judges each melding with both audio fragments (terecht / niet terecht / opnieuw gevraagd + time). Provenance in `recordings/session_<id>.tolkcontrole.jsonl` (append-only: model, provider, external or not, prompt version, transcript hash, raw answer, judgements). An unreadable answer is a failure, never "0 meldingen". Vaststellen warns about unjudged meldingen. Live melding during the hearing was dropped (2026-12-12): not reliable enough.
+
 ### Technical log
 
 `whisperlivekit/server_logging.py`: one size-limited log file (`TRIVIAS_LOG_FILE`), written on a background thread. By default INFO **without any spoken text**; wrap speech in INFO+ log lines in `spoken()` (`tests/test_server_logging.py` checks this). `TRIVIAS_DEBUG_LOG=1` (on the pod: `touch /workspace/.trivias_debug_log`) logs everything including speech — test recordings only. The audit log (`auth.py`) is separate.
@@ -165,9 +169,11 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 | `--diarization-backend` | `sortformer` | `sortformer` (2025) or `diart` (legacy) |
 | `--pcm-input` | off | Raw PCM (s16le) instead of WebM |
 | `--no-vad` / `--no-vac` | off | Disable voice detection / controller |
-| `--llm-backend-url` | none | Base URL of an on-prem OpenAI-compatible LLM endpoint (e.g. Ollama at `http://localhost:11434/v1`). **Currently not called by any active feature** — reserved for the kennisondersteuning roadmap phase (translation moved to NLLB, see `--nllb-model`). Never a cloud endpoint. `scripts/init.sh` starts Ollama by default; `LLM_ENABLED=0` skips it and saves ~5–6 GB VRAM. |
-| `--llm-model` | none | Model name as known to the LLM endpoint (e.g. `llama3.1:8b`). |
-| `--llm-api-key` | none | API key for the LLM endpoint, if required (most local runtimes don't need one). |
+| `--llm-backend-url` | none | OpenAI-compatible LLM endpoint for the **tolkcontrole** (`whisperlivekit/tolkcontrole.py`): on-prem vLLM/Ollama or the customer's own model (e.g. ChatIND). `scripts/init.sh`: `TOLK_LLM=openai TOLK_LLM_URL=… TOLK_LLM_MODEL=…`. Small models (8B–30B) failed the measurement; see `scripts/tolkcontrole/README.md`. |
+| `--llm-model` | none | Model name as known to the LLM endpoint. With `--llm-provider anthropic` the default is `claude-opus-5-5`. |
+| `--llm-api-key` | none | API key for the LLM endpoint, if required (Claude: or `ANTHROPIC_API_KEY`). |
+| `--llm-provider` | `openai` | `openai` (any OpenAI-compatible endpoint) or `anthropic` (Claude, cloud). |
+| `--llm-extern` | off | Explicit opt-in that the model runs off this machine. **Required for `anthropic`**; the UI then shows the banner "Extern taalmodel: alleen testgegevens". Demo with fictitious hearings only. `init.sh`: `TOLK_LLM=claude` (needs `ANTHROPIC_API_KEY`). |
 
 ## Docs
 

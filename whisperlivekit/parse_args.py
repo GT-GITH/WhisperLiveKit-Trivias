@@ -317,19 +317,17 @@ def parse_args():
         help="600M or 1.3B",
     )
 
-    # Nog niet aangeroepen door een actieve feature (zie
-    # whisperlivekit/llm_backend.py) -- gereserveerd voor de volgende
-    # roadmap-fase (kennisondersteuning). Declareren kost niets en voorkomt
-    # dat elke toekomstige LLM-feature zijn eigen CLI-args verzint.
-    llm_group = parser.add_argument_group("LLM (on-prem, gereserveerd voor toekomstige features)")
+    # Gebruikt door de tolkcontrole (whisperlivekit/tolkcontrole.py). Standaard on-prem;
+    # een extern (cloud)model alleen met --llm-extern, voor de demo met testgegevens.
+    llm_group = parser.add_argument_group("LLM (tolkcontrole; standaard on-prem)")
     llm_group.add_argument(
         "--llm-backend-url",
         type=str,
         default=None,
         dest="llm_backend_url",
-        help="Base-URL van een lokaal/on-prem OpenAI-compatibel LLM-endpoint (bv. "
-             "http://localhost:11434/v1 voor Ollama). Nooit een cloud-endpoint -- dit "
-             "project is on-prem-only. Nog niet gebruikt door een actieve feature.",
+        help="Base-URL van een OpenAI-compatibel LLM-endpoint: on-prem (vLLM/Ollama, bv. "
+             "http://localhost:8001/v1) of het eigen model van de klant. Een cloud-endpoint "
+             "alleen samen met --llm-extern.",
     )
     llm_group.add_argument(
         "--llm-model",
@@ -345,6 +343,30 @@ def parse_args():
         dest="llm_api_key",
         help="API-key voor het LLM-endpoint indien vereist (lokale runtimes zoals "
              "Ollama hebben er meestal geen nodig).",
+    )
+    llm_group.add_argument(
+        "--llm-provider",
+        choices=["openai", "anthropic"],
+        default="openai",
+        dest="llm_provider",
+        help="Aansluiting: 'openai' = elk OpenAI-compatibel endpoint (standaard, on-prem); "
+             "'anthropic' = Claude via de Anthropic-API (cloud, vereist --llm-extern; model "
+             "standaard claude-opus-5-5, sleutel via --llm-api-key of ANTHROPIC_API_KEY).",
+    )
+    llm_group.add_argument(
+        "--llm-extern",
+        action="store_true",
+        default=False,
+        dest="llm_extern",
+        help="Bewuste opt-in: het taalmodel draait buiten deze machine. Alleen voor de demo "
+             "met testgegevens; de UI toont dan de banner 'Extern taalmodel: alleen testgegevens'.",
+    )
+    llm_group.add_argument(
+        "--llm-effort",
+        choices=["low", "medium", "high", "xhigh", "max"],
+        default="medium",
+        dest="llm_effort",
+        help="Alleen bij --llm-provider anthropic: hoe grondig het model nadenkt (standaard medium).",
     )
 
     # Gebruikt door het /translate-endpoint (zie whisperlivekit/nllb_backend.py) --

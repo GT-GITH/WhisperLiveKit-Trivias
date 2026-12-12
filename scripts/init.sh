@@ -7,10 +7,13 @@ set -euo pipefail
 # Defaults:
 #   REMOTE_BRANCH=main
 #   LOCAL_BRANCH=main
-#   LLM_ENABLED=1 LLM_MODEL=llama3.1:8b LLM_BACKEND_URL=http://localhost:11434/v1
-#     -> on-prem Ollama, gereserveerd voor toekomstige features (geen actieve
-#        aanroeper meer -- /translate gebruikt sinds 2026-08-16 NLLB, zie
-#        onder). Altijd lokaal op de pod zelf. LLM_ENABLED=0 om uit te zetten.
+#   LLM_ENABLED=0 (Ollama op de pod, voor de tolkcontrole; uit: een klein model
+#     haalde 0/15 in de meting, zie scripts/tolkcontrole/README.md)
+#   TOLK_LLM=           taalmodel voor de tolkcontrole (leeg = geen tolkcontrole):
+#     TOLK_LLM=claude   -> Claude via de Anthropic-API. EXTERN: alleen de demo met
+#                          testgegevens; vereist ANTHROPIC_API_KEY of $WORKSPACE/.anthropic_key.
+#     TOLK_LLM=openai   -> OpenAI-compatibel endpoint (on-prem vLLM of het model van
+#                          de klant): TOLK_LLM_URL + TOLK_LLM_MODEL [+ TOLK_LLM_KEY].
 #   NLLB_ENABLED=1 NLLB_MODEL=entai2965/nllb-200-distilled-600M-ctranslate2 NLLB_DEVICE=auto
 #     -> on-prem NLLB-200 (via ctranslate2) voor het /translate-endpoint. Een
 #        chatmodel (Ollama) bleek onbetrouwbaar voor vertaling van complexe
@@ -77,12 +80,10 @@ DIARIZATION="${DIARIZATION:-0}"
 PCM_INPUT="${PCM_INPUT:-1}"  # altijd PCM voor multi-channel stabiliteit
 DIARIZATION_BACKEND="${DIARIZATION_BACKEND:-sortformer}"
 
-# On-prem LLM (Ollama) -- gereserveerd voor toekomstige, nog niet gebouwde
-# features (zie llm_backend.py). NOOIT een cloud-endpoint, altijd lokaal op
-# de pod zelf (localhost, geen externe port-forward nodig). Default AAN:
-# L40S 48GB heeft ~30GB vrij naast Whisper large-v3, ruim genoeg voor een
-# 8B-model. LLM_ENABLED=0 schakelt dit volledig uit.
-LLM_ENABLED="${LLM_ENABLED:-1}"
+# On-prem LLM (Ollama) op de pod zelf, als taalmodel voor de tolkcontrole. Default
+# UIT: een 8B-model vond 0 van 15 fouten (scripts/tolkcontrole/README.md).
+LLM_ENABLED="${LLM_ENABLED:-0}"
+TOLK_LLM="${TOLK_LLM:-}"
 LLM_MODEL="${LLM_MODEL:-llama3.1:8b}"
 LLM_BACKEND_URL="${LLM_BACKEND_URL:-http://localhost:11434/v1}"
 # Ollama's default modellocatie is /root/.ollama/models, op de kleine
@@ -506,12 +507,26 @@ startlive() {
   fi
 
   LLM_ARGS=()
-  if [[ "$LLM_ENABLED" == "1" ]]; then
+  if [[ "$TOLK_LLM" == "claude" ]]; then
+    # Sleutel uit de omgeving, of uit $WORKSPACE/.anthropic_key (chmod 600; nooit in git of in de chat).
+    if [[ -z "${ANTHROPIC_API_KEY:-}" && -f "$WORKSPACE/.anthropic_key" ]]; then
+      ANTHROPIC_API_KEY="$(tr -d '[:space:]' < "$WORKSPACE/.anthropic_key")"
+      export ANTHROPIC_API_KEY
+    fi
+    [[ -n "${ANTHROPIC_API_KEY:-}" ]] || die "TOLK_LLM=claude vereist ANTHROPIC_API_KEY of $WORKSPACE/.anthropic_key"
+    log "Tolkcontrole: Claude (EXTERN taalmodel -- alleen testgegevens)"
+    python -c "import anthropic" 2>/dev/null || pip install -q anthropic
+    LLM_ARGS+=(--llm-provider anthropic --llm-extern)
+  elif [[ "$TOLK_LLM" == "openai" ]]; then
+    [[ -n "${TOLK_LLM_URL:-}" && -n "${TOLK_LLM_MODEL:-}" ]] || die "TOLK_LLM=openai vereist TOLK_LLM_URL en TOLK_LLM_MODEL"
+    LLM_ARGS+=(--llm-backend-url "$TOLK_LLM_URL" --llm-model "$TOLK_LLM_MODEL")
+    [[ -n "${TOLK_LLM_KEY:-}" ]] && LLM_ARGS+=(--llm-api-key "$TOLK_LLM_KEY")
+  elif [[ "$LLM_ENABLED" == "1" ]]; then
     ensure_ollama_running
     pull_llm_model
     LLM_ARGS+=(--llm-backend-url "$LLM_BACKEND_URL" --llm-model "$LLM_MODEL")
   else
-    log "LLM_ENABLED=0 → geen actieve feature gebruikt dit momenteel (gereserveerd)"
+    log "Geen TOLK_LLM ingesteld -> tolkcontrole niet beschikbaar"
   fi
 
   NLLB_ARGS=()

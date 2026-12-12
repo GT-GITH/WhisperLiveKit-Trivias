@@ -18,7 +18,7 @@ token-per-token vertaling, zie whisperlivekit/core.py's
 `--target-language`-scaffolding), geen simpele "vertaal deze losse
 tekst"-API -- ongeschikt voor deze per-klik, on-demand usecase.
 
-Puur, fail-safe -- zelfde patroon als llm_backend.py: geen dependencies,
+Puur, fail-safe -- zelfde patroon als tolkcontrole.bouw_llm(): geen dependencies,
 geen geconfigureerd model, of een fout tijdens laden/vertalen -> None, nooit
 een exception naar de aanroeper. Vereist de "nllb_translation"
 optional-dependency (`pip install whisperlivekit[nllb_translation]`, of
@@ -133,7 +133,7 @@ class NLLBBackend:
 
 
 def build_nllb_backend(args) -> Optional["NLLBBackend"]:
-    """Fail-safe factory, zelfde patroon als llm_backend.build_llm_backend().
+    """Fail-safe factory, zelfde patroon als tolkcontrole.bouw_llm().
 
     Retourneert None (nooit een exception) als de feature niet geconfigureerd
     is (--nllb-model niet gezet), de dependencies ontbreken, of het model niet
