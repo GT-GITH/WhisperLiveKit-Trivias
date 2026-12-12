@@ -537,3 +537,15 @@ temperatuur 0,7. Telling op beurtnummers in het antwoord (grof).
 
 De kleine modellen raden: ze melden in de schone versies (geen enkele tolkfout) 30 tot 34 weglatingen. Het verschil
 met ChatGPT zit in het model, niet in de manier van aanbieden.
+
+**Claude (Opus 5.5, claude.ai, handmatig door de user) met precies de ChatGPT-invoer (2026-12-12)**, elk bestand in een
+nieuw gesprek, 1 run. Nadenken kan in claude.ai niet uit; "Low" is de laagste stand (de denkregel stond er nog boven).
+
+| Effort | Grote fouten in de lijst | Wel genoemd, buiten de 4-woordenregel | Overig (fout) | Meldingen schoon |
+|---|---|---|---|---|
+| Medium | 11 van 15 | +4 (alle 15 gezien) | 0 | 0 |
+| Low | 12 van 15 | +1 (13 gezien) | 0 | 0 |
+
+- Nadenken-niveau maakt weinig uit; het model maakt het verschil (kleine Qwen-modellen: 30+ valse meldingen op schoon).
+- De 4-woordengrens is te streng voor Turks (agglutinerend): "Çocuklarımı yıllarca göremem" = 3 woorden, NL 7. Geldt ook
+  voor `controle.duidelijk()`.
