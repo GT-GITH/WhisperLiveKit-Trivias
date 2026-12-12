@@ -51,7 +51,8 @@ def main():
     for m in r.get("meldingen") or []:
         t = m.get("tolk")
         sb = scriptbeurt(ref, t["channel_id"], (t["start_ms"], t["end_ms"])) if t else None
-        print(f"- trivias-beurt {m['tolkbeurt']} = scriptbeurt {sb} | {m['soort']} | {m['stuk']} | {m['uitleg']}")
+        print(f"- trivias-beurt {m['tolkbeurt']} = scriptbeurt {sb} | {m['soort']} | {m['stuk']} | {m['uitleg']}"
+              + (f" | ALSNOG in tolkbeurt {m['alsnog']['n']}" if m.get("alsnog") else ""))
 
 
 if __name__ == "__main__":
