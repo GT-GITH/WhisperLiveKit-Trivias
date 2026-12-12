@@ -12,6 +12,7 @@
 # Uitvoer: /workspace/toets/<fase>/run<N>, logboek toets.log, eind: KLAAR <fase>. Samenvatten: samenvatting.py.
 FASE=$1; RUN=${2:-1}
 REPO=/workspace/WhisperLiveKit-Trivias
+M235=${M235:-/workspace/m235}  # modelmap; op een pod met grote containerschijf bijv. /root/m235
 R=/workspace/toets
 ARGS="--api openai --url http://localhost:8000 --parallel 16"
 ASR="--tekst asr_beurten.json"
@@ -23,7 +24,7 @@ cd $REPO/scripts/tolkcontrole || exit 1
 log() { echo "$(date +%H:%M:%S) $*" >> "$R/toets.log"; }
 
 if ! curl -sf localhost:8000/v1/models >/dev/null; then
-  setsid nohup /root/vllm-venv/bin/vllm serve /workspace/m235 --served-model-name q235 --port 8000 \
+  setsid nohup /root/vllm-venv/bin/vllm serve $M235 --served-model-name q235 --port 8000 \
     --max-model-len 16384 --enable-prefix-caching --max-num-seqs 64 --tensor-parallel-size 2 \
     --gpu-memory-utilization 0.92 > "$R/vllm.log" 2>&1 &
   VLLM=$!
@@ -51,7 +52,7 @@ b2)  # plan B, stap 2: live (taalmodel met 'misschien'-velden), 3 gehoren x fout
      # vLLM stoppen en de audiozeef (Whisper large-v3, HF) over alle meldingen; samenvatten: samenvatting.py $R/b2_zeef
   for rec in $BEKEND; do for v in fout schoon; do for run in 1 2; do g b2/live_$v/run$run $rec $v --methoden live $ASR
   done; done; done; wait $P; log "b2 live klaar"
-  pkill -f "vllm serve /workspace/m235"
+  pkill -f "vllm serve $M235"
   until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | sort -n | tail -1)" -lt 2000 ]; do sleep 5; done
   # Whisper in de vLLM-venv (nieuwe torch, ook op Blackwell); soundfile erbij
   /root/vllm-venv/bin/pip install -q soundfile
