@@ -27,6 +27,24 @@ sys.path.insert(0, str(E2E))
 from scoring import normalize  # noqa: E402
 
 TAAL = {"tr": "turkish", "nl": "dutch"}
+
+
+def _w(t):
+    return normalize(t.replace("İ", "I"))
+
+
+def minimaal(asr, ref):
+    """De herkende tekst met alleen de inhoudelijke afwijkingen van ref erin gezet; schrijfwijze van Whisper blijft
+    (leestekens, hoofdletters, cijfers i.p.v. woorden). Zo meet het verschil de inhoud, niet de stijl van het script."""
+    import difflib
+    a, r = asr.split(), ref.split()
+    uit = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [_w(x) for x in a], [_w(x) for x in r],
+                                                       autojunk=False).get_opcodes():
+        sa, sr = " ".join(a[i1:i2]), " ".join(r[j1:j2])
+        cijfer_a, cijfer_r = any(c.isdigit() for c in sa), any(c.isdigit() for c in sr)
+        uit.append(sa if op == "equal" or (op == "replace" and cijfer_a != cijfer_r) else sr)  # 15 <-> vijftien
+    return " ".join(x for x in uit if x)
 MARGE, SR = 0.2, 16000
 
 
@@ -115,6 +133,10 @@ def score(a):
 
     for g in gev:
         au, taal = fragment(g["recept"], g["variant"], g["beurt"]), TAAL[g["taal"]]
+        if a.minimaal:
+            g["alt"] = minimaal(g["asr"], g["alt"])
+            if _w(g["alt"]) == _w(g["asr"]):
+                g["soort"] += "_alleen_schrijfwijze"  # geen inhoudelijke afwijking: niets te toetsen
         g["ruw"] = logkans(au, taal, g["alt"]) - logkans(au, taal, g["asr"])
         g["norm"] = logkans(au, taal, normalize(g["alt"])) - logkans(au, taal, normalize(g["asr"]))
         g["sec"] = round(len(au) / SR, 1)
@@ -147,6 +169,7 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("gevallen"); p.add_argument("meting"); p.add_argument("--uit", required=True)
     p = sub.add_parser("score"); p.add_argument("gevallen"); p.add_argument("scores")
+    p.add_argument("--minimaal", action="store_true", help="alternatief = herkende tekst + alleen inhoudelijke afwijkingen")
     p = sub.add_parser("uitslag"); p.add_argument("scores")
     a = ap.parse_args()
     {"gevallen": gevallen, "score": score, "uitslag": uitslag}[a.cmd](a)
