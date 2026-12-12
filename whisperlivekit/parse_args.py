@@ -359,7 +359,7 @@ def parse_args():
         default=False,
         dest="llm_extern",
         help="Bewuste opt-in: het taalmodel draait buiten deze machine. Alleen voor de demo "
-             "met testgegevens; de UI toont dan de banner 'Extern taalmodel: alleen testgegevens'.",
+             "met testgegevens.",
     )
     llm_group.add_argument(
         "--llm-effort",

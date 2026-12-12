@@ -2279,11 +2279,6 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 }
 
 /* === Tolkcontrole (whisperlivekit/tolkcontrole.py) === */
-.llm-extern-banner {
-  background: #fde9d9; color: #8a3b0c; border-bottom: 2px solid #c45a1a;
-  padding: 6px 16px; font-weight: 700; text-align: center; font-size: 13.5px;
-}
-.llm-extern-banner.hidden { display: none; }
 .tolk-status { color: var(--text-muted); font-weight: 600; cursor: pointer; text-decoration: underline; }
 .tolk-status.open { color: #6b5200; }
 .tolk-status.hidden { display: none; }

@@ -173,7 +173,7 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 | `--llm-model` | none | Model name as known to the LLM endpoint. With `--llm-provider anthropic` the default is `claude-opus-5-5`. |
 | `--llm-api-key` | none | API key for the LLM endpoint, if required (Claude: or `ANTHROPIC_API_KEY`). |
 | `--llm-provider` | `openai` | `openai` (any OpenAI-compatible endpoint) or `anthropic` (Claude, cloud). |
-| `--llm-extern` | off | Explicit opt-in that the model runs off this machine. **Required for `anthropic`**; the UI then shows the banner "Extern taalmodel: alleen testgegevens". Demo with fictitious hearings only. `init.sh`: `TOLK_LLM=claude` (needs `ANTHROPIC_API_KEY`). |
+| `--llm-extern` | off | Explicit opt-in that the model runs off this machine. **Required for `anthropic`**; recorded per run in the provenance (`extern`). Demo with fictitious hearings only. `init.sh`: `TOLK_LLM=claude` (needs `ANTHROPIC_API_KEY`). |
 
 ## Docs
 

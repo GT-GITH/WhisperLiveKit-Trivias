@@ -23,7 +23,6 @@ function hasPerm(p) { return !!currentUser?.permissions?.includes(p); }
     if (!me) return;
     currentUser = me;
     for (const p of (me.permissions || [])) document.body.classList.add("perm-" + p.replace(/\./g, "-"));
-    document.getElementById("llmExternBanner")?.classList.toggle("hidden", !me.tolkcontrole?.extern);
     if (isPlaybackMode && currentSessionId) laadTolkStand();
     if (isPlaybackMode) { renderPlaybackFiltered(); renderVaststellingBar(); }
     document.getElementById("appUserName").textContent = me.full_name || me.username;
