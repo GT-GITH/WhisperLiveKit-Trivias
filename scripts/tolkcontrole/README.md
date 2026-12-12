@@ -408,3 +408,22 @@ Eis: >=6/8 en <=5 per uur: niet gehaald. Oorzaak per gemiste fout (uit de antwoo
 - Alevitisch/leraar: fouten niet weggepoetst maar in stap 2 niet gemeld (F3 getal, F7 vraag, F8 plaats; leraar F4 getal).
 - Tijd: 10-13 min per gehoor (12 tegelijk). Kosten ~$3,95. Uitvoer: Log/tolk_denk_3gehoren_2026-12-11.txz.
 
+**T1: kan de audio verkeerd verstaan scheiden van een echte tolkfout? (2026-12-12, plan "audio laten beslissen"; L4, `audio_toets.py`)**
+Bovengrens zonder taalmodel: Whisper (HF large-v3, gedwongen decodering) rekent per beurt het verschil in log-kans uit tussen
+wat het hoorde en een alternatief uit het script, in Whispers eigen schrijfwijze (`--minimaal`; eerste poging met
+letterlijke scripttekst mat ook stijl: cijfers vs woorden, leestekens). Vooraf vastgelegd: één drempel scheidt >=90% van de
+overige meldingen van >=95% van de geplante fouten.
+
+| Drempel | Overige meldingen weg (n=43) | Herkenningsafwijkingen weg (n=148) | Geplante fouten blijven (n=23) |
+|---|---|---|---|
+| -6 | 74% | 76% | **100%** |
+| -8 | 79% | 86% | 96% |
+| -10 | 88% | 91% | 91% |
+| -15 | 93% | 95% | 78% |
+
+**Niet gehaald.** Grote fouten (weglating, toevoeging van een zin, verzachting) scoren -30 tot -220: de audio wijst ze feilloos aan.
+Maar een tolkfout van één woord ("twee" vs "drie" keer -10, "2021" vs "2020" -11, "twee" vs "vier dagen" -14, toevoeging
+alevitisch F2 -7) scoort even laag als een zwaar verhaspelde beurt die de herkenner fout had ("Andişk, handi" vs "Van Dijk,
+IND'de" -23, "Oğlan da yeni zaman" -9). Dit is de bovengrens: met alternatieven van een taalmodel wordt het niet beter.
+Kosten: L4 33 min (~$0,40). Uitvoer lokaal in de scratchpad (scores_t1.json, scores_t1b.json).
+
