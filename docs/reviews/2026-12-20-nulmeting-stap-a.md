@@ -125,6 +125,8 @@ De drie gehoren (24 minuten, 3 kanalen) kostten 226 seconden rekentijd op de L4:
 
 ## 8. Volgende stap: contextexperiment (akkoord, offline)
 
+> Uitgevoerd op 2026-12-20, met vier in plaats van drie varianten: zie [contextexperiment](2026-12-20-contextexperiment.md).
+
 Vraag: hoeveel kwaliteitswinst geeft contextuele en semantische analyse van het bestaande transcript?
 
 | Variant | Wat het model krijgt |
