@@ -124,7 +124,8 @@
   "261|Bahkar|Bakker",
   "261|önde|IND",
   "261|önde|IND'de",
-  "268|Gülhan|Gülen"
+  "268|Gülhan|Gülen",
+  "298|yozg|ByLock"
  ],
  "uiting_naar_betekenis_hersteld": [
   "120|zin",
@@ -165,5 +166,37 @@
   "1029|drie|twee",
   "1034|niet begrepen|goed begrepen",
   "1034|niet begrepen, maar|begrepen,"
- ]
+ ],
+ "uiting_hersteld_door": [
+  "120|hındi|IND",
+  "268|Gülhan|Gülen"
+ ],
+ "soort_onterecht": {
+  "ontkenning": [
+   "1008|yoktu|vardı",
+   "1014|Anlamadım|Anladım",
+   "1014|Anlamadım ama|Anladım,",
+   "1014|Anlamadım ama|Anladım, ",
+   "1026|geen paspoort|een paspoort",
+   "1027|wel|niet",
+   "1034|niet begrepen|goed begrepen",
+   "1034|niet begrepen, maar|begrepen,"
+  ],
+  "ja/nee": [],
+  "persoon": [
+   "1006|babam|kardeşim",
+   "1017|dört dayımla|dedemle",
+   "1025|vader|grootvader",
+   "29|Yanında|Yanınızda"
+  ],
+  "naam": [
+   "154|Van|Varto"
+  ],
+  "getal": [
+   "1009|üç çocuğum|iki çocuğum",
+   "1023|2021|2022",
+   "1027|drie maanden|drie weken",
+   "1029|drie|twee"
+  ]
+ }
 }

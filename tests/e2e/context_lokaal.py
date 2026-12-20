@@ -77,7 +77,7 @@ if __name__ == "__main__":
     d.add_argument("--zaad", type=int, default=1)
     d.add_argument("--parallel", type=int, default=16)
     d.add_argument("--max", type=int, default=10 ** 6)
-    d.add_argument("--max-tokens", type=int, default=6000)
+    d.add_argument("--max-tokens", type=int, default=7400)
     d.add_argument("--varianten", nargs="+", default=["omgeving", "zin"])
     d.add_argument("--instelling", default="{}", help="JSON: temperature, top_p, top_k, ...")
     a = ap.parse_args()
