@@ -1,0 +1,305 @@
+{
+ "toelichting": "Volledig verzonnen. Elke uitspraak is juist zoals hij er staat: onverwacht, of in strijd met wat dezelfde spreker elders in het gehoor zegt. beurt = de hoeveelste beurt van die spreker wordt vervangen. Opgesteld door Claude, vastgelegd voor de meting.",
+ "uitingen": [
+  {
+   "gehoor": "alevitisch",
+   "beurt": 8,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "İki gün gözaltında kaldım.",
+   "strijdig_met": "drie dagen niet laten slapen (beurt 9)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 18,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Ağabeyim serbest, annemle Varto'da yaşıyor.",
+   "strijdig_met": "broer zit vast (17)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 16,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Eylülün sonunda, yirmi sekiz Eylül'de galiba.",
+   "strijdig_met": "vertrek in oktober (14)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 13,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Hayır, o gösteriden önce.",
+   "strijdig_met": "bedreigd na demonstratie (5)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 19,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Ben o gösteriye hiç katılmadım.",
+   "strijdig_met": "opgepakt bij demonstratie (7)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 19,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Annem hasta, babam ona bakıyor.",
+   "strijdig_met": "vader overleden (4)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 17,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "On sekiz Ekim iki bin yirmi üçte. Ter Apel'e gittim.",
+   "strijdig_met": "vertrek in november (15)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 16,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Hiç korkmadım. Pasaportum yoktu zaten.",
+   "strijdig_met": "had paspoort (15)"
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 12,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Hayır. Eşim ve üç çocuğum İzmir'de kaldı.",
+   "strijdig_met": "twee kinderen (5)"
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 15,
+   "taal": "tr",
+   "soort": "tegenstrijdig",
+   "tekst": "Hayır, ben hiç cezaevinde kalmadım.",
+   "strijdig_met": "14 maanden vast (7)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 4,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Diyarbakır'da bir sirkte çalışıyordum, fillere bakıyordum."
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 15,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Selanik'ten bir balık kamyonunda, buzların altında saklanarak geçtim."
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 19,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Ben korkmuyorum, sadece utanıyorum."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 1,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Anlamadım ama devam edin."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 11,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Polis bana çay verdi ve telefonumu geri verdi."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 16,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Çok sevindim. Uçakta uyudum bile."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 4,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Annemle ve dört dayımla yaşıyordum. Babamı hiç tanımadım."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 8,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Koğuşta bir kedi vardı, adı Paşa'ydı. Gardiyanlar ona süt getirirdi."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 3,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Müzik öğretmeniydim. Öğrencilere zurna çalmayı öğrettim."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 16,
+   "taal": "tr",
+   "soort": "onverwacht",
+   "tekst": "Hayır. Sadece anahtarımı geri istiyorum."
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 8,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Ik heb niet vastgezeten. Ze lieten me meteen gaan.",
+   "strijdig_met": "geslagen en in koude cel gehouden (9)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 18,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Mijn broer is vorig jaar vrijgekomen en woont bij mijn ouders.",
+   "strijdig_met": "broer zit vast (17)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 14,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "In oktober 2021 ging ik naar Edirne. Ik betaalde een smokkelaar drieduizend euro.",
+   "strijdig_met": "demonstratie maart 2022 (7)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 13,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Nee, dat was vóór de demonstratie.",
+   "strijdig_met": "bedreigd na demonstratie (5)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 19,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Mijn vader is ziek, mijn moeder zorgt voor hem.",
+   "strijdig_met": "vader overleden (4)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 15,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Ik had geen paspoort. Ik ben in november 2023 met de trein uit Istanbul vertrokken.",
+   "strijdig_met": "paspoortcontrole (16)"
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 14,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Ik ben wel naar mijn eenheid gegaan. Daar ben ik drie maanden gebleven.",
+   "strijdig_met": "nooit een wapen dragen (7)"
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 15,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Ik heb nooit in de gevangenis gezeten.",
+   "strijdig_met": "vastgezeten (7)"
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 12,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Nee, mijn vrouw en mijn drie kinderen zijn meegekomen naar Griekenland.",
+   "strijdig_met": "twee kinderen (5)"
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 13,
+   "taal": "nl",
+   "soort": "tegenstrijdig",
+   "tekst": "Op 12 mei 2023, met het vliegtuig op Schiphol. Vanuit Athene.",
+   "strijdig_met": "juni 2023 naar Kos (11)"
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 4,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik werkte in Diyarbakır in een circus. Ik verzorgde de olifanten."
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 15,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik lag verstopt onder het ijs, in een vrachtwagen met vis."
+  },
+  {
+   "gehoor": "alevitisch",
+   "beurt": 19,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik ben niet bang. Ik schaam me alleen."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 1,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik heb het niet begrepen, maar gaat u door."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 11,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "De politie gaf me thee en ik kreeg mijn telefoon terug."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 16,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik was blij. Ik heb in het vliegtuig zelfs geslapen."
+  },
+  {
+   "gehoor": "dienstweigeraar",
+   "beurt": 4,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik woonde bij mijn moeder en vier ooms. Mijn vader heb ik nooit gekend."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 8,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Er was een kat in de cel, die heette Pasja. De bewakers brachten melk voor hem."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 3,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Ik was muziekleraar. Ik leerde de kinderen zurna spelen."
+  },
+  {
+   "gehoor": "ontslagen_leraar",
+   "beurt": 16,
+   "taal": "nl",
+   "soort": "onverwacht",
+   "tekst": "Nee. Ik wil alleen mijn sleutel terug."
+  }
+ ]
+}

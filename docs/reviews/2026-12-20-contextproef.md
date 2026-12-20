@@ -29,3 +29,18 @@ Het ene onterechte voorstel is in alle drie gelijk: "günlükçü" werd "gündel
 - Blinde set erbuiten.
 
 Eerste telling tolk tegenover medewerker: de tolkbeurten zijn bijna twee keer zo lang (16,7 tegen 8,9 woorden) en bevatten vooral meer Turkse namen. Zonder namen en "Koerd" blijven er 2 ernstige fouten over bij de medewerker en 1 bij de tolk. De twee hebben elk een eigen computerstem (ronnie en pim); dat effect is nog niet te scheiden.
+
+## Vastgelegd voor het volledige experiment (vooraf, zonder uitkomsten te kennen)
+
+Overige 206 uitingen en 40 controle-uitingen (`tests/e2e/context_controleset.json`: 20 onverwacht, 20 tegenstrijdig; 20 Nederlands, 20 Turks), vier varianten, samen 984 vragen. De eerste 492 vanaf 19:30, de rest na de volgende reset.
+
+Elk voorstel krijgt een categorie, naar wat het in de tekst zou veranderen:
+
+| Categorie | Wat |
+|---|---|
+| Spelling | Zelfde woord, andere schrijfwijze |
+| Grammatica | Vorm of klein woord anders, betekenis gelijk |
+| Betekenis | De inhoud verandert |
+| Kritiek | Betekenis verandert bij wie (persoon), ontkenning, ja/nee, naam, plaats, datum, getal, groep, of een juridisch feit (opgepakt, veroordeeld, opgeroepen) |
+
+Nieuw geïntroduceerde fout = een goed woord dat door een voorstel niet meer klopt. Netto = herstelde ernstige uitingen min uitingen met een nieuwe ernstige fout. Rapportage per variant, taal en kanaal; proef (30) en rest (206) ook apart; kernvraag is hoeveel menselijke controle overblijft bij alleen Betekenis en Kritiek.

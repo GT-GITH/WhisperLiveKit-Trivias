@@ -6,6 +6,7 @@ geheugen, projectbestanden of referentietekst. Het model ziet alleen herkende te
 spreker en tolk staan dus nooit in elkaars context.
 
     python tests/e2e/context_experiment.py kies    <analyse.json> <map> --aantal 30
+    python tests/e2e/context_experiment.py rest    <analyse.json> <map> --proef <map van kies>   (overige uitingen + controleset)
     python tests/e2e/context_experiment.py domein  <map>
     python tests/e2e/context_experiment.py draai   <map> [--max N]
     python tests/e2e/context_experiment.py reken   <map> --oordelen a.json b.json
@@ -89,18 +90,40 @@ def kies(args):
                 gekozen.append(potten[g].pop())
                 n -= 1
     rng.shuffle(gekozen)
+    schrijf(args.map, list(enumerate(gekozen, 1)), alles)
+    print("populatie", len(alles), "met afwijking", sum(bool(u["afw"]) for u in alles))
+
+
+def rest(args):
+    """De overige uitingen, plus de controleset: juiste maar onverwachte of tegenstrijdige uitspraken,
+    op de plek van een bestaande beurt in het gehoor. Elk voorstel daarop is onterecht."""
+    data = json.loads(args.analyse.read_text(encoding="utf-8"))
+    alles = [u for u in data["uitingen"] if u["set"].split(":")[1] in GEHOREN and u["herkend"]]
+    for u in alles:
+        u["groep"] = (u["kanaal"].split("_")[0], u["taal"])
+    gedaan = {(r["set"], r["kanaal"], r["n"]) for r in json.loads((args.proef / "referentie.json").read_text(encoding="utf-8")).values()}
+    over = [u for u in alles if (u["set"], u["kanaal"], u["n"]) not in gedaan]
+    controle = []
+    for n, c in enumerate(json.loads((Path(__file__).parent / "context_controleset.json").read_text(encoding="utf-8"))["uitingen"], 1001):
+        kanaal = "foreign_tr" if c["taal"] == "tr" else "interpreter"
+        rij = sorted((u for u in alles if u["set"].endswith(c["gehoor"]) and u["kanaal"] == kanaal and u["taal"] == c["taal"]), key=lambda u: u["start_ms"])
+        controle.append((n, {**rij[c["beurt"]], "ref": c["tekst"], "herkend": c["tekst"], "afw": [], "soort": c["soort"], "strijdig_met": c.get("strijdig_met")}))
+    schrijf(args.map, list(enumerate(over, 101)) + controle, alles)
+    shutil.copyfile(args.proef / "domein.txt", args.map / "domein.txt")
+
+
+def schrijf(map_, gekozen, alles):
     items, geheim = [], {}
-    for k, u in enumerate(gekozen, 1):
+    for k, u in gekozen:
         rij = sorted((x for x in alles if x["set"] == u["set"] and x["kanaal"] == u["kanaal"]), key=lambda x: x["start_ms"])
         p = next(i for i, x in enumerate(rij) if x["n"] == u["n"])
         items.append({"id": k, "rol": {"employee": "medewerker die de vragen stelt", "interpreter": "tolk", "foreign": "aanvrager"}[u["groep"][0]],
                       "taal": u["taal"], "tekst": u["herkend"], "voor": [x["herkend"] for x in rij[:p]], "na": [x["herkend"] for x in rij[p + 1:]]})
-        geheim[k] = {x: u[x] for x in ("set", "kanaal", "taal", "n", "ref", "herkend", "afw", "start_ms", "end_ms")}
-    args.map.mkdir(parents=True, exist_ok=True)
-    (args.map / "items.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
-    (args.map / "referentie.json").write_text(json.dumps(geheim, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(len(items), Counter((i["rol"], i["taal"], bool(geheim[i["id"]]["afw"])) for i in items), "populatie", len(alles),
-          "met afwijking", sum(bool(u["afw"]) for u in alles))
+        geheim[k] = {x: u[x] for x in ("set", "kanaal", "taal", "n", "ref", "herkend", "afw", "start_ms", "end_ms")} | {"soort": u.get("soort", "gehoor")}
+    map_.mkdir(parents=True, exist_ok=True)
+    (map_ / "items.json").write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    (map_ / "referentie.json").write_text(json.dumps(geheim, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(len(items), Counter((i["rol"], i["taal"], bool(geheim[i["id"]]["afw"])) for i in items))
 
 
 def bericht(item, variant, domein):
@@ -268,6 +291,10 @@ def main():
     k.add_argument("map", type=Path)
     k.add_argument("--aantal", type=int, default=30)
     k.add_argument("--zaad", type=int, default=20261220)
+    o = sub.add_parser("rest")
+    o.add_argument("analyse", type=Path)
+    o.add_argument("map", type=Path)
+    o.add_argument("--proef", type=Path, required=True)
     sub.add_parser("domein").add_argument("map", type=Path)
     d = sub.add_parser("draai")
     d.add_argument("map", type=Path)
@@ -282,7 +309,7 @@ def main():
         (args.map / "domein_verbruik.json").write_text(json.dumps(verbruik, indent=1), encoding="utf-8")
         print(tekst)
     else:
-        {"kies": kies, "draai": draai, "reken": reken}[args.wat](args)
+        {"kies": kies, "rest": rest, "draai": draai, "reken": reken}[args.wat](args)
 
 
 if __name__ == "__main__":
