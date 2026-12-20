@@ -246,7 +246,7 @@ def analyseer(setnaam, kan, kanaal):
                      if x[0] == u and x[2] is not None]
             regels = sorted(set(buren[:1] if len(set(buren)) > 1 else buren))
         a = {"sleutel": sleutel, "set": setnaam, "kanaal": kan, "taal": uits[u]["taal"], "uiting": u, "was": was, "werd": werd,
-             "regels": regels}
+             "regels": regels, "ref_i": ri, "hyp_j": hj}
         A.append(a)
         U[u]["afw"].append(sleutel)
         for r in regels:
