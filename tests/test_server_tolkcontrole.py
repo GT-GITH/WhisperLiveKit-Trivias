@@ -43,7 +43,7 @@ class _Huls(types.ModuleType):
 class _Hulzen(importlib.abc.MetaPathFinder, importlib.abc.Loader):
     def find_spec(self, name, path, target=None):
         if name.split(".")[0] in ("torch", "torchaudio", "tiktoken", "triton", "librosa", "faster_whisper", "soundfile",
-                                  "onnxruntime", "ctranslate2", "huggingface_hub", "tqdm", "numba"):
+                                  "onnxruntime", "ctranslate2", "huggingface_hub", "tqdm", "numba", "transformers"):
             return importlib.machinery.ModuleSpec(name, self, is_package=True)
 
     def create_module(self, spec):
