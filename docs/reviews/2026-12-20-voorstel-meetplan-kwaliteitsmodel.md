@@ -1,6 +1,6 @@
 # Voorstel: meetplan en kwaliteitsmodel per segment
 
-Datum: 2026-12-20. Status: **ter bespreking**, er is nog niets gebouwd. Vervolg op de [beoordeling van de externe review](2026-12-20-beoordeling-externe-review.md).
+Datum: 2026-12-20. Status: **keuzes 1 t/m 4 akkoord, stap A in uitvoering**; aan het product is niets gewijzigd. Aangevuld met de zes punten van de opdrachtgever (2.1, 2.2, 2.5 en 3.6). Vervolg op de [beoordeling van de externe review](2026-12-20-beoordeling-externe-review.md).
 
 ## 1. Voorstel in het kort
 
@@ -37,13 +37,18 @@ Los daarvan tellen we **gemiste spraak**: gezegd, maar nergens in het transcript
 
 De eerste twee maten horen altijd bij elkaar. Alles afkeuren geeft anders een perfecte hoofdmaat.
 
+| Automatisch geaccepteerd | Regels met vinkje, als deel van alle regels |
+| Menselijke controle | Regels zonder vinkje per uur gehoor (alle kanalen samen) |
+
+**Ook per vaste uiting.** Elke maat wordt twee keer berekend: per transcriptregel, en per uiting uit de bekende tekst. Een uiting ligt vast in de testset. Knipt de app regels later anders, dan verschuift het cijfer per regel, maar het cijfer per uiting niet. Voor vergelijkingen telt daarom het cijfer per uiting. Het oordeel hangt aan de afwijking zelf (bekend stukje tekst met wat er herkend is), zodat het bruikbaar blijft na zo'n wijziging.
+
 We rapporteren per taal en per kanaal, met **aantallen en een onzekerheidsmarge**. Bij 100 regels zonder één fout kan het werkelijke foutpercentage nog steeds 3% zijn. Eén totaalcijfer over alle talen maken we niet.
 
 ### 2.2 Hoe we fouten beoordelen
 
 1. De computer legt elke regel naast de bekende tekst en schrijft getallen eerst gelijk ("bin dokuz yüz seksen üç" = 1983).
 2. Gelijke regels zijn goed. Alleen afwijkende regels gaan naar een beoordelaar, **zonder** te tonen of ze een vinkje hadden.
-3. Ik deel ze voorlopig in. Een Turkssprekende kijkt de Turkse regels na; tot dan heet dat cijfer "voorlopig".
+3. De Turkse afwijkingen beoordeelt de opdrachtgever, in een bestand met bekende tekst, herkende tekst en audiofragment. Daarin staan geen vinkjes, scores of voorlopige indeling. De overige talen deel ik voorlopig in.
 4. De indeling wordt opgeslagen, zodat een volgende meting alleen nieuwe afwijkingen hoeft te beoordelen.
 
 ### 2.3 Waarop we meten
@@ -72,6 +77,13 @@ We rapporteren per taal en per kanaal, met **aantallen en een onzekerheidsmarge*
 - Drempels worden gekozen op de open sets en één keer getoetst op de blinde set.
 
 Tweemaal dezelfde versie meten hoort dezelfde uitkomst te geven. Dat controleren we bij de nulmeting als eerste; zonder dat zegt een verschil niets.
+
+### 2.5 Herhaalbaar en zonder blinde set
+
+- Elke meting bewaart de versie van de code, de modelbestanden met controlegetal, alle instellingen en drempels, de pakketversies, en de gegevens van GPU, stuurprogramma en besturingssysteem. Van elk audiobestand ligt een controlegetal vast.
+- De meting loopt via dezelfde route als Ververs in de server, inclusief anti-lek en modelkeuze per taal.
+- De blinde set staat niet in de lijst van het meetscript, en het script weigert hem ook als iemand hem opgeeft. Hij wordt niet gedraaid, gelezen of gerapporteerd.
+- Een meting wordt nooit overschreven.
 
 ## 3. Kwaliteitsmodel per segment
 
@@ -108,7 +120,7 @@ Tweemaal dezelfde versie meten hoort dezelfde uitkomst te geven. Dat controleren
 
 | Veld | Waarvoor |
 |---|---|
-| `run_id` | Koppelt het segment aan model, versie en instellingen, die al per kanaal in `meta.json` staan. Elke Ververs krijgt een nieuw nummer |
+| `run_id` | Koppelt het segment aan de run in de runhistorie (3.6), met model, versie en instellingen. Elke Ververs krijgt een nieuw nummer |
 | `reden` | Vaste code waarom er geen vinkje is: bekend verzinsel, lage score, herhaling, te weinig tekst, waarschijnlijk ruis, of pas bij de tweede poging gevonden |
 | `verworpen_tekst` | Wat de herkenning eerst gaf. Nu verdwijnt dat |
 | `vondst` | Normaal, of pas gevonden bij de extra dekkingscontrole |
@@ -147,6 +159,19 @@ De status wordt **berekend bij het lezen**, op één plek, en niet opgeslagen. Z
 - **Verwijderen:** `verworpen_tekst` is gesproken inhoud en staat in het transcriptbestand, dus hij gaat mee bij het verwijderen.
 - **Extern delen:** `kwaliteit` gaat niet mee naar externen of het verslag.
 - **Vaststellen:** de controle loopt over het hele bestand en dekt de nieuwe velden dus vanzelf. Al vastgestelde versies veranderen niet.
+
+### 3.6 Historische configuraties blijven herleidbaar
+
+**Dat is nu niet zo.** Model en instellingen staan in `meta.json` onder `refresh.models`, en elke Ververs overschrijft dat blok. Van een eerdere run is dan niet meer te zien waarmee hij gemaakt is. Alleen `run_id` aan een segment toevoegen lost dat niet op.
+
+Daarom hoort bij stap C ook een **runhistorie** per sessie: een bestand waar regels alleen bij komen, net als bij de vertaalvergelijking. Elke run krijgt één regel per kanaal:
+
+- `run_id`, begin- en eindtijd, aanleiding (na Stop of met de knop) en uitkomst, ook bij een mislukte run;
+- model, controlegetal van het modelbestand, gekozen route en eventuele terugval met reden;
+- talen, beam, precisie, drempels, versie van de code en van faster-whisper/CTranslate2;
+- controlegetal van de WAV en van het gemaakte transcript.
+
+Eisen voor de test: na drie keer Ververs met verschillende instellingen zijn alle drie de configuraties terug te vinden; elk segment verwijst naar een bestaande run; een vastgestelde versie verwijst naar de run waar hij uit kwam; en verwijderen van de sessie verwijdert ook de historie. Voor sessies van vóór deze wijziging blijft de oudere configuratie onbekend. Dat wordt ook zo getoond.
 
 ## 4. Volgorde
 
