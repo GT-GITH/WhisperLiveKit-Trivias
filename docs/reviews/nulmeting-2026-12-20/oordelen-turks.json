@@ -1,0 +1,653 @@
+{
+ "697a4da92e73": {
+  "oordeel": "naam",
+  "was": "IND'de",
+  "werd": "hındi",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "db6c57d294e9": {
+  "oordeel": "klein",
+  "was": "tutanağı",
+  "werd": "tutanığı",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "5e1448403cbe": {
+  "oordeel": "betekenis",
+  "was": "terk",
+  "werd": "takip",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2919597f8712": {
+  "oordeel": "betekenis",
+  "was": "üye misiniz?",
+  "werd": "bir yenisiniz.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "8a6219f8bbc4": {
+  "oordeel": "klein",
+  "was": "Gösteriyi anlatın.",
+  "werd": "Gösteri Anlatım",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "65a241ecebdc": {
+  "oordeel": "klein",
+  "was": "Peki sonra?",
+  "werd": "Pekisonga",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "5e9b445885d5": {
+  "oordeel": "naam",
+  "was": "Hollanda'ya ne",
+  "werd": "Oğlan da yeni",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "356c22039105": {
+  "oordeel": "betekenis",
+  "was": "Geri",
+  "werd": "İleri",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "a0289a18849c": {
+  "oordeel": "betekenis",
+  "was": "doğdum.",
+  "werd": "doğdu.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "edb5d729f539": {
+  "oordeel": "klein",
+  "was": "üye",
+  "werd": "güye",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "6e071768d5ce": {
+  "oordeel": "schrijfwijze",
+  "was": "Newroz'dan",
+  "werd": "Nevroz'dan",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "6b9359c310e1": {
+  "oordeel": "betekenis",
+  "was": "Ben",
+  "werd": "dem",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2c8b1cefc296": {
+  "oordeel": "klein",
+  "was": "Savcılığa",
+  "werd": "Savcılığı",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2b33967783ab": {
+  "oordeel": "betekenis",
+  "was": "evime",
+  "werd": "elime",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "cfe6d6f2f34c": {
+  "oordeel": "klein",
+  "was": "Ekim",
+  "werd": "Ekin",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "cde6f655191a": {
+  "oordeel": "betekenis",
+  "was": "Dönersem",
+  "werd": "Dönersen",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "575e24310a3f": {
+  "oordeel": "naam",
+  "was": "Varto'da.",
+  "werd": "Varta'da.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "df2bb972c7f5": {
+  "oordeel": "naam",
+  "was": "Van Dijk, IND'de",
+  "werd": "Andişk, handi",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "f476b538cd3b": {
+  "oordeel": "klein",
+  "was": "Yanımda",
+  "werd": "Yanında",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "6f7b4fb1d1f2": {
+  "oordeel": "klein",
+  "was": "tutanağını",
+  "werd": "tutanığını",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "bba35b41e323": {
+  "oordeel": "betekenis",
+  "was": "celp",
+  "werd": "cevap",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "e67b7044bc34": {
+  "oordeel": "klein",
+  "was": "Gitmemenin",
+  "werd": "İğitmemenin",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2930a8ad8fdf": {
+  "oordeel": "betekenis",
+  "was": "yararlanmadınız?",
+  "werd": "yararlı almanız?",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "bfc613b637e6": {
+  "oordeel": "schrijfwijze",
+  "was": "Havaalanında",
+  "werd": "Havalanında",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "a6c431b73944": {
+  "oordeel": "naam",
+  "was": "Hollanda'ya",
+  "werd": "Oğlan dayı",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "d94b54b2cf7d": {
+  "oordeel": "betekenis",
+  "was": "sorum",
+  "werd": "sorun",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "b5b42b274308": {
+  "oordeel": "betekenis",
+  "was": "doğdum.",
+  "werd": "doğdu.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "82a5aaf67f2b": {
+  "oordeel": "betekenis",
+  "was": "oto tamirhanesinde çalışıyordum,",
+  "werd": "ototamirhanesinde çalışıyordun",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "13854f1ee09f": {
+  "oordeel": "betekenis",
+  "was": "durumum",
+  "werd": "durumun",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "23f2af68c026": {
+  "oordeel": "klein",
+  "was": "kayıtlı",
+  "werd": "kayıtla",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "38b5bbca3c93": {
+  "oordeel": "schrijfwijze",
+  "was": "ret",
+  "werd": "red",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "7d08184f5d45": {
+  "oordeel": "betekenis",
+  "was": "Gitmedim.",
+  "werd": "Yitmedin,",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "5f7091fe5700": {
+  "oordeel": "naam",
+  "was": "uçakla Saraybosna'ya",
+  "werd": "uçaklı saray Bosna'ya",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "8ebd2817a34e": {
+  "oordeel": "betekenis",
+  "was": "korktum.",
+  "werd": "korktun",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "199d04c9369d": {
+  "oordeel": "naam",
+  "was": "Bakker, IND'de",
+  "werd": "Bahkar, önde",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "f6d79d464230": {
+  "oordeel": "klein",
+  "was": "görevlisiyim.",
+  "werd": "görevisiyim.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "0483d19fc7e5": {
+  "oordeel": "betekenis",
+  "was": "mülakatınız",
+  "werd": "mülakatımız",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "b261026db94a": {
+  "oordeel": "klein",
+  "was": "tutanağı",
+  "werd": "tutanığı",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "8a417a3eccae": {
+  "oordeel": "naam",
+  "was": "Gülen hareketiyle",
+  "werd": "Gülhan Hareketi ile",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "07672471867b": {
+  "oordeel": "betekenis",
+  "was": "girişiminden",
+  "werd": "gelişiminden",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "3b948f028389": {
+  "oordeel": "betekenis",
+  "was": "Aileniz",
+  "werd": "Aydeniz",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "33f37ba7b110": {
+  "oordeel": "naam",
+  "was": "Hollanda'ya ne",
+  "werd": "Hollandığınız",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "784091228c10": {
+  "oordeel": "schrijfwijze",
+  "was": "kararnameyle",
+  "werd": "kararnamayla",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "055338afaf9d": {
+  "oordeel": "schrijfwijze",
+  "was": "kararnameyle",
+  "werd": "kararname ile",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "398e8dabbb60": {
+  "oordeel": "betekenis",
+  "was": "edildim.",
+  "werd": "edildi.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "e19badd70745": {
+  "oordeel": "naam",
+  "was": "ByLock",
+  "werd": "bir yozg",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "889fd32e0708": {
+  "oordeel": "klein",
+  "was": "sorguda",
+  "werd": "sorbuda",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "c743a7e26d3d": {
+  "oordeel": "klein",
+  "was": "Yargıtay'da.",
+  "werd": "yargıtaydı.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "b00e98c34e8c": {
+  "oordeel": "naam",
+  "was": "Kos",
+  "werd": "Kosa",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "23c1bda59e7d": {
+  "oordeel": "naam",
+  "was": "Schiphol'e uçakla.",
+  "werd": "Scipoli Uçaklı,",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "208bfacc6f75": {
+  "oordeel": "naam",
+  "was": "Meşhed'deki",
+  "werd": "meşetteki",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "a0324eff1421": {
+  "oordeel": "naam",
+  "was": "Goethe, Fichte",
+  "werd": "Göte, Pichte",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2c517fdfaf2b": {
+  "oordeel": "schrijfwijze",
+  "was": "iyodin",
+  "werd": "iodin",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "59a2b5cd5c16": {
+  "oordeel": "klein",
+  "was": "alkollü",
+  "werd": "alkolü",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "5e29f5f6203e": {
+  "oordeel": "betekenis",
+  "was": "mamullerinden",
+  "werd": "muamelerinden",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "75c9072325e8": {
+  "oordeel": "klein",
+  "was": "nci",
+  "werd": "",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "fd29ca8ec63a": {
+  "oordeel": "schrijfwijze",
+  "was": "Martelly",
+  "werd": "Martelli",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "1b86e9dfe4aa": {
+  "oordeel": "betekenis",
+  "was": "üyeden",
+  "werd": "ayadan",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "8f44ff744b32": {
+  "oordeel": "schrijfwijze",
+  "was": "and",
+  "werd": "ant",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "10c3cb389b7b": {
+  "oordeel": "schrijfwijze",
+  "was": "\"Dragoon",
+  "werd": "Dragon",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "7bdd3319d08e": {
+  "oordeel": "schrijfwijze",
+  "was": "hatalarıyla",
+  "werd": "hataları ile",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "9e4e2a819dd3": {
+  "oordeel": "klein",
+  "was": "Dik eğimler,",
+  "werd": "Dikeyimler,",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "0cd907120a8b": {
+  "oordeel": "betekenis",
+  "was": "belirli",
+  "werd": "verildiği",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "12836bda3dbc": {
+  "oordeel": "schrijfwijze",
+  "was": "nispeten",
+  "werd": "nispeden",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "d039363d14a2": {
+  "oordeel": "betekenis",
+  "was": "vize uygulamalarından",
+  "werd": "yüze ilgilenme",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "636dac45ec1a": {
+  "oordeel": "klein",
+  "was": "kontrollerinden",
+  "werd": "kontrollerine",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "4f0cebe8b765": {
+  "oordeel": "naam",
+  "was": "Luna'ya",
+  "werd": "bunaya",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "aa4d2922d851": {
+  "oordeel": "naam",
+  "was": "Şehir Upolu",
+  "werd": "Şiir, Upol",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "7bc549f9231f": {
+  "oordeel": "schrijfwijze",
+  "was": "Bennet",
+  "werd": "Bennett",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "6f1bfbeb23fd": {
+  "oordeel": "klein",
+  "was": "aracını",
+  "werd": "aracının",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "4ca4c2e6784a": {
+  "oordeel": "betekenis",
+  "was": "memurunun",
+  "werd": "Meymuru'nun",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "328c3d520134": {
+  "oordeel": "klein",
+  "was": "etme",
+  "werd": "",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "2ea101edc05a": {
+  "oordeel": "klein",
+  "was": "departmanlarında",
+  "werd": "departmanlarına",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "4156f08db9e0": {
+  "oordeel": "klein",
+  "was": "biçimde",
+  "werd": "bir çimde",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "219b4a437b33": {
+  "oordeel": "betekenis",
+  "was": "geleneğe",
+  "werd": "güne neye",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "0d364951c369": {
+  "oordeel": "schrijfwijze",
+  "was": "tabii",
+  "werd": "tabi",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "e2934cf51985": {
+  "oordeel": "klein",
+  "was": "biçimde",
+  "werd": "bir içinde",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "399477bdb2e0": {
+  "oordeel": "betekenis",
+  "was": "ustalık",
+  "werd": "üstelik",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "e0cec68d701b": {
+  "oordeel": "naam",
+  "was": "Recep Tayyip",
+  "werd": "tebliği kayıp",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "3bf632a4f03e": {
+  "oordeel": "klein",
+  "was": "de",
+  "werd": "ve",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "e752268a7231": {
+  "oordeel": "betekenis",
+  "was": "Bu geleneğe",
+  "werd": "Bugün önüne",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "dd74c194089e": {
+  "oordeel": "betekenis",
+  "was": "dininin",
+  "werd": "filminin",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "a75def56a577": {
+  "oordeel": "betekenis",
+  "was": "öncesinde",
+  "werd": "ölçüsünde",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "ac63e5477ba1": {
+  "oordeel": "betekenis",
+  "was": "doğurganlığı",
+  "werd": "doğrudanlığı",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "f19bf1ba1fac": {
+  "oordeel": "betekenis",
+  "was": "ritüel",
+  "werd": "rüker",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "1f922638efb5": {
+  "oordeel": "betekenis",
+  "was": "töreni",
+  "werd": "kölenin",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "a1d92cc1ebd3": {
+  "oordeel": "betekenis",
+  "was": "çeşitli",
+  "werd": "çizikli",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "d0840df4c2c2": {
+  "oordeel": "betekenis",
+  "was": "büyük",
+  "werd": "gizli",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "ae7dd569b44a": {
+  "oordeel": "klein",
+  "was": "biçimde",
+  "werd": "birçimde",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "d54e08b705eb": {
+  "oordeel": "klein",
+  "was": "müttefikler",
+  "werd": "müttefikliler",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "ade910248a39": {
+  "oordeel": "naam",
+  "was": "Recep Tayyip",
+  "werd": "Tebriği Gayet",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "8945fcab11e7": {
+  "oordeel": "betekenis",
+  "was": "müzeye",
+  "werd": "vizeye",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ },
+ "6c65ec6cd521": {
+  "oordeel": "betekenis",
+  "was": "Asla.",
+  "werd": "Aslı.",
+  "taal": "tr",
+  "door": "Claude (voorlopig)"
+ }
+}
