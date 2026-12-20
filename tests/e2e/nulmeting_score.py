@@ -372,7 +372,7 @@ def main():
     alles = {"uitingen": [], "regels": [], "afwijkingen": []}
     duur = {}
     for setnaam, kanalen in ruw.items():
-        if setnaam.startswith("ami:"):
+        if not setnaam.startswith(("scenario:", "stress:")):
             continue  # los geteld: alleen de vraag van wie de regel is
         assert "bedreigde" not in setnaam
         for kan, kanaal in kanalen.items():
@@ -464,6 +464,14 @@ def main():
                                                      for r in k["regels"]) for u in k["uitingen"])
         ami[s] = n
     cijfers["_ami"] = ami
+    cijfers["_acceptatie_echte_opnames"] = {}
+    for s, kanalen in ruw.items():
+        if s.startswith(("ami:", "zonder_ref:")):
+            alle = [r for k in kanalen.values() for r in k["regels"]]
+            uur = max(k["duur_s"] for k in kanalen.values()) / 3600
+            n = sum(bool(r["text_batch"]) for r in alle)
+            cijfers["_acceptatie_echte_opnames"][s] = {"kanalen": len(kanalen), "duur_min": round(uur * 60, 1), "vinkje": deel(n, len(alle)),
+                                                       "zonder_vinkje_per_uur": round((len(alle) - n) / uur, 1)}
     (args.out / "cijfers.json").write_text(json.dumps(cijfers, ensure_ascii=False, indent=1), encoding="utf-8")
     print("taalkeuze", keuze)
     print("ami", json.dumps(ami, indent=1))

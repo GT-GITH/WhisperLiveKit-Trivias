@@ -43,7 +43,10 @@ STRESS = [f"{c}/{lg}" for c in ("schoon", "ruis_10dB", "ruis_0dB", "geluiden", "
          [f"{c}/kort_{lg}" for c in ("schoon", "geluiden") for lg in ("nl", "tr", "ar", "fa")]
 AMI = [f"{m}.{k}" for m in ("ES2004a", "IS1008a") for k in ("Lapel", "Headset")]
 AMI_SECONDS = 600
-SETS = [f"scenario:{s}" for s in SCENARIOS] + [f"stress:{s}" for s in STRESS] + [f"ami:{s}" for s in AMI]
+# Echte Turkse spraak, maar de meegeleverde tekst komt van het systeem zelf: alleen om vinkjes te tellen.
+ZONDER_REF = [f"live_tr_youtube{n}" for n in ("", "2", "3", "4", "5")]
+SETS = [f"scenario:{s}" for s in SCENARIOS] + [f"stress:{s}" for s in STRESS] + [f"ami:{s}" for s in AMI] + \
+       [f"zonder_ref:{s}" for s in ZONDER_REF]
 
 todo = SETS if not opts.only else [s for s in SETS if s.split(":", 1)[1] in opts.only.split(",")]
 if BLIND in (opts.only or "") or any(BLIND in s for s in SETS):
@@ -158,12 +161,12 @@ def laad_set(item, rec):
     ts = "20261220T000000Z"
     sid = "%08x-0000-0000-0000-000000000000" % zlib.crc32(item.encode())
     wavs, talen, utts = {}, {}, {}
-    if soort == "scenario":
+    if soort in ("scenario", "zonder_ref"):
         ref = json.loads((DATA / "scenarios" / naam / "reference.json").read_text(encoding="utf-8"))
         for ch, info in ref["channels"].items():
             wavs[ch] = rec / f"session_{sid}_{ch}_{ts}.wav"
             shutil.copyfile(DATA / "scenarios" / naam / f"{ch}.wav", wavs[ch])
-            talen[ch], utts[ch] = (info["lang"], info.get("lang2")), info["utterances"]
+            talen[ch], utts[ch] = (info["lang"], info.get("lang2")), info["utterances"] if soort == "scenario" else []
     elif soort == "stress":
         cond, lang = naam.split("/")
         clip = stress_test.CONDITIONS[cond](stress_test.Clip(lang, zlib.crc32(naam.encode())))
