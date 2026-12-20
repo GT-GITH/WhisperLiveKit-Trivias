@@ -18,8 +18,10 @@ import argparse
 import concurrent.futures as cf
 import hashlib
 import json
+import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -53,11 +55,15 @@ DOMEIN_VRAAG = """Stel een beknopte naslaglijst op (maximaal 700 woorden) voor i
 
 def vraag(systeem, tekst, model=MODEL):
     """Eén losse sessie. -> (antwoord, verbruik)"""
-    with tempfile.TemporaryDirectory(prefix="ctx_") as leeg:
-        p = subprocess.run(["claude", "-p", "--model", model, "--effort", EFFORT, "--tools", "", "--setting-sources", "",
+    # niets erven van de sessie die dit script start (instellingen, identiteit)
+    schoon = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC"))}
+    with tempfile.TemporaryDirectory(prefix="ctx_") as leeg, tempfile.TemporaryDirectory(prefix="ctxs_") as los:
+        # als bestand: via claude.cmd breekt Windows een argument af bij de eerste regelovergang
+        (Path(los) / "s.txt").write_text(systeem, encoding="utf-8")
+        p = subprocess.run([shutil.which("claude"), "-p", "--model", model, "--effort", EFFORT, "--tools", "", "--setting-sources", "",
                             "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
-                            "--system-prompt", systeem, "--output-format", "json"],
-                           input=tekst, capture_output=True, text=True, encoding="utf-8", cwd=leeg, timeout=300, shell=False)
+                            "--system-prompt-file", str(Path(los) / "s.txt"), "--output-format", "json"],
+                           input=tekst, capture_output=True, text=True, encoding="utf-8", cwd=leeg, timeout=300, env=schoon)
     uit = json.loads(p.stdout)
     if uit.get("is_error"):
         raise RuntimeError(uit.get("result"))
@@ -227,6 +233,18 @@ def reken(args):
                                                    "wijzigt goede woorden" if erbij else "") if x)
             d["ref"], d["tekst"] = u["ref"], tekst
             d["nieuw"] = [(a["was"], a["werd"]) for a in nieuw]
+        # Hele uiting: alle voorstellen samen overnemen (van achter naar voren), dan opnieuw vergelijken.
+        samen, grens = tekst, len(tekst)
+        for pos, stuk, voorstel in sorted(((tekst.find(m["stuk"]), m["stuk"], m["voorstel"]) for m in meldingen
+                                           if m["voorstel"] is not None and m["stuk"]), reverse=True):
+            if pos >= 0 and pos + len(stuk) <= grens:
+                samen, grens = samen[:pos] + voorstel + samen[pos + len(stuk):], pos
+        na = meet(u["ref"], samen, taal)
+        erg = [i for a in basis if ERNST.get(a["oordeel"], 2) == 2 for i in (a["ref_i"] or [("extra", a["werd"])])]
+        over = {i for a in na for i in (a["ref_i"] or [("extra", a["werd"])])}
+        t["uitingen_ernstig"] += bool(erg)
+        t["uitingen_ernstig_hersteld"] += bool(erg) and not over & set(erg)
+        t["uitingen_nieuw_afwijkend"] += bool(foutplekken(na) - foutplekken(basis))
         t["gevonden"] += len(geraakt)
         t["gevonden_ernstig"] += sum(ERNST.get(basis[k]["oordeel"], 2) == 2 for k in geraakt)
         t["hersteld"] += len(hersteld)
