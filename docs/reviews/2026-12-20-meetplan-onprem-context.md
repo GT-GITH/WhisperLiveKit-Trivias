@@ -1,6 +1,6 @@
 # Meetplan: contextueel woordherstel volledig on-premises
 
-Datum: 2026-12-20. Status: **voorstel, nog niets uitgevoerd** behalve de analyse in hoofdstuk 1 (bestaande antwoorden, geen modelaanroepen).
+Datum: 2026-12-20. Status: **akkoord opdrachtgever 2026-12-20**, met de aanvullingen in hoofdstuk 10. Die gaan voor waar ze afwijken. Vastgelegd vóór de eerste lokale meting.
 Vervolg op het [contextexperiment](2026-12-20-contextexperiment.md).
 
 ## Samenvatting
@@ -236,12 +236,22 @@ Prijzen RunPod 2026-12-20: L4 $0,69, L40S $1,09 per uur. De duur is geschat; sta
 
 Een aandachtspunt: de tolk spreekt twee talen op één kanaal. De beurten daarvoor en erna zijn dus deels zijn vertaling van de ander. Dat was in het vorige experiment ook zo en blijft gelijk, maar volledig onafhankelijk van de inhoud van het gesprek is die context niet.
 
-## 9. Te beslissen
+## 9. Besluiten
 
-1. Akkoord met de vier modellen en de acceptatiecriteria?
-2. Akkoord met het plafond van $20?
-3. Twee extra Claude-rondes voor de spreiding: ja of nee?
-4. Luister je mee naar hooguit 15 Turkse fragmenten: ja of nee?
+Modellen, criteria en plafond van $20 akkoord. Twee extra Claude-rondes (omgeving) akkoord. De opdrachtgever beoordeelt zelf hooguit 15 Turkse fragmenten. Combinaties van varianten dienen voor volgorde, niet als filter.
+
+## 10. Aanvullingen van de opdrachtgever
+
+1. **Extra eis: minstens 33 van de 41 ernstige uitingen daadwerkelijk hersteld** (naar betekenis, omgeving, slechtste van drie rondes). Claude: 38.
+2. Nederlands en Turks apart.
+3. Onterechte wijzigingen apart voor: ontkenning, ja/nee, persoon (wie), naam of plaats, getal of datum. Gemeten op gehoren én controleset.
+4. Zin en omgeving gecombineerd, ook per lokaal model. Regels liggen vast: gelijk, "hoog", gelijk én "hoog", gelijk óf "hoog".
+5. Eerst de maximaal haalbare kwaliteit op de L40S, in deze volgorde: Gemma 4 31B 4-bit, Qwen3.8 27B 8-bit, Gemma 4 26B 8-bit. Daarna de 4-bit-versies en Gemma 4 12B. De L4 is secundair.
+6. Invloed van gelijktijdig draaien op de spraakherkenning: dezelfde opname met en zonder belast taalmodel, zolang het budget het toelaat.
+7. Per model vastgelegd: versie, quantization, instellingen, rekentijd, resultaten.
+8. Het tweede spraakmodel is een experiment. Het heeft pas meerwaarde als het op de achtergehouden helft meer onterechte voorstellen tegenhoudt dan Whisper alleen, zonder meer juiste voorstellen te verliezen.
+
+De overige eisen blijven gelijk. De blinde testset blijft dicht, er komt geen integratie, de pod stopt na afronding.
 
 ## Bronnen
 

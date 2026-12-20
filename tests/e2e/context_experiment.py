@@ -145,7 +145,7 @@ def draai(args):
     domein = (args.map / "domein.txt").read_text(encoding="utf-8")
     uit = args.map / "antwoorden.jsonl"
     klaar = {(r["id"], r["variant"]) for r in map(json.loads, uit.read_text(encoding="utf-8").splitlines())} if uit.exists() else set()
-    taken = [(i, v) for i in items for v in VARIANTEN if (i["id"], v) not in klaar]
+    taken = [(i, v) for i in items for v in args.varianten if (i["id"], v) not in klaar]
     random.Random(1).shuffle(taken)
     taken = taken[:args.max]
 
@@ -299,6 +299,7 @@ def main():
     d = sub.add_parser("draai")
     d.add_argument("map", type=Path)
     d.add_argument("--max", type=int, default=10 ** 6)
+    d.add_argument("--varianten", nargs="+", choices=VARIANTEN, default=VARIANTEN)
     r = sub.add_parser("reken")
     r.add_argument("map", type=Path)
     r.add_argument("--oordelen", type=Path, nargs="+", required=True)
