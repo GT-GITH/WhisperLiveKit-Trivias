@@ -1,0 +1,82 @@
+{
+ "overlap": {
+  "zin": 56,
+  "omgeving": 60,
+  "gelijk": 47,
+  "gelijk_juist": 47,
+  "gelijk_bk": 35,
+  "gelijk_bk_juist": 35
+ },
+ "regels": {
+  "alleen zin": {
+   "uitingen_na_te_kijken": 40,
+   "ernstig_geraakt": 36,
+   "ernstig_buiten_beeld": 5,
+   "ernstig_met_juist_voorstel": 33,
+   "voorstellen": 41,
+   "juist": 35,
+   "controle_gewijzigd": 0,
+   "controle_gemeld": 0
+  },
+  "alleen omgeving": {
+   "uitingen_na_te_kijken": 41,
+   "ernstig_geraakt": 40,
+   "ernstig_buiten_beeld": 1,
+   "ernstig_met_juist_voorstel": 40,
+   "voorstellen": 42,
+   "juist": 42,
+   "controle_gewijzigd": 5,
+   "controle_gemeld": 7
+  },
+  "gelijk in beide": {
+   "uitingen_na_te_kijken": 33,
+   "ernstig_geraakt": 33,
+   "ernstig_buiten_beeld": 8,
+   "ernstig_met_juist_voorstel": 33,
+   "voorstellen": 35,
+   "juist": 35,
+   "controle_gewijzigd": 0,
+   "controle_gemeld": 0
+  },
+  "omgeving + hoog": {
+   "uitingen_na_te_kijken": 26,
+   "ernstig_geraakt": 26,
+   "ernstig_buiten_beeld": 15,
+   "ernstig_met_juist_voorstel": 26,
+   "voorstellen": 27,
+   "juist": 27,
+   "controle_gewijzigd": 0,
+   "controle_gemeld": 0
+  },
+  "gelijk EN hoog (omgeving)": {
+   "uitingen_na_te_kijken": 23,
+   "ernstig_geraakt": 23,
+   "ernstig_buiten_beeld": 18,
+   "ernstig_met_juist_voorstel": 23,
+   "voorstellen": 24,
+   "juist": 24,
+   "controle_gewijzigd": 0,
+   "controle_gemeld": 0
+  },
+  "gelijk OF hoog (omgeving)": {
+   "uitingen_na_te_kijken": 36,
+   "ernstig_geraakt": 36,
+   "ernstig_buiten_beeld": 5,
+   "ernstig_met_juist_voorstel": 36,
+   "voorstellen": 38,
+   "juist": 38,
+   "controle_gewijzigd": 0,
+   "controle_gemeld": 0
+  },
+  "een van beide": {
+   "uitingen_na_te_kijken": 44,
+   "ernstig_geraakt": 40,
+   "ernstig_buiten_beeld": 1,
+   "ernstig_met_juist_voorstel": 40,
+   "voorstellen": 48,
+   "juist": 42,
+   "controle_gewijzigd": 5,
+   "controle_gemeld": 7
+  }
+ }
+}
