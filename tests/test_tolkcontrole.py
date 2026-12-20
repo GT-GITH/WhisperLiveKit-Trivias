@@ -91,7 +91,7 @@ def test_lees_antwoord():
 
 def test_run_en_alsnog():
     T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
-    assert T.stand(SID) == {"status": "geen"}
+    assert T.stand(SID) == {"status": "geen", "aantal": 0}
     llm = NepLLM("2 | weglating | Kunt u de tolk verstaan | ontbreekt |")
     uit = T.voer_uit(SID, GEHOOR, TALEN, llm, user="hm1")
     assert uit["type"] == "run_klaar", uit
@@ -123,6 +123,66 @@ def test_mislukt_en_afgebroken():
     T.schrijf(SID, {"type": "run_gestart", "run_id": "x1"})
     assert T.stand(SID)["status"] == "afgebroken"
     assert T.stand(SID, lopend=True)["status"] == "bezig"
+
+
+def huidig(segs=GEHOOR, talen=TALEN):
+    return T.Huidig(segs, talen)
+
+
+def gecorrigeerd():
+    return [dict(s, text="Evet, anlamıyorum.") if s["text"] == "Evet, anlıyorum." else s for s in GEHOOR]
+
+
+def test_verouderd_per_wijziging():
+    T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
+    T.voer_uit(SID, GEHOOR, TALEN, NepLLM("2 | weglating | Kunt u de tolk verstaan | x |"), user="hm1")
+    v = lambda h: T.stand(SID, huidig=h)["verouderd"]
+    assert v(huidig()) is None
+    # zelfde inhoud, andere volgorde op schijf en andere witruimte: geldt nog
+    assert v(huidig([dict(s, text=s["text"].replace(" ", "  ")) for s in reversed(GEHOOR)])) is None
+    assert v(huidig(talen={**TALEN, "lawyer": "nl"})) is None  # kanaal zonder tekst telt niet
+    assert v(huidig(gecorrigeerd())) == "gewijzigd"
+    assert v(huidig(GEHOOR[:-2])) == "gewijzigd"  # tekst verdwenen
+    assert v(huidig([dict(s, end_ms=s["end_ms"] + 400) for s in GEHOOR])) == "gewijzigd"  # ander audiofragment
+    assert v(huidig(talen={**TALEN, "foreign_tr": "ar"})) == "gewijzigd"  # andere taal
+    assert v(huidig(GEHOOR + [seg("employee", 15000, 16000, "Waar woont u?")])) == "aangevuld"  # hervat
+    assert v(huidig([], {})) == "gewijzigd"  # transcript weg
+    # de wijziging terugdraaien maakt hem weer geldig; de signalering is er steeds nog
+    st = T.stand(SID, huidig=huidig())
+    assert st["verouderd"] is None and len(st["meldingen"]) == 1 and st["status"] == "klaar"
+
+
+def test_verouderd_bestaande_sessies():
+    """Vergelijkingen van vóór bron_sha256: op de beurten in de opgeslagen vraag, ook als
+    de opdracht erboven intussen anders luidt."""
+    T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
+    prompt = "Een oudere opdracht.\n\n" + T._gehoordeel(T.maak_prompt(T.bouw_beurten(GEHOOR, TALEN))) + "\n"
+    T.schrijf(SID, {"type": "run_gestart", "run_id": "oud", "prompt_versie": "x", "transcript_sha256": "y", "prompt": prompt})
+    T.schrijf(SID, {"type": "run_klaar", "run_id": "oud", "meldingen": [{"melding_id": "m1"}]})
+    T.schrijf(SID, {"type": "beoordeling", "run_id": "oud", "melding_id": "m1", "oordeel": "terecht"})  # v1-formaat
+    assert T.stand(SID, huidig=huidig())["verouderd"] is None
+    assert T.stand(SID, huidig=huidig(gecorrigeerd()))["verouderd"] == "gewijzigd"
+    assert T.stand(SID, huidig=huidig(GEHOOR + [seg("employee", 15000, 16000, "Waar woont u?")]))["verouderd"] == "aangevuld"
+    T.schrijf(SID, {"type": "run_gestart", "run_id": "kaal"})
+    assert T.stand(SID, huidig=huidig())["verouderd"] == "onbekend"
+
+
+def test_historie():
+    T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
+    T.voer_uit(SID, GEHOOR, TALEN, NepLLM("2 | weglating | Kunt u de tolk verstaan | x |"), user="hm1")
+    voor = T.pad(SID).read_bytes()
+    T.voer_uit(SID, gecorrigeerd(), TALEN, NepLLM("geen"), user="hm2")
+    T.voer_uit(SID, gecorrigeerd(), TALEN, NepLLM(fout=RuntimeError("time-out")), user="hm2")
+    assert T.pad(SID).read_bytes().startswith(voor), "eerdere vergelijking is aangeraakt"
+    v = T.vergelijkingen(SID, huidig=huidig(gecorrigeerd()))
+    assert [x["status"] for x in v] == ["mislukt", "klaar", "klaar"]
+    assert [x["verouderd"] for x in v] == [None, None, "gewijzigd"]
+    assert v[2]["user"] == "hm1" and len(v[2]["meldingen"]) == 1
+    assert T.stand(SID)["aantal"] == 3
+    # alleen de laatste kan bezig zijn; een oudere zonder einde is afgebroken
+    T.schrijf(SID, {"type": "run_gestart", "run_id": "a"})
+    T.schrijf(SID, {"type": "run_gestart", "run_id": "b"})
+    assert [x["status"] for x in T.vergelijkingen(SID, lopend=True)][:2] == ["bezig", "afgebroken"]
 
 
 def test_bouw_llm_cloud_alleen_met_opt_in():

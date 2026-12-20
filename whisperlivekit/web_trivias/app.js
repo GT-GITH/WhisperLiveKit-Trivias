@@ -446,6 +446,7 @@ let playbackGehoorverslagGeneratedAt = null;
 let playbackCreatedAt = null; // ruwe %Y%m%dT%H%M%SZ-timestamp, voor formatDutchDateTime()
 let playbackConnection = {};  // verbindingsstatus per kanaal (knop "Doorgaan met deze sessie")
 let tolkStand = null;   // GET /sessions/{id}/tolkcontrole
+let tolkNietInBeeld = 0; // signaleringen zonder zichtbare beurt in het transcript
 let tolkBezig = false;  // deze browser wacht op een lopende controle
 let playbackVaststelling = {};        // {status: vastgesteld|heropend, version, at, by, ...} of {}
 let playbackUnmatchedCorrections = []; // correcties zonder segment meer (na Ververs) = conflict
@@ -3311,6 +3312,7 @@ async function reloadPlaybackCorrections() {
   if (missing) { await loadSessionTranscript(currentSessionId); return; } // transcript intussen ververst
   renderPlaybackFiltered();
   updateRefreshPlaybackButtonUI();
+  laadTolkStand(); // een correctie maakt een eerdere vertaalvergelijking verouderd
 }
 
 // --- corrigeren ---
@@ -3597,6 +3599,14 @@ document.getElementById("verifyButton")?.addEventListener("click", verifyClicked
 // De medewerker kiest wanneer ("Vertaling vergelijken"): in een Pauze of na Stop, altijd op het
 // definitieve transcript. De signaleringen staan bij de tolkbeurt in het transcript, met beide
 // audiofragmenten en de herkomst; geen verplicht oordeel. Geen tekst noemt de tolk als oorzaak.
+// Is de tekst daarna veranderd, dan blijft de vergelijking staan met "Verouderd"; opnieuw
+// vergelijken gebeurt alleen met de knop. Alle vergelijkingen blijven in te zien.
+
+const TOLK_VEROUDERD = {
+  aangevuld: "Verouderd: na deze vergelijking is er tekst bijgekomen.",
+  gewijzigd: "Verouderd: na deze vergelijking is het transcript gewijzigd.",
+  onbekend: "Niet vast te stellen of deze vergelijking nog bij de huidige tekst hoort.",
+};
 
 function tolkKanStarten() {
   return !!currentUser?.tolkcontrole?.beschikbaar && hasPerm("tolkcontrole.uitvoeren");
@@ -3610,8 +3620,7 @@ async function laadTolkStand(sessionId = currentSessionId) {
     if (sessionId !== currentSessionId) return null; // intussen andere sessie geopend
     tolkStand = st;
   } catch { tolkStand = null; }
-  renderTolkStatus();
-  plaatsSignaleringen();
+  plaatsSignaleringen(); // werkt ook de status bij
   return tolkStand;
 }
 
@@ -3623,16 +3632,25 @@ function renderTolkStatus() {
   const st = tolkStand || {};
   btn.classList.toggle("hidden", !zicht || !tolkKanStarten() || st.status === "bezig" || tolkBezig);
   let tekst = "";
-  if (st.status === "bezig" || tolkBezig) tekst = "Vertaling wordt vergeleken…";
+  if (st.status === "bezig" || tolkBezig) tekst = "Vertaling wordt vergeleken…"
+    + (st.status === "bezig" && st.verouderd ? " (de tekst is intussen veranderd)" : "");
   else if (st.status === "klaar") {
     const n = st.meldingen.length, alsnog = n - st.open;
     tekst = n === 0 ? "Vertaling vergeleken: niets gevonden"
       : `Vertaling vergeleken: ${n} ${n === 1 ? "signalering" : "signaleringen"}${alsnog ? ` (${alsnog} alsnog vertaald)` : ""}`;
+    if (tolkNietInBeeld) tekst += ` · ${tolkNietInBeeld} niet in beeld`;
+    if (st.verouderd) tekst += " · verouderd";
   } else if (st.status === "mislukt") tekst = "Vertaling vergelijken mislukt";
   else if (st.status === "afgebroken") tekst = "Vertaling vergelijken afgebroken";
   el.textContent = tekst;
   el.classList.toggle("hidden", !zicht || !tekst);
-  el.classList.toggle("open", !!(st.status === "klaar" && st.open));
+  el.classList.toggle("open", !!(st.status === "klaar" && (st.open || st.verouderd)));
+  const hist = document.getElementById("tolkcontroleHistorie");
+  if (hist) {
+    hist.textContent = `Alle vergelijkingen (${st.aantal || 0})`;
+    hist.classList.toggle("hidden", !zicht || !st.aantal);
+    hist.onclick = toonTolkHistorie;
+  }
   el.onclick = tolkStatusClicked;
   el.onkeydown = e => { if (e.key === "Enter") tolkStatusClicked(); };
 }
@@ -3653,7 +3671,62 @@ function tolkStatusClicked() {
     return;
   }
   const el = document.querySelector(".tolk-sig:not(.alsnog)") || document.querySelector(".tolk-sig");
-  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  else if (st.meldingen?.length) toonTolkHistorie(); // geen enkele beurt in beeld
+}
+
+// Eén signalering, gelijk in het transcript en in de lijst met alle vergelijkingen.
+function tolkSignalering(m, st, sid) {
+  const knop = (f, wie) => f ? `<button type="button" class="refresh-button button-secondary tolk-play"
+      data-ch="${escapeHtml(f.channel_id)}" data-start="${f.start_ms}" data-end="${f.end_ms}">▶ ${escapeHtml(wie)} ${formatMs(f.start_ms || 0)}</button>` : "";
+  const rolVan = f => f ? getRoleLabel(channelIdToRoleId(f.channel_id)) : "";
+  const weg = m.soort === "weglating";
+  const titel = weg ? "Niet teruggevonden in de vertaling"
+    : `Niet teruggevonden in wat de ${rolVan(m.spreker).toLowerCase() || "spreker"} zei`;
+  const kop = weg ? `${escapeHtml(rolVan(m.spreker))} zei ook: “${escapeHtml(m.stuk)}”` : `“${escapeHtml(m.stuk)}”`;
+  const div = document.createElement("div");
+  div.className = "tolk-sig" + (m.alsnog ? " alsnog" : "");
+  div.innerHTML = `
+      <div class="tolk-sig-kop"><strong>${titel}${m.alsnog ? " · alsnog vertaald" : ""}</strong></div>
+      ${st.verouderd ? `<div class="tolk-verouderd">${TOLK_VEROUDERD[st.verouderd] || TOLK_VEROUDERD.onbekend}</div>` : ""}
+      <div>${kop}</div>
+      ${m.uitleg ? `<div class="meta">Strekking (taalmodel, ter oriëntatie): ${escapeHtml(m.uitleg)}</div>` : ""}
+      ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${formatMs(m.alsnog.start_ms || 0)}.</div>` : ""}
+      ${m.beurt_onbekend ? `<div class="meta">Het taalmodel noemt hier een beurt die geen vertaling is; luister zelf.</div>` : ""}
+      <div class="tolk-knoppen">${knop(m.spreker, rolVan(m.spreker))}${knop(m.tolk, rolVan(m.tolk))}${m.alsnog ? knop(m.alsnog, "Alsnog " + rolVan(m.alsnog).toLowerCase()) : ""}</div>
+      <div class="meta tolk-herkomst">Vertaalvergelijking · ${tolkHerkomst(st)}</div>`;
+  div.querySelectorAll(".tolk-play").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation();
+    playLiveSegmentAt(sid, b.dataset.ch, +b.dataset.start, +b.dataset.end, null);
+  }));
+  return div;
+}
+
+// Alle vergelijkingen van deze sessie, nieuwste eerst, ook verouderde en mislukte.
+async function toonTolkHistorie() {
+  const sid = currentSessionId;
+  let lijst;
+  try {
+    const res = await fetch(`/sessions/${encodeURIComponent(sid)}/tolkcontrole/historie`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    lijst = (await res.json()).vergelijkingen;
+  } catch (e) { alert("Vergelijkingen niet geladen: " + e.message); return; }
+  if (sid !== currentSessionId) return;
+  showModal("Vertaalvergelijkingen", `<div id="tolkHistorie"></div>`, [{ label: "Sluiten" }]);
+  const box = document.getElementById("tolkHistorie");
+  for (const v of lijst) {
+    const n = (v.meldingen || []).length;
+    const uitkomst = v.status === "klaar" ? (n === 0 ? "niets gevonden" : `${n} ${n === 1 ? "signalering" : "signaleringen"}`) : v.status;
+    const deel = document.createElement("section");
+    deel.className = "tolk-run";
+    deel.innerHTML = `<h4>${escapeHtml(formatIso(v.ts))} · ${escapeHtml(uitkomst)}</h4>
+      ${v.verouderd ? `<div class="tolk-verouderd">${TOLK_VEROUDERD[v.verouderd] || TOLK_VEROUDERD.onbekend}</div>` : ""}
+      ${v.fout ? `<div class="meta">${escapeHtml(v.fout)}</div>` : ""}
+      ${n ? "" : `<div class="meta">${tolkHerkomst(v)}</div>`}`;
+    // de regel "Verouderd" staat al bij de vergelijking zelf
+    for (const m of v.meldingen || []) deel.appendChild(tolkSignalering(m, { ...v, verouderd: null }, sid));
+    box.appendChild(deel);
+  }
 }
 
 // Zet de signaleringen van de laatste vergelijking direct onder hun tolkbeurt in het transcript.
@@ -3662,41 +3735,22 @@ function plaatsSignaleringen() {
   if (!liveTranscriptDiv) return;
   liveTranscriptDiv.querySelectorAll(".tolk-sig").forEach(e => e.remove());
   const st = tolkStand;
-  if (!isPlaybackMode || st?.status !== "klaar" || !st.meldingen?.length) return;
-  const segs = [...liveTranscriptDiv.querySelectorAll(".seg-clickable[data-channel]")];
-  const sid = currentSessionId;
-  const knop = (f, wie) => f ? `<button type="button" class="refresh-button button-secondary tolk-play"
-      data-ch="${escapeHtml(f.channel_id)}" data-start="${f.start_ms}" data-end="${f.end_ms}">▶ ${escapeHtml(wie)} ${formatMs(f.start_ms || 0)}</button>` : "";
-  const rolVan = f => f ? getRoleLabel(channelIdToRoleId(f.channel_id)) : "";
-  for (const m of st.meldingen) {
-    const t = m.tolk;
-    if (!t) continue;
-    const inBeurt = segs.filter(e => e.dataset.channel === t.channel_id
-      && +e.dataset.startMs >= t.start_ms - 50 && +e.dataset.startMs <= t.end_ms);
-    let anker = inBeurt[inBeurt.length - 1];
-    if (!anker) continue; // kanaal verborgen of beurt niet (meer) in beeld
-    while (anker.nextElementSibling && !anker.nextElementSibling.classList.contains("seg")
-           && !anker.nextElementSibling.classList.contains("tolk-sig")) anker = anker.nextElementSibling;
-    const weg = m.soort === "weglating";
-    const titel = weg ? "Niet teruggevonden in de vertaling"
-      : `Niet teruggevonden in wat de ${rolVan(m.spreker).toLowerCase() || "spreker"} zei`;
-    const kop = weg ? `${escapeHtml(rolVan(m.spreker))} zei ook: “${escapeHtml(m.stuk)}”` : `“${escapeHtml(m.stuk)}”`;
-    const div = document.createElement("div");
-    div.className = "tolk-sig" + (m.alsnog ? " alsnog" : "");
-    div.innerHTML = `
-      <div class="tolk-sig-kop"><strong>${titel}${m.alsnog ? " · alsnog vertaald" : ""}</strong></div>
-      <div>${kop}</div>
-      ${m.uitleg ? `<div class="meta">Strekking (taalmodel, ter oriëntatie): ${escapeHtml(m.uitleg)}</div>` : ""}
-      ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${formatMs(m.alsnog.start_ms || 0)}.</div>` : ""}
-      ${m.beurt_onbekend ? `<div class="meta">Het taalmodel noemt hier een beurt die geen vertaling is; luister zelf.</div>` : ""}
-      <div class="tolk-knoppen">${knop(m.spreker, rolVan(m.spreker))}${knop(t, rolVan(t))}${m.alsnog ? knop(m.alsnog, "Alsnog " + rolVan(m.alsnog).toLowerCase()) : ""}</div>
-      <div class="meta tolk-herkomst">Vertaalvergelijking · ${tolkHerkomst(st)}</div>`;
-    div.querySelectorAll(".tolk-play").forEach(b => b.addEventListener("click", e => {
-      e.stopPropagation();
-      playLiveSegmentAt(sid, b.dataset.ch, +b.dataset.start, +b.dataset.end, null);
-    }));
-    anker.after(div);
+  tolkNietInBeeld = 0;
+  if (isPlaybackMode && st?.status === "klaar" && st.meldingen?.length) {
+    const segs = [...liveTranscriptDiv.querySelectorAll(".seg-clickable[data-channel]")];
+    for (const m of st.meldingen) {
+      const t = m.tolk;
+      const inBeurt = t ? segs.filter(e => e.dataset.channel === t.channel_id
+        && +e.dataset.startMs >= t.start_ms - 50 && +e.dataset.startMs <= t.end_ms) : [];
+      let anker = inBeurt[inBeurt.length - 1];
+      // Kanaal verborgen of beurt niet (meer) in beeld: tellen en melden, nooit stil weglaten.
+      if (!anker) { tolkNietInBeeld++; continue; }
+      while (anker.nextElementSibling && !anker.nextElementSibling.classList.contains("seg")
+             && !anker.nextElementSibling.classList.contains("tolk-sig")) anker = anker.nextElementSibling;
+      anker.after(tolkSignalering(m, st, currentSessionId));
+    }
   }
+  renderTolkStatus();
 }
 
 async function startTolkcontrole(tijdensPauze) {

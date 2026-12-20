@@ -21,13 +21,20 @@ Herkomst (ADR-001)
 Alles in recordings/session_<id>.tolkcontrole.jsonl (alleen toevoegen):
 
     {"type": "run_gestart", "run_id", "ts", "user", "aanbieder", "model", "extern",
-     "prompt_versie", "transcript_sha256", "prompt"}
+     "prompt_versie", "transcript_sha256", "bron_sha256", "prompt"}
     {"type": "run_klaar", "run_id", "ts", "duur_s", "model_antwoordde", "antwoord",
      "meldingen": [...], "verbruik"}
     {"type": "run_mislukt", "run_id", "ts", "fout", "antwoord"}
 
 Elke melding draagt beide beurten (kanaal + start/eind-ms), dus het audiofragment is
 altijd af te spelen en na te gaan.
+
+Verouderd
+---------
+Een vergelijking geldt voor de tekst waarop zij is gedaan. Bij het opvragen wordt die tekst
+vergeleken met de huidige (`verouderd`), zodat geen enkele wijziging gemeld hoeft te worden:
+correctie, Ververs, hervatte opname of andere taal, ook tijdens een lopende vergelijking. Een
+verouderde vergelijking blijft bestaan en zichtbaar; opnieuw vergelijken gebeurt alleen op verzoek.
 
 Puur Python (geen fastapi/torch), los te testen: tests/test_tolkcontrole.py.
 """
@@ -301,6 +308,49 @@ def schrijf(session_id: str, gebeurtenis: Dict[str, Any]) -> Dict[str, Any]:
     return gebeurtenis
 
 
+# ---------- verouderd ----------
+
+def bron_hash(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> str:
+    """Hash van waarop vergeleken is: kanaal, tijd en tekst van elk segment + de taal per
+    kanaal. Los van de opdracht en van hoe beurten gevormd worden, zodat een nieuwe versie
+    van de module oude vergelijkingen niet verouderd maakt."""
+    rijen = sorted([s["channel_id"], s.get("start_ms") or 0, s.get("end_ms") or 0,
+                    " ".join(str(s.get("text") or "").split())]
+                   for s in segmenten if str(s.get("text") or "").strip())
+    data = {"segmenten": rijen, "talen": {ch: talen.get(ch) for ch in sorted({r[0] for r in rijen})}}
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _gehoordeel(prompt: Optional[str]) -> Optional[str]:
+    """Alleen de beurten uit een opgeslagen vraag (zonder de opdracht ervoor)."""
+    i = (prompt or "").find("[beurt 1] ")
+    return prompt[i:].rstrip("\n") if i >= 0 else None
+
+
+class Huidig:
+    """De tekst van nu, om vergelijkingen tegen af te zetten."""
+
+    def __init__(self, segmenten: List[Dict[str, Any]], talen: Dict[str, str]):
+        self.hash = bron_hash(segmenten, talen)
+        self.gehoor = _gehoordeel(maak_prompt(bouw_beurten(segmenten, talen))) or ""
+
+    def verouderd(self, gestart: Dict[str, Any]) -> Optional[str]:
+        """None = geldt nog; anders "aangevuld" (er kwam alleen tekst bij), "gewijzigd" of
+        "onbekend" (niet vast te stellen). Vergelijkingen van vóór `bron_sha256` worden
+        vergeleken op de beurten in hun opgeslagen vraag."""
+        oud = _gehoordeel(gestart.get("prompt"))
+        if gestart.get("bron_sha256"):
+            if gestart["bron_sha256"] == self.hash:
+                return None
+        elif oud is None:
+            return "onbekend"
+        elif oud == self.gehoor:
+            return None
+        return "aangevuld" if oud and oud != self.gehoor and self.gehoor.startswith(oud) else "gewijzigd"
+
+
+# ---------- uitvoeren en opvragen ----------
+
 def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, str], llm: TolkLLM,
              user: Optional[str], run_id: Optional[str] = None) -> Dict[str, Any]:
     """Eén controle-run, synchroon (de server draait dit in een thread). Schrijft gestart en
@@ -311,6 +361,7 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
     schrijf(session_id, {"type": "run_gestart", "run_id": run_id, "user": user, **llm.beschrijving(),
                          "prompt_versie": PROMPT_VERSIE,
                          "transcript_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
+                         "bron_sha256": bron_hash(segmenten, talen),
                          "prompt": prompt})
     t0, antwoord = time.monotonic(), None
     try:
@@ -330,25 +381,39 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
                                 "antwoord": antwoord, "meldingen": meldingen})
 
 
-def stand(session_id: str, lopend: bool = False) -> Dict[str, Any]:
-    """De laatste run (eerdere runs blijven in het bestand). Status: geen|bezig|klaar|mislukt|
-    afgebroken. `open` = signaleringen die niet alsnog vertaald zijn."""
+def vergelijkingen(session_id: str, lopend: bool = False, huidig: Optional[Huidig] = None) -> List[Dict[str, Any]]:
+    """Alle vergelijkingen van deze sessie, nieuwste eerst. Status: bezig|klaar|mislukt|
+    afgebroken. `open` = signaleringen die niet alsnog vertaald zijn. `verouderd` (zie
+    Huidig) alleen als de huidige tekst is meegegeven."""
     gebeurtenissen = laad(session_id)
+    eindes: Dict[str, Dict[str, Any]] = {}
+    for g in gebeurtenissen:
+        if g["type"] in ("run_klaar", "run_mislukt"):
+            eindes.setdefault(g["run_id"], g)
     gestart = [g for g in gebeurtenissen if g["type"] == "run_gestart"]
-    if not gestart:
-        return {"status": "bezig" if lopend else "geen"}
-    laatste = gestart[-1]
-    rid = laatste["run_id"]
-    einde = next((g for g in gebeurtenissen if g["type"] in ("run_klaar", "run_mislukt") and g["run_id"] == rid), None)
-    uit = {k: laatste.get(k) for k in ("run_id", "ts", "user", "aanbieder", "model", "extern", "effort",
-                                       "prompt_versie", "transcript_sha256")}
-    if einde is None:
-        uit["status"] = "bezig" if lopend else "afgebroken"
-        return uit
-    if einde["type"] == "run_mislukt":
-        return {**uit, "status": "mislukt", "fout": einde.get("fout"), "klaar_ts": einde["ts"]}
-    meldingen = einde["meldingen"]
-    return {**uit, "status": "klaar", "klaar_ts": einde["ts"], "duur_s": einde.get("duur_s"),
-            "model_antwoordde": einde.get("model_antwoordde"), "meldingen": meldingen,
-            "open": sum(1 for m in meldingen if not m.get("alsnog"))}
+    lijst = []
+    for i, g in enumerate(gestart):
+        uit = {k: g.get(k) for k in ("run_id", "ts", "user", "aanbieder", "model", "extern", "effort",
+                                     "prompt_versie", "transcript_sha256")}
+        if huidig is not None:
+            uit["verouderd"] = huidig.verouderd(g)
+        einde = eindes.get(g["run_id"])
+        if einde is None:
+            uit["status"] = "bezig" if lopend and i == len(gestart) - 1 else "afgebroken"
+        elif einde["type"] == "run_mislukt":
+            uit.update(status="mislukt", fout=einde.get("fout"), klaar_ts=einde["ts"])
+        else:
+            meldingen = einde["meldingen"]
+            uit.update(status="klaar", klaar_ts=einde["ts"], duur_s=einde.get("duur_s"),
+                       model_antwoordde=einde.get("model_antwoordde"), meldingen=meldingen,
+                       open=sum(1 for m in meldingen if not m.get("alsnog")))
+        lijst.append(uit)
+    return lijst[::-1]
 
+
+def stand(session_id: str, lopend: bool = False, huidig: Optional[Huidig] = None) -> Dict[str, Any]:
+    """De laatste vergelijking, of status geen; `aantal` = alle vergelijkingen samen."""
+    lijst = vergelijkingen(session_id, lopend, huidig)
+    if not lijst:
+        return {"status": "bezig" if lopend else "geen", "aantal": 0}
+    return {**lijst[0], "aantal": len(lijst)}

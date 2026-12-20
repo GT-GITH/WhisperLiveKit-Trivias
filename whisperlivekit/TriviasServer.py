@@ -32,6 +32,7 @@ from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
+from whisperlivekit import session_files
 from whisperlivekit import tolkcontrole
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
@@ -990,8 +991,10 @@ _SESSION_ID_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 
 @app.delete("/sessions/{session_id}")
 async def delete_session(session_id: str, request: Request):
-    """Verwijdert een sessie permanent: alle WAV/JSON-bestanden per kanaal en
-    de meta.json. Definitief, geen prullenbak -- gebruiker kiest hier bewust
+    """Verwijdert een sessie permanent: alle bestanden van de sessie (session_files.py:
+    opnames, transcripten, meta, correcties, versies, vertaalvergelijkingen). Geweigerd
+    zolang er nog iets op de sessie draait: dat zou na afloop opnieuw tekst wegschrijven.
+    Definitief, geen prullenbak -- gebruiker kiest hier bewust
     voor via de bevestiging in de UI (createSessionItemEl() in app.js), vooral
     bedoeld om test-/per-ongeluk-sessies (zie has_transcript=False, "Nog niet
     te openen") op te kunnen ruimen.
@@ -1007,17 +1010,11 @@ async def delete_session(session_id: str, request: Request):
     if err:
         return err
 
-    recordings_dir = Path("recordings")
-    matches = list(recordings_dir.glob(f"session_{session_id}_*"))
-    # bewaarde incrementele transcripten (zie INCREMENTAL_TRANSCRIPT_DIR) horen erbij
-    matches += list(INCREMENTAL_TRANSCRIPT_DIR.glob(f"session_{session_id}_*"))
-    meta_path = recordings_dir / f"session_{session_id}.meta.json"
-    if meta_path.exists():
-        matches.append(meta_path)
-    if corrections.corrections_path(session_id).exists():
-        matches.append(corrections.corrections_path(session_id))
-    matches += list(corrections.VERSIONS_DIR.glob(f"session_{session_id}_v*.json"))
+    bezig = _session_busy(session_id) or ("er loopt nog een vertaalvergelijking" if _tolk_lopend(session_id) else None)
+    if bezig:
+        return JSONResponse({"error": f"{bezig}; probeer het daarna opnieuw"}, status_code=409)
 
+    matches = session_files.session_files(session_id)
     if not matches:
         return JSONResponse({"error": "session not found"}, status_code=404)
 
@@ -2063,6 +2060,24 @@ def _tolk_niet_definitief(session_id: str) -> Optional[str]:
     return None
 
 
+def _tolk_bron(session_id: str):
+    """-> (segmenten, taal per kanaal) zoals ze nu gelden, met correcties; of None."""
+    loaded = _corrected_transcript(session_id)
+    if loaded is None:
+        return None
+    merged, segments, _unmatched = loaded
+    segs = [{"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"), "end_ms": sg.get("end_ms"),
+             "text": corrections.effective_text(sg)} for sg in segments if corrections.is_text_segment(sg)]
+    return segs, {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
+
+
+def _tolk_huidig(session_id: str) -> Optional[tolkcontrole.Huidig]:
+    """Waartegen opgeslagen vergelijkingen worden afgezet; None zonder vergelijking."""
+    if not tolkcontrole.pad(session_id).exists():
+        return None
+    return tolkcontrole.Huidig(*(_tolk_bron(session_id) or ([], {})))
+
+
 @app.post("/sessions/{session_id}/tolkcontrole")
 async def tolkcontrole_starten(session_id: str, request: Request):
     """Start een tolkcontrole op de achtergrond; de client pollt GET .../tolkcontrole."""
@@ -2078,15 +2093,16 @@ async def tolkcontrole_starten(session_id: str, request: Request):
     reden = _tolk_niet_definitief(session_id)
     if reden:
         return JSONResponse({"error": reden}, status_code=409)
-    loaded = await asyncio.to_thread(_corrected_transcript, session_id)
-    if loaded is None:
+    bron = await asyncio.to_thread(_tolk_bron, session_id)
+    if bron is None:
         return JSONResponse({"error": "transcript not found"}, status_code=404)
-    merged, segments, _unmatched = loaded
-    segs = [{"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"), "end_ms": sg.get("end_ms"),
-             "text": corrections.effective_text(sg)} for sg in segments if corrections.is_text_segment(sg)]
-    talen = {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
-    if _tolk_lopend(session_id):  # opnieuw: tijdens het laden kan er een gestart zijn
+    segs, talen = bron
+    # Opnieuw: tijdens het laden kan er een gestart zijn, Ververs begonnen of de sessie verwijderd.
+    if _tolk_lopend(session_id):
         return JSONResponse({"status": "bezig"}, status_code=409)
+    reden = _tolk_niet_definitief(session_id)
+    if reden:
+        return JSONResponse({"error": reden}, status_code=409)
     run_id = uuid.uuid4().hex[:12]
     llm, ip = tolk_llm, _client_ip(request)
     auth.audit("tolkcontrole_gestart", user, ip=ip, session_id=session_id, run_id=run_id, **llm.beschrijving())
@@ -2105,19 +2121,33 @@ async def tolkcontrole_starten(session_id: str, request: Request):
 
 @app.get("/sessions/{session_id}/tolkcontrole")
 async def tolkcontrole_bekijken(session_id: str, request: Request):
-    """De laatste vergelijking met haar signaleringen (en herkomst)."""
+    """De laatste vergelijking met haar signaleringen (en herkomst), en of zij nog geldt voor
+    de huidige tekst. Alleen lezen: start nooit een nieuwe vergelijking."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
     _user, err = _require_perm(request, "tolkcontrole.inzien", "tolkcontrole_inzien", session_id)
     if err:
         return err
     lopend = _tolk_lopend(session_id)
-    st = await asyncio.to_thread(tolkcontrole.stand, session_id, bool(lopend))
+    st = await asyncio.to_thread(lambda: tolkcontrole.stand(session_id, bool(lopend), _tolk_huidig(session_id)))
     if lopend and st.get("run_id") != lopend:
         st = {"status": "bezig", "run_id": lopend}
     st["beschikbaar"] = tolk_llm is not None
     st["kan_starten"] = _tolk_niet_definitief(session_id)  # None = kan; anders de reden
     return st
+
+
+@app.get("/sessions/{session_id}/tolkcontrole/historie")
+async def tolkcontrole_historie(session_id: str, request: Request):
+    """Alle vergelijkingen, nieuwste eerst, ook verouderde. Alleen lezen."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    _user, err = _require_perm(request, "tolkcontrole.inzien", "tolkcontrole_inzien", session_id)
+    if err:
+        return err
+    lopend = bool(_tolk_lopend(session_id))
+    return {"vergelijkingen": await asyncio.to_thread(
+        lambda: tolkcontrole.vergelijkingen(session_id, lopend, _tolk_huidig(session_id)))}
 
 
 @app.get("/sessions/{session_id}/gehoorverslag")
