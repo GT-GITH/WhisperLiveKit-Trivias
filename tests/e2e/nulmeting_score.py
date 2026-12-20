@@ -61,7 +61,7 @@ def nl_getal(w):
 
 def tokens(tekst, taal):
     """[(vergelijkvorm, zichtbaar)]. Uitgeschreven getallen worden cijfers, met een losse uitgang."""
-    ruw = [t for t in re.split(r"\s+", re.sub(r"[-–—/]", " ", re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", tekst or ""))) if woord(t)]
+    ruw = [t for t in re.split(r"\s+", re.sub(r"[-–—/]|(?<=\d)[.:](?=\d)", " ", re.sub(r"(?<=\d)[.,](?=\d{3}\b)", "", tekst or ""))) if woord(t)]
     uit, i = [], 0
     while i < len(ruw):
         t = ruw[i]
@@ -78,6 +78,8 @@ def tokens(tekst, taal):
                 if not vond or (vond[1] and j == i and vond[0] in TR_EEN):
                     break
                 s, rest = vond
+                if (s in TR_EEN and deel % 10) or (s in TR_TIEN and deel % 100):
+                    break  # "on bir otuz beş" = 11 35, niet 46
                 if s == "bin":
                     tot, deel = tot + max(deel, 1) * 1000, 0
                 elif s == "yüz":
@@ -91,6 +93,8 @@ def tokens(tekst, taal):
                     break
             if j - i == 1 and uitgang and vond and vond[0] in ("on", "bin"):
                 schaal_ok = False  # "ona" (aan hem), "binde": meestal geen getal
+            if j == i + 1 and not uitgang and tot + deel > 1:
+                schaal_ok = True  # losse "iki" = 2
             if schaal_ok:  # losse "bir" e.d. blijven woorden
                 uit.append((str(tot + deel), " ".join(ruw[i:j])))
                 if uitgang:
@@ -256,7 +260,7 @@ def analyseer(setnaam, kan, kanaal):
 def tekst_taal(tekst):
     """Grove taal van een herkende regel, alleen om de taalkeuze op het tolkkanaal te tellen."""
     if re.search("[\u0600-\u06ff]", tekst):
-        return "fa" if re.search("[پچژگک]|\\b(است|این|که|را|من)\\b", tekst) else "ar"
+        return "fa" if re.search("[پچژگک]|\\b(است|این|که|را)\\b", tekst) else "ar"
     w = set(tekst.lower().replace(",", " ").replace(".", " ").replace("?", " ").split())
     nl = len(w & set("de het een ik en van dat u is in op was we wij mijn niet ja nee te naar heb heeft bent wat waar mij hij zij".split()))
     tr = len(w & set("bir ve bu evet hayır ne ben beni siz için de da çok var yok mi mı".split())) + len(re.findall("[ğşıİ]", tekst))

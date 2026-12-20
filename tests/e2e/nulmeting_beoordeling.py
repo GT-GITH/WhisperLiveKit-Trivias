@@ -32,8 +32,8 @@ fieldset{border:0;padding:0;margin:6px 0}.klaar h2::after{content:" - klaar";col
 Bij meer dan één soort fout: kies de ernstigste. Puur een andere spelling van een naam is "Alleen schrijfwijze".</p>
 <p>Je keuzes blijven in deze browser bewaard. Klik aan het eind op "Opslaan als bestand" en stuur dat bestand terug.</p>
 <header><button id="op">Opslaan als bestand</button><button id="vg">Naar volgende open</button><span id="st" role="status"></span></header>
-%s<script>
-const K="nulmeting-tr-%s";let d={};try{d=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){}
+@@BLOKKEN@@<script>
+const K="nulmeting-tr-@@AANTAL@@";let d={};try{d=JSON.parse(localStorage.getItem(K)||"{}")}catch(e){}
 const A=[...document.querySelectorAll(".a")];
 function toon(){let n=0;for(const a of A){const s=a.dataset.s,v=d[s]||{};a.querySelectorAll("input[type=radio]").forEach(r=>r.checked=r.value===v.oordeel);
  const t=a.querySelector("input[type=text]");if(document.activeElement!==t)t.value=v.opmerking||"";if(v.oordeel)n++}
@@ -100,7 +100,7 @@ def main():
                        f'<dl><dt>Gezegd (bekende tekst)</dt><dd lang="tr">{markeer(u["ref"], [a["was"] for a in aa])}</dd>'
                        f'<dt>Herkend</dt><dd lang="tr">{markeer(u["herkend"], [a["werd"] for a in aa]) or "(niets herkend)"}</dd></dl>{"".join(fout)}</section>')
         sleutel.append({"nr": nr, "set": u["set"], "kanaal": u["kanaal"], "uiting": u["n"], "start_ms": u["start_ms"], "sleutels": [a["sleutel"] for a in aa]})
-    (args.out / "turks-beoordelen.html").write_text(PAGINA % ("\n".join(blokken), len(items)), encoding="utf-8")
+    (args.out / "turks-beoordelen.html").write_text(PAGINA.replace("@@AANTAL@@", str(len(items))).replace("@@BLOKKEN@@", "\n".join(blokken)), encoding="utf-8")
     (args.out / "sleutel.json").write_text(json.dumps(sleutel, ensure_ascii=False, indent=1), encoding="utf-8")
     print(len(items), "uitingen,", sum(len(a) for _, a in items), "afwijkingen")
 
