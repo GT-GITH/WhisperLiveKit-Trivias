@@ -210,9 +210,25 @@ dan Whisper alleen, zonder meer juiste te verliezen. Qwen3-ASR houdt meer onjuis
 meer juiste voorstellen weg (17% tegen 8%). **Meerwaarde niet aangetoond.** Omnilingual ASR is niet gemeten
 (installatie via fairseq2 paste niet in de tijd; na de uitkomst hierboven ook weinig zinvol).
 
-**Jouw beoordeling.** De 15 Turkse fragmenten waar het geluid het sterkst de foute tekst steunt terwijl het voorstel
-juist werd geacht, staan klaar in `tests/e2e/results/contextlokaal/turks_beoordelen.html` (A/B in willekeurige
-volgorde, sleutel in `turks_sleutel.json`). Jouw oordeel laat zien of het om uitspraakfouten van de stem gaat.
+**Jouw beoordeling (21-12-2026).** De 15 Turkse fragmenten waar het geluid het sterkst de foute tekst steunt terwijl
+het voorstel juist werd geacht, heb je blind beluisterd (`turks_beoordelen.html`, A/B in willekeurige volgorde,
+sleutel in `turks_sleutel.json`; ontsleuteld in `turks_oordeel_gebruiker.json`, lokaal).
+
+| Wat je hoort | Fragmenten | Aantal |
+|---|---|---|
+| de herkende tekst: **de stem spreekt het zelf zo uit** | 1, 3, 4, 5, 8, 10, 13, 15 | 8 van 15 |
+| het voorstel: **de akoestische toets had het mis** | 2, 6, 7, 9, 11, 12, 14 | 7 van 15 |
+
+- Uitspraakfouten van de synthetische stem: "hındi"/"handi" voor IND (1, 4), "İğitmemenin" (5), "uçaklı saray"
+  (8), "Yitmedin" (10), "korktun" (13), "Gülhan" (15), en bij 3 de toets-kandidaat "yozg" voor ByLock. Bij 3 hoor je
+  bovendien "ihraç edildi**m**": dat staat in geen van beide teksten — ook de referentie wijkt daar af van de audio.
+- Bij 7 ("ben"/"dem") hoor je beide; alleen de context maakt er "ben" van. Dat is precies een geval waarin het geluid
+  niet beslist.
+- **Conclusie:** ongeveer de helft van de sterkste "het geluid steunt de foute tekst"-gevallen zijn fouten in de
+  referentie-audio zelf, de andere helft zijn fouten van de akoestische toets. Dit bevestigt de twijfel over de
+  synthetische referentie-audio: op deze opnames is een meting tegen de referentietekst deels een meting van de stem.
+  Voor een volgende meting zijn echte (of door mensen ingesproken) Turkse opnames nodig, of een stem waarvan de
+  uitspraak eerst is gecontroleerd. De akoestische toets blijft als vangnet ongeschikt (punt 4 hieronder).
 
 ## 9. Wat dit betekent
 
