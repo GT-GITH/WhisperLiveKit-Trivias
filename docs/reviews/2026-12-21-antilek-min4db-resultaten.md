@@ -1,7 +1,7 @@
 # Productverbetering 1: anti-lekvariant −4 dB / 2 dB — resultaten validatiemeting
 
 - **Datum:** 21-12-2026
-- **Status:** resultaten; besluit over implementatie ligt bij de opdrachtgever. De applicatie is ongewijzigd.
+- **Status:** afgesloten 21-12-2026. Besluit opdrachtgever: −7 dB / 4 dB behouden; alleen de herleidbaarheid van het lekmodel geïmplementeerd (24826e6). Het onderzoek naar de anti-lekinstellingen is afgesloten. Vervolg: `2026-12-21-voorstel-verbetering2-verzinsels-na-demping.md`.
 - **Toetskader:** `gehoorkamer/beslisregels_min4db.json` versie 2 (vastgelegd in 2e7da57 en 4c65a7a, vóór inzage).
 - **Voorstel:** `docs/reviews/2026-12-21-voorstel-antilek-min4db.md`.
 
