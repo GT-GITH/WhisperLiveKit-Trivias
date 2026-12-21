@@ -32,6 +32,8 @@ from whisperlivekit.leak_model import leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
+from whisperlivekit import tijdlijn, tijdlijn_log
+from whisperlivekit.opname_ontvangst import KanaalOntvangst
 from whisperlivekit import session_files
 from whisperlivekit import tolkcontrole
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
@@ -230,34 +232,14 @@ class SessionManager:
         now = datetime.utcnow().isoformat() + "Z"
         conn = meta.setdefault("connection", {})
         conn[channel_id] = {"state": state, "since": since or now}
-        if state == "onderbroken":
-            meta.setdefault("interruptions", []).append(
-                {"channel_id": channel_id, "from": since or now, "detected_at": now, "to": None})
-        elif state == "verbonden":
-            for it in reversed(meta.get("interruptions", [])):
-                if it.get("channel_id") == channel_id and it.get("to") is None:
-                    it["to"] = now
-                    break
         self._sessions[session_id] = meta
         self._persist(session_id)
-
-    def mark_interruption_gap(self, session_id: str, channel_id: str, audio_ms: int,
-                              lost_ms: Optional[int], restart: bool) -> Optional[Dict[str, Any]]:
-        """Laatste (net gesloten) onderbreking van dit kanaal markeren als 'audio ontbreekt',
-        met de plek in de opname. Geeft de onderbreking terug (voor de markeringstekst)."""
-        self._hydrate(session_id)
-        meta = self._sessions.get(session_id)
-        if not meta:
-            return None
-        its = [it for it in meta.get("interruptions", []) if it.get("channel_id") == channel_id]
-        if its:
-            it = its[-1]
-        else:  # geen geregistreerde onderbreking (bv. serverherstart): nieuwe vastleggen
-            it = {"channel_id": channel_id, "from": None, "to": datetime.utcnow().isoformat() + "Z"}
-            meta.setdefault("interruptions", []).append(it)
-        it.update({"gap": True, "audio_ms": int(audio_ms), "lost_ms": lost_ms, "restart": bool(restart)})
-        self._persist(session_id)
-        return dict(it)
+        # Voor het logboek (geen bron voor de tijdlijn: die rekent met opnamenummers en klokken).
+        try:
+            tijdlijn_log.schrijf(session_id, {"t": "verbinding", "ch": channel_id, "toestand": state,
+                                              "since": since}, fsync=False)
+        except Exception as e:
+            logger.warning(f"[TIJDLIJN] verbinding niet gelogd: {e}")
 
     def all(self) -> Dict[str, Dict[str, Any]]:
         return self._sessions
@@ -771,14 +753,13 @@ def rebuild_channel_transcript(
         batch_asr = engine.get_batch_asr_for_channel(channel_id)
     else:
         batch_asr = engine.batch_asr
-    # Onderbrekingen met ontbrekende audio zijn harde naden in de WAV: de audio
-    # erachter sluit direct aan op de audio ervoor, maar daartussen ontbreekt een
-    # stuk gehoor. In één keer decoderen liet Whisper een zin over de naad heen
+    # Naden in de WAV (uit de tijdlijn): ontbrekende audio, een nieuwe opnamereeks of een
+    # pauze. De audio erachter sluit in de WAV direct aan op de audio ervoor, maar in de
+    # tijd zit er iets tussen. In één keer decoderen liet Whisper een zin over de naad heen
     # lopen (live-test 2026-11-19: begin van een zin vóór de storing + eind van een
     # andere erna = één schijnbaar doorlopende zin). Daarom elk deel apart decoderen.
     sr = 16000
-    cuts = sorted({int(round(e["start_ms"] * sr / 1000))
-                   for e in _gap_marker_entries(session_id, channel_id)})
+    cuts = sorted({int(round(ms * sr / 1000)) for ms in _tijdlijn_naden_ms(session_id, channel_id)})
     cuts = [c for c in cuts if 0 < c < len(asr_audio_f32)]
     bounds = [0] + cuts + [len(asr_audio_f32)]
     segments = []
@@ -1206,10 +1187,9 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             "gehoorverslag_generated_at": meta.get("gehoorverslag_generated_at"),
             "languages2": languages2,
             "languages": languages,
-            # verbindingsstatus per kanaal (verbonden|onderbroken|afgesloten) en het
-            # logboek van onderbrekingen -- voor de knop "Doorgaan met deze sessie"
+            # verbindingsstatus per kanaal (verbonden|onderbroken|afgesloten) -- voor de
+            # knop "Doorgaan met deze sessie"
             "connection": meta.get("connection") or {},
-            "interruptions": meta.get("interruptions") or [],
         })
 
     # Zoek JSON bestand voor deze sessie + channel
@@ -1254,6 +1234,7 @@ AUTO_REFRESH_AFTER_STOP = os.environ.get("TRIVIAS_AUTO_REFRESH", "1") != "0"
 # de browser binnen RECONNECT_GRACE_S opnieuw aanhaken (resume=1) en de tussentijds
 # gebufferde audio nasturen -- naadloos in dezelfde WAV. Daarna: netjes afsluiten met
 # status "onderbroken" (hervatten na langere tijd = fase 3).
+_UUIDISH_RE = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 RECONNECT_GRACE_S = float(os.environ.get("TRIVIAS_RECONNECT_GRACE_S", "300"))
 _detached_processors: Dict[tuple, Dict[str, Any]] = {}
 # Kanalen met een open WebSocket: de browser merkt een storing vaak eerder dan de server
@@ -1286,38 +1267,73 @@ def _fmt_local_time(iso_utc: Optional[str]) -> Optional[str]:
         return iso_utc
 
 
-def _gap_marker_text(interruption: Dict[str, Any]) -> str:
-    """Tekst van de zichtbare markering voor een onderbreking met ontbrekende audio."""
-    frm, to = _fmt_local_time(interruption.get("from")), _fmt_local_time(interruption.get("to"))
-    lost_ms = interruption.get("lost_ms")
-    if interruption.get("restart") and frm and to:
-        return f"[opname onderbroken {frm} – {to}: audio uit deze periode ontbreekt]"
-    if lost_ms:
-        return f"[opname onderbroken: ca. {round(lost_ms / 1000)} s audio ontbreekt]"
-    return f"[opname onderbroken {frm or '?'} – {to or '?'}]"
+def _wav_samples(path: Optional[Path]) -> int:
+    if path is None or not path.exists():
+        return 0
+    try:
+        with wave.open(str(path), "rb") as wf:
+            return int(wf.getnframes())
+    except Exception:
+        return 0
+
+
+def _tijdlijn_van_sessie(session_id: str) -> Optional[Dict[str, Any]]:
+    """De tijdlijn (whisperlivekit/tijdlijn.py) uit het logboek + de werkelijke WAV-lengtes.
+    None als er geen logboek is."""
+    regels, waarsch = tijdlijn_log.lees(session_id)
+    if not regels:
+        return None
+    kanalen = {r["ch"] for r in regels if r.get("ch")}
+    wav = {ch: _wav_samples(_find_wav_path(session_id, ch)) for ch in kanalen}
+    return tijdlijn.bereken(regels, wav, waarsch)
+
+
+def _tijdlijn_naden_ms(session_id: str, channel_id: str) -> list:
+    tl = _tijdlijn_van_sessie(session_id)
+    if tl is None:
+        return []
+    return list(tl["kanalen"].get(channel_id, {}).get("naden_ms", []))
+
+
+def _fmt_utc_ms(utc_ms: Optional[float]) -> Optional[str]:
+    if utc_ms is None:
+        return None
+    return _fmt_local_time(datetime.utcfromtimestamp(utc_ms / 1000.0).isoformat() + "Z")
+
+
+def _gap_marker_text(o: Dict[str, Any], begin_utc_ms: Optional[float]) -> str:
+    """Tekst van de zichtbare markering bij ontbrekende audio. De nauwkeurigheid staat erbij:
+    exact (geteld in samples), berekend (klokken), systeemklok (ca.) of onbekend."""
+    nauw, duur = o.get("nauwkeurigheid"), o.get("duur_ms")
+    if duur is None or nauw == "onbekend":
+        return "[opname onderbroken: audio ontbreekt, duur onbekend]"
+    sec = duur / 1000.0
+    hoeveel = f"{sec:.1f} s" if sec < 10 else f"{round(sec)} s"
+    if nauw != "exact":
+        hoeveel = "ca. " + hoeveel
+    van = tot = None
+    if begin_utc_ms is not None and nauw in ("exact", "berekend") and o.get("sessie_van_ms") is not None:
+        van = _fmt_utc_ms(begin_utc_ms + o["sessie_van_ms"])
+        tot = _fmt_utc_ms(begin_utc_ms + o["sessie_tot_ms"])
+    wanneer = f" {van} – {tot}" if van and tot else ""
+    return f"[opname onderbroken{wanneer}: {hoeveel} audio ontbreekt]"
 
 
 def _gap_marker_entries(session_id: str, channel_id: str) -> list:
-    """Markeringen (als transcript-entries) voor de onderbrekingen met ontbrekende audio van
-    dit kanaal -- ook na Ververs, die het transcript opnieuw opbouwt, weer toegevoegd."""
-    meta = session_manager.get(session_id) or {}
+    """Markeringen (als transcript-entries) voor ontbrekende audio op dit kanaal, uit de
+    tijdlijn -- ook na Ververs, die het transcript opnieuw opbouwt, weer toegevoegd."""
+    tl = _tijdlijn_van_sessie(session_id)
+    if tl is None:
+        return []
     out = []
-    for it in meta.get("interruptions", []):
-        if it.get("channel_id") != channel_id or not it.get("gap") or it.get("audio_ms") is None:
+    for o in tl["kanalen"].get(channel_id, {}).get("onderbrekingen", []):
+        if o.get("soort") != "ontbreekt":
             continue
-        ms = int(it["audio_ms"])
+        ms = int(round(o["kanaal_ms"]))
         out.append({"type": "segment_update", "id": f"gap_{ms}", "text_batch": None,
-                    "text_final": _gap_marker_text(it), "state": "FINAL",
+                    "text_final": _gap_marker_text(o, tl.get("begin_utc_ms")), "state": "FINAL",
                     "start_ms": ms, "end_ms": ms, "gap": True})
     return out
-
-
-def _received_pcm_bytes(proc) -> int:
-    """Hoeveel audio (s16le-bytes, zonder vlag-bytes) deze processor tot nu toe ontving:
-    verwerkt + nog in de buffer. Bij herverbinding stuurt de client precies vanaf hier
-    opnieuw, zodat audio die vlak voor de storing onderweg verloren ging alsnog aankomt."""
-    return int(getattr(proc, "total_pcm_samples", 0)) * int(getattr(proc, "bytes_per_sample", 2)) \
-        + len(getattr(proc, "pcm_buffer", b"") or b"")
 
 
 async def _close_detached_after_grace(key: tuple) -> None:
@@ -1330,6 +1346,9 @@ async def _close_detached_after_grace(key: tuple) -> None:
     if entry is None:
         return
     proc = entry["processor"]
+    if getattr(proc, "_ontvangst", None) is not None:
+        proc._ontvangst.sluit()
+        tijdlijn_log.schrijf(sid, {"t": "kanaal_stop", "ch": ch, "reden": "geen_herverbinding"})
     logger.warning(
         f"[SESSION] {sid}/{ch}: geen herverbinding binnen {RECONNECT_GRACE_S:.0f}s -> "
         f"afsluiten, status 'onderbroken' (hervatten later mogelijk, fase 3)"
@@ -2360,8 +2379,9 @@ async def websocket_endpoint(
     gate_framed: bool = Query(default=False),
     gate_threshold: Optional[float] = Query(default=None),
     resume: bool = Query(default=False),
-    resume_restart: bool = Query(default=False),
-    resume_lost_ms: Optional[int] = Query(default=None),
+    reeks: Optional[str] = Query(default=None),
+    pagina: Optional[str] = Query(default=None),
+    ctx_rate: Optional[int] = Query(default=None),
 ):
     """Hoofdstream voor audio ÔåÆ ASR (exactzelfde kern als basic_server, maar met session-metadata).
 
@@ -2369,9 +2389,11 @@ async def websocket_endpoint(
     dezelfde AudioProcessor/WAV gaat verder; de client stuurt eerst de tussentijds
     gebufferde audio na. Niet (meer) te hervatten -> close-code 4404.
 
-    gate_framed=1: elk binair audio-bericht begint met 1 vlag-byte (0x00/0x01) dat aangeeft
-    of dit fragment naar ASR mag (cross-kanaal anti-lek, alleen gebruikt door web_trivias/app.js).
-    De WAV-opname krijgt altijd de volledige audio, ongeacht deze vlag. Zie docs/API.md.
+    gate_framed=1: elk binair audio-bericht is een frame `[vlag][uint16 reeks_nr][uint32
+    opnamenummer][PCM]` (whisperlivekit/opname_ontvangst.py). De vlag zegt of het fragment
+    naar ASR mag (anti-lek); de WAV krijgt altijd de volledige audio. In PCM-modus verplicht,
+    net als `reeks` (UUID van de opnamereeks in de browser) en `pagina` (UUID van de
+    paginaklok): daaruit bouwt de server de tijdlijn. Zie docs/API.md.
     """
     ws_user = _ws_user(websocket)
     if ws_user is None:
@@ -2398,6 +2420,11 @@ async def websocket_endpoint(
                ip=(websocket.headers.get("x-forwarded-for") or "").split(",")[0].strip()
                or (websocket.client.host if websocket.client else None),
                session_id=session_id, channel_id=channel_id, resume=resume or None)
+    if args.pcm_input and not (gate_framed and reeks and _UUIDISH_RE.match(reeks)
+                               and pagina and _UUIDISH_RE.match(pagina)):
+        # Tijdlijn alleen in PCM-modus en alleen met opnamenummers (besluit 2026-12-21).
+        await websocket.close(code=4400, reason="PCM-modus vereist gate_framed=1, reeks en pagina")
+        return
     global transcription_engine
     if transcription_engine is None:
         logger.error("TranscriptionEngine is not initialized.")
@@ -2488,39 +2515,27 @@ async def websocket_endpoint(
     conn_entry = {"processor": audio_processor, "websocket": websocket,
                   "superseded": False, "ended": asyncio.Event()}
     _attached_connections[key] = conn_entry
-    received_bytes = _received_pcm_bytes(audio_processor) if resumed else 0
+    ontvangst: Optional[KanaalOntvangst] = None
+    reeks_nr = volgend_nr = None
+    if args.pcm_input:
+        ontvangst = getattr(audio_processor, "_ontvangst", None)
+        if ontvangst is None:
+            # Nieuw, of hervat vanaf schijf: stand uit het tijdlijnlogboek + werkelijke WAV-lengte.
+            ontvangst = KanaalOntvangst(sid, key[1], wav_samples=int(getattr(audio_processor, "_resume_samples", 0) or 0))
+            audio_processor._ontvangst = ontvangst
+            for w in ontvangst.waarschuwingen:
+                logger.warning(f"[TIJDLIJN] {sid}/{key[1]}: {w}")
+        reeks_nr, volgend_nr = ontvangst.registreer_reeks(reeks, {"pagina_id": pagina, "ctx_rate": ctx_rate})
     if resumed:
         session_manager.set_channel_connection(sid, key[1], "verbonden")
-        # Ontbreekt er audio (pagina ververst tijdens de storing = alles van de storing;
-        # of de browserbuffer liep vol = resume_lost_ms), dan zichtbaar markeren op deze
-        # plek in de opname -- de onderbreking mag nooit onzichtbaar zijn.
-        if resume_restart or (resume_lost_ms or 0) > 0:
-            if reattached:
-                # Zelfde processor: het open batch-venster en de live-buffer lopen anders
-                # over de naad heen (audio ervoor + audio erna als één doorlopend stuk).
-                # Bij hervatten vanaf schijf begint het venster al op de naad.
-                await audio_processor.mark_discontinuity("onderbreking met ontbrekende audio")
-                received_bytes = _received_pcm_bytes(audio_processor)
-            else:
-                audio_processor.add_seam(round(received_bytes / 32))
-            gap = session_manager.mark_interruption_gap(
-                sid, key[1], audio_ms=round(received_bytes / 32), lost_ms=resume_lost_ms,
-                restart=resume_restart)
-            if gap is not None:
-                try:
-                    await audio_processor.emit_segment_update(SegmentUpdate(
-                        id=f"gap_{gap['audio_ms']}", state="FINAL", start_ms=gap["audio_ms"],
-                        end_ms=gap["audio_ms"], text_batch=None, text_final=_gap_marker_text(gap)))
-                except Exception as e:
-                    logger.warning(f"[SESSION] {sid}/{key[1]}: markering onderbreking mislukt: {e}")
 
-    # Config naar client sturen (zelfde semantics als basic_server). Bij hervatten ook
-    # hoeveel audio er al binnen is, zodat de client precies vanaf daar opnieuw stuurt.
+    # Config naar client sturen. In PCM-modus ook het reeksnummer voor de frames en vanaf
+    # welk opnamenummer de server nog audio nodig heeft (nasturen na een storing).
     try:
         cfg_msg = {"type": "config", "useAudioWorklet": bool(args.pcm_input), "resumed": resumed}
-        if resumed:
-            cfg_msg["received_bytes"] = received_bytes
-            logger.info(f"[SESSION] {sid}/{key[1]}: hervat, al ontvangen {received_bytes} bytes")
+        if ontvangst is not None:
+            cfg_msg.update({"reeks_nr": reeks_nr, "volgend_nr": volgend_nr})
+            logger.info(f"[SESSION] {sid}/{key[1]}: reeks {reeks_nr}, server heeft tot opnamenummer {volgend_nr}")
         await websocket.send_json(cfg_msg)
     except Exception as e:
         logger.warning(f"Failed to send config to client: {e}")
@@ -2544,13 +2559,70 @@ async def websocket_endpoint(
     if not resumed:
         asyncio.create_task(_watch_wav_path())
 
+    async def voer_uit(acties) -> None:
+        """Acties van de ontvangst op volgorde: naad vóór de audio erna."""
+        for soort, waarde in acties:
+            if soort == "audio":
+                await audio_processor.process_audio(waarde)
+            elif soort == "naad":
+                # Harde naad (ontbrekende audio of nieuwe opnamereeks): live-buffer en
+                # batch-venster sluiten hier af, zodat Whisper geen zin over de naad maakt.
+                await audio_processor.mark_discontinuity("naad in de opname (tijdlijn)")
+                naden.append(waarde)
+            elif soort == "naad_pauze":
+                # Pauze: venster is al afgesloten door de pauze-flush; alleen begrenzen.
+                audio_processor.add_seam(waarde)
+
+    async def toon_markeringen() -> None:
+        while naden:
+            ms = naden.pop(0)
+            try:
+                for e in _gap_marker_entries(sid, key[1]):
+                    if abs(e["start_ms"] - ms) <= 1:
+                        await audio_processor.emit_segment_update(SegmentUpdate(
+                            id=e["id"], state="FINAL", start_ms=e["start_ms"], end_ms=e["end_ms"],
+                            text_batch=None, text_final=e["text_final"]))
+            except Exception as e:
+                logger.warning(f"[SESSION] {sid}/{key[1]}: markering onderbreking mislukt: {e}")
+
+    naden: list = []
     try:
         while True:
-            message = await websocket.receive_bytes()
-            # Wandkloktijd van de laatst ontvangen audio: bij een storing het echte begin
-            # van de onderbreking (de server merkt de storing pas later, na de ping-time-out).
-            conn_entry["last_audio_at"] = datetime.utcnow().isoformat() + "Z"
-            await audio_processor.process_audio(message)
+            msg = await websocket.receive()
+            if msg.get("type") == "websocket.disconnect":
+                raise WebSocketDisconnect(msg.get("code") or 1000)
+            message = msg.get("bytes")
+            if message is not None:
+                # Wandkloktijd van de laatst ontvangen audio: bij een storing het echte begin
+                # van de onderbreking (de server merkt de storing pas later, na de ping-time-out).
+                conn_entry["last_audio_at"] = datetime.utcnow().isoformat() + "Z"
+                if ontvangst is None or len(message) == 0:
+                    if ontvangst is not None:
+                        ontvangst.sluit()  # Stop: lopende samenvattingen wegschrijven
+                    await audio_processor.process_audio(message)
+                else:
+                    await voer_uit(ontvangst.ontvang_frame(message))
+                    if naden:
+                        await toon_markeringen()
+                continue
+            tekst = msg.get("text")
+            if not tekst:
+                continue
+            try:
+                bericht = json.loads(tekst)
+            except ValueError:
+                logger.warning(f"[TIJDLIJN] {sid}/{key[1]}: onleesbaar tekstbericht genegeerd")
+                continue
+            if not isinstance(bericht, dict):
+                continue
+            if bericht.get("type") == "klok_ping":
+                # Kloksynchronisatie (NTP-achtig): de browser rekent de rondreis zelf uit en
+                # stuurt de uitkomst als 'klok'-bericht terug, dat in het logboek komt.
+                klok = tijdlijn_log.serverklok()
+                await websocket.send_json({"type": "klok_pong", "b": bericht.get("b"),
+                                           "s_mono_ms": klok["s_mono_ms"], "server_id": klok["server_id"]})
+            elif ontvangst is not None:
+                await voer_uit(ontvangst.ontvang_tekst(bericht))
     except KeyError as e:
         if "bytes" in str(e):
             logger.warning("Client has closed the connection (KeyError on 'bytes').")
@@ -2579,6 +2651,8 @@ async def websocket_endpoint(
         
         logger.info(f"Cleaning up WebSocket endpoint for session {sid}...")
 
+        if ontvangst is not None:
+            ontvangst.sluit()
         if _attached_connections.get(key) is conn_entry:
             _attached_connections.pop(key, None)
         conn_entry["ended"].set()
@@ -2645,14 +2719,16 @@ async def websocket_ws(
     gate_framed: bool = Query(default=False),
     gate_threshold: Optional[float] = Query(default=None),
     resume: bool = Query(default=False),
-    resume_restart: bool = Query(default=False),
-    resume_lost_ms: Optional[int] = Query(default=None),
+    reeks: Optional[str] = Query(default=None),
+    pagina: Optional[str] = Query(default=None),
+    ctx_rate: Optional[int] = Query(default=None),
 ):
     """Compat-endpoint voor clients die nog /ws gebruiken."""
     return await websocket_endpoint(
         resume=resume,
-        resume_restart=resume_restart,
-        resume_lost_ms=resume_lost_ms,
+        reeks=reeks,
+        pagina=pagina,
+        ctx_rate=ctx_rate,
         websocket=websocket,
         session_id=session_id,
         source_system=source_system,
