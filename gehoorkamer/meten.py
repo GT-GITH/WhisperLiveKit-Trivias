@@ -48,6 +48,12 @@ def signaal(r: Render, maskers: Dict[str, np.ndarray], conditie: str) -> dict:
         eig = r.eigen[m].astype(np.float64) ** 2
         own = r.actief[r.eigenaar[m]]
         res = {"eigen_verwijderd": float(eig[weg].sum() / max(eig[~negeer].sum(), 1e-12))}
+        ander = np.zeros(len(k), bool)
+        for s_, a_ in r.actief.items():
+            if s_ != r.eigenaar[m]:
+                ander |= a_
+        for naam, sel in (("eigen_verwijderd_alleen", own & ~ander & ~negeer), ("eigen_verwijderd_door_elkaar", own & ander & ~negeer)):
+            res[naam] = float(eig[weg & sel].sum() / eig[sel].sum()) if eig[sel].sum() > 0 else None
         if conditie != "O1":
             lk = sum((v.astype(np.float64) ** 2 for v in r.lek[m].values()), np.zeros(len(k)))
             stil, praat = ~own & ~negeer, own & ~negeer

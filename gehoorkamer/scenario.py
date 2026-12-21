@@ -42,6 +42,7 @@ class Microfoon:
     eigenruis_db: float = -90.0          # ruis van de microfoon zelf, dBFS (wit)
     hoogdoorlaat_hz: Optional[float] = 80.0     # frequentiekarakteristiek (2e orde Butterworth); None = vlak
     laagdoorlaat_hz: Optional[float] = None
+    versterking_db: float = 0.0          # ingangsversterking van dit kanaal (echte dasspelden verschillen onderling)
 
 
 @dataclass
@@ -148,7 +149,8 @@ def _zet(s: Scenario, pad: str, waarde) -> None:
 
 def standaardopstelling(id_: str, zaad: int = 20261221, rollen=("medewerker", "aanvrager", "tolk"),
                         afstand_m: float = 1.2, rt60_s: float = 0.5, snr_db: float = 30.0,
-                        modus: str = "fysiek", dasspeld_m: float = 0.2) -> Scenario:
+                        modus: str = "fysiek", dasspeld_m: float = 0.2,
+                        versterking_sd_db: float = 0.0) -> Scenario:
     """Configureerbare standaard: drie personen rond een tafel midden in een kamer van 5 × 4 × 2,8 m, ieder een
     dasspeld `dasspeld_m` (standaard 20 cm) onder de mond. Geen echte gehoorkamer; een aanname die in elk rapport staat."""
     import math
@@ -164,5 +166,10 @@ def standaardopstelling(id_: str, zaad: int = 20261221, rollen=("medewerker", "a
                                              round(y + 0.05 * math.sin(math.radians(kijk)), 3),
                                              round(1.2 - dasspeld_m, 3)], "dasspeld",
                                        round(kijk, 1))
+    if versterking_sd_db:
+        import numpy as _np
+        rng = _np.random.default_rng(zaad + 7)
+        for m in mics.values():
+            m.versterking_db = round(float(rng.normal(0, versterking_sd_db)), 2)
     return Scenario(id_, zaad, modus, kamer={"afmetingen": [5.0, 4.0, 2.8], "rt60_s": rt60_s, "max_orde": 10},
                     sprekers=sprekers, microfoons=mics, ruis=[Ruis("roze", snr_db)])

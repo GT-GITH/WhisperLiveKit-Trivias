@@ -234,9 +234,12 @@ def render(sel: Selectie, sc: Scenario, laad: Callable[[str], np.ndarray]) -> Re
                 bijdrage[(s, m)][a:a + len(y)] += y
     for m in mics:                                   # frequentiekarakteristiek: lineair, dus per bijdrage
         sos = _mic_filter(sc.microfoons[m], sr)
-        if sos is not None:
-            for s in sprekers:
+        g = 10 ** (sc.microfoons[m].versterking_db / 20)
+        for s in sprekers:
+            if sos is not None:
                 bijdrage[(s, m)] = signal.sosfilt(sos, bijdrage[(s, m)])
+            if g != 1.0:
+                bijdrage[(s, m)] *= g
     eigen = {m: bijdrage[(eigenaar[m], m)] for m in mics}
     lek = {m: {s: bijdrage[(s, m)] for s in sprekers if s != eigenaar[m]} for m in mics}
     rng = np.random.default_rng(sc.zaad)
