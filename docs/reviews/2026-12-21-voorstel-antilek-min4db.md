@@ -1,7 +1,7 @@
 # Implementatievoorstel — productverbetering 1: anti-lekvariant −4 dB
 
 - **Datum:** 21-12-2026
-- **Status:** akkoord met aanvullingen (21-12-2026); meting loopt. De applicatie is ongewijzigd.
+- **Status:** gemeten 21-12-2026: toetskader niet gehaald, advies niet implementeren (zie `2026-12-21-antilek-min4db-resultaten.md`). De applicatie is ongewijzigd.
 - **Aanleiding:** ronde 3 (`2026-12-21-ami-ronde3-asr-resultaten.md`, P3). Op dasspelden laat het huidige
   anti-lek 31 % van de tekst van andere sprekers staan. De variant "meer paren" haalt daarvan 77–83 % weg.
 - **Volgorde volgens de opdrachtgever:** eerst valideren op onafhankelijke echte opnames met de volledige
