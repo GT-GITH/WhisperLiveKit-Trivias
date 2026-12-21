@@ -149,7 +149,13 @@ def responsies(sc: Scenario) -> Dict[Tuple[str, str], np.ndarray]:
     room = pra.ShoeBox(afm, fs=sc.sr, materials=pra.Material(absorptie), max_order=max_orde)
     sprekers = list(sc.sprekers)
     for s in sprekers:
-        room.add_source(sc.sprekers[s].positie)
+        sp = sc.sprekers[s]
+        d = None
+        if sp.mond_p is not None and sp.mond_p < 1.0:
+            d = pra.directivities.CardioidFamily(
+                orientation=pra.directivities.DirectionVector(azimuth=sp.richting_graden, colatitude=90, degrees=True),
+                p=sp.mond_p)
+        room.add_source(sp.positie, directivity=d)
     mics = list(sc.microfoons)
     dirs = []
     for m in mics:

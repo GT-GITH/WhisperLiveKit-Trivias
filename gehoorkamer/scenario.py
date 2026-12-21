@@ -30,7 +30,8 @@ MIC_TYPES = ("omni", "cardioide", "dasspeld")
 class Spreker:
     positie: List[float]                 # mond, meter
     niveau_db: float = 0.0               # spreekvolume t.o.v. de bron
-    richting_graden: float = 0.0         # kijkrichting (azimut), voor latere richtingsgevoeligheid van de mond
+    richting_graden: float = 0.0         # kijkrichting (azimut)
+    mond_p: Optional[float] = None       # richtingsgevoeligheid van de mond (cardioïde familie: 1 = omni, 0,5 = cardioïde); None = omni
 
 
 @dataclass
@@ -173,3 +174,59 @@ def standaardopstelling(id_: str, zaad: int = 20261221, rollen=("medewerker", "a
             m.versterking_db = round(float(rng.normal(0, versterking_sd_db)), 2)
     return Scenario(id_, zaad, modus, kamer={"afmetingen": [5.0, 4.0, 2.8], "rt60_s": rt60_s, "max_orde": 10},
                     sprekers=sprekers, microfoons=mics, ruis=[Ruis("roze", snr_db)])
+
+
+def tafelopstelling(id_: str, zaad: int = 20261221, rollen=("A", "B", "C", "D"), breedte_m: float = 1.2,
+                    zitafstand_m: float = 0.9, rt60_s: float = 0.4, snr_db: float = 30.0, dasspeld_m: float = 0.25,
+                    dasspeld_sd_m: float = 0.05, versterking_sd_db: float = 0.0, mond_p: Optional[float] = 0.7,
+                    kamer=(6.0, 5.0, 2.8)) -> Scenario:
+    """Rechthoekige tafel zoals bij AMI: de helft van de sprekers aan de ene lange kant, de rest tegenover.
+    `breedte_m` = afstand tussen de monden aan weerszijden, `zitafstand_m` = afstand tussen buren aan één kant.
+    Ieder kijkt naar het midden van de tafel. Dasspeld: gemiddeld `dasspeld_m` onder de mond, per persoon
+    willekeurig verschoven (sd `dasspeld_sd_m` verticaal en zijwaarts): mensen dragen hem verschillend."""
+    import math
+    import numpy as _np
+    rng = _np.random.default_rng(zaad + 3)
+    cx, cy = kamer[0] / 2, kamer[1] / 2
+    n1 = (len(rollen) + 1) // 2
+    sprekers, mics = {}, {}
+    for i, rol in enumerate(rollen):
+        kant, k, nk = (0, i, n1) if i < n1 else (1, i - n1, len(rollen) - n1)
+        x = cx + (k - (nk - 1) / 2) * zitafstand_m
+        y = cy + (-breedte_m / 2 if kant == 0 else breedte_m / 2)
+        kijk = math.degrees(math.atan2(cy - y, cx - x))
+        sprekers[rol] = Spreker([round(x, 3), round(y, 3), 1.2], 0.0, round(kijk, 1), mond_p)
+        dz = dasspeld_m + float(rng.normal(0, dasspeld_sd_m))
+        zij = float(rng.normal(0, dasspeld_sd_m))
+        r = math.radians(kijk)
+        mics[f"mic_{rol}"] = Microfoon(rol, [round(x + 0.06 * math.cos(r) - zij * math.sin(r), 3),
+                                             round(y + 0.06 * math.sin(r) + zij * math.cos(r), 3),
+                                             round(1.2 - max(0.1, dz), 3)], "dasspeld", round(kijk, 1))
+    if versterking_sd_db:
+        for m in mics.values():
+            m.versterking_db = round(float(rng.normal(0, versterking_sd_db)), 2)
+    return Scenario(id_, zaad, "fysiek", kamer={"afmetingen": list(kamer), "rt60_s": rt60_s, "max_orde": 10},
+                    sprekers=sprekers, microfoons=mics, ruis=[Ruis("roze", snr_db)])
+
+
+def beweging(sc: Scenario, duur_s: float, interval_s: float = 20.0, positie_sd_m: float = 0.05,
+             hoofd_sd_graden: float = 20.0) -> Scenario:
+    """Kleine bewegingen: om de ±`interval_s` verschuift elke spreker een beetje (lichaam + dasspeld samen) en
+    draait het hoofd (kijkrichting; de dasspeld draait niet mee). Rond de oorspronkelijke houding, niet cumulatief."""
+    import numpy as _np
+    rng = _np.random.default_rng(sc.zaad + 11)
+    t = float(rng.uniform(0.3, 1.0) * interval_s)
+    while t < duur_s - 1.0:
+        for rol, sp in sc.sprekers.items():
+            dx, dy = (float(v) for v in rng.normal(0, positie_sd_m, 2))
+            sc.wijzigingen.append(Wijziging(round(t, 3), f"sprekers.{rol}.positie",
+                                            [round(sp.positie[0] + dx, 3), round(sp.positie[1] + dy, 3), sp.positie[2]]))
+            sc.wijzigingen.append(Wijziging(round(t, 3), f"sprekers.{rol}.richting_graden",
+                                            round(sp.richting_graden + float(rng.normal(0, hoofd_sd_graden)), 1)))
+            for mn, mic in sc.microfoons.items():
+                if mic.spreker == rol:
+                    sc.wijzigingen.append(Wijziging(round(t, 3), f"microfoons.{mn}.positie",
+                                                    [round(mic.positie[0] + dx, 3), round(mic.positie[1] + dy, 3),
+                                                     mic.positie[2]]))
+        t += float(rng.uniform(0.5, 1.5) * interval_s)
+    return sc
