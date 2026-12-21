@@ -2107,6 +2107,41 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   opacity: 0.78;
 }
 
+/* Tijdlijn op de banen: pauze (grijs vlak), ontbrekende audio (rood gearceerd), nog niet
+   gestart/gestopt (licht). Opgenomen stilte = baan zonder blokje. */
+.playback-timeline-vak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  pointer-events: auto;
+}
+.playback-timeline-vak.vak-pauze { background: rgba(110, 110, 110, 0.28); }
+.playback-timeline-vak.vak-ontbreekt,
+.playback-timeline-vak.vak-opname_onderbroken,
+.playback-timeline-vak.vak-gestopt_en_hervat {
+  background: repeating-linear-gradient(45deg, rgba(180, 40, 40, 0.45) 0 3px, transparent 3px 6px);
+}
+.playback-timeline-vak.vak-onbekend { outline: 1px dashed rgba(180, 40, 40, 0.8); }
+.playback-timeline-vak.vak-nog_niet_gestart,
+.playback-timeline-vak.vak-gestopt { background: rgba(110, 110, 110, 0.10); }
+.playback-tijd-melding {
+  margin-top: 6px;
+  font-size: 0.85em;
+  color: #7a2e00;
+}
+.seg-time-onbekend { color: #7a2e00; }
+.tijdlijn-markering {
+  margin: 6px 0;
+  padding: 4px 10px;
+  font-size: 0.85em;
+  font-style: italic;
+  color: #444;
+  border-left: 3px solid rgba(110, 110, 110, 0.5);
+  background: rgba(110, 110, 110, 0.08);
+}
+.tijdlijn-markering:not(.markering-pauze) { border-left-color: rgba(180, 40, 40, 0.7); }
+
 .playback-timeline-segment.seg-playing {
   opacity: 1;
   outline: 2px solid var(--accent-strong);

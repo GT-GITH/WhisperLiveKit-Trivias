@@ -1,4 +1,5 @@
 import importlib.resources as resources
+import json
 import logging
 
 logger = logging.getLogger(__name__)
@@ -17,6 +18,14 @@ def get_web_interface_html():
     except Exception as e:
         logger.error(f"Error loading web interface HTML: {e}")
         return "<html><body><h1>Error loading interface</h1></body></html>"
+
+
+def _js_tekst(code: str) -> str:
+    """Broncode als JS-stringliteral (JSON), zodat backticks of ${ in de code -- ook in
+    commentaar -- de pagina niet breken (eerder: template-literal, brak op `nr` in commentaar).
+    </ en U+2028/2029 ontsnapt: veilig binnen <script>."""
+    return (json.dumps(code).replace("</", "<\\/")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
 def get_inline_ui_html():
@@ -56,18 +65,18 @@ def get_inline_ui_html():
         # 2) JS aanpassen zodat pcm_worklet.js en recorder_worker.js inline blobs worden
         js_content = js_content.replace(
             'await audioContext.audioWorklet.addModule("/web/pcm_worklet.js");',
-            'const workletBlob = new Blob([`'
-            + worklet_code
-            + '`], { type: "application/javascript" });\n'
+            'const workletBlob = new Blob(['
+            + _js_tekst(worklet_code)
+            + '], { type: "application/javascript" });\n'
             'const workletUrl = URL.createObjectURL(workletBlob);\n'
             "await audioContext.audioWorklet.addModule(workletUrl);",
         )
 
         js_content = js_content.replace(
             'recorderWorker = new Worker("/web/recorder_worker.js");',
-            'const workerBlob = new Blob([`'
-            + worker_code
-            + '`], { type: "application/javascript" });\n'
+            'const workerBlob = new Blob(['
+            + _js_tekst(worker_code)
+            + '], { type: "application/javascript" });\n'
             'const workerUrl = URL.createObjectURL(workerBlob);\n'
             "recorderWorker = new Worker(workerUrl);",
         )

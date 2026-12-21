@@ -115,6 +115,8 @@ def _duur_tekst(ms: Optional[float]) -> str:
     if ms is None:
         return "duur onbekend"
     sec = ms / 1000.0
+    if sec < 1:
+        return f"{round(ms)} ms"
     if sec < 60:
         return f"{sec:.1f} s" if sec < 10 else f"{round(sec)} s"
     return f"{int(sec // 60)} min {int(round(sec % 60))} s"

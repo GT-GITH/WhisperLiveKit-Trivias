@@ -418,6 +418,12 @@ let playbackActiveChannels = new Set(); // welke channel_id's momenteel getoond 
 // kanalen (/audio-mix), niet één kanaal: elke rol heeft een eigen WAV, en één
 // kanaal afspelen gaf stilte zodra die spreker zweeg.
 let playbackDurationMs = 0;
+// Tijdlijn van de geladen sessie (server: transcript.tijdlijn). In het terugluisterscherm staan
+// regels, banen, speler en meelezen op SESSIEtijd (pauzes en onderbrekingen tellen mee); een
+// regel houdt zijn KANAALtijd (k_start_ms/k_end_ms) voor het fragment uit de eigen WAV en voor
+// correcties. Zie docs/API.md "Tijdlijn".
+let playbackTijdlijn = null;
+let playbackVerversVerouderd = null; // definitief transcript gemaakt met andere naden dan de tijdlijn nu geeft
 let playbackAudioLoaded = false;
 let playbackAudioSliceStartMs = 0;
 
@@ -1900,12 +1906,18 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     const channelId = item.channelId || playbackChannelId || "default";
     const sessionId = currentSessionId || "";
 
+    const kAttr = Number.isFinite(item?.k_start_ms)
+      ? ` data-k-start-ms="${item.k_start_ms}" data-k-end-ms="${item.k_end_ms}"` : "";
     const audioAttr = startMs >= 0
-      ? ` data-start-ms="${startMs}" data-end-ms="${endMs}" data-session="${escapeHtml(sessionId)}" data-channel="${escapeHtml(channelId)}"`
+      ? ` data-start-ms="${startMs}" data-end-ms="${endMs}"${kAttr} data-session="${escapeHtml(sessionId)}" data-channel="${escapeHtml(channelId)}"`
       : "";
 
-    const timeLabel = (startMs > 0 || item?.start_ms === 0)
-      ? `<span class="seg-time">[${formatMs(startMs)}]</span> ` : "";
+    const onzTitel = Number.isFinite(item?.tijd_onzekerheid_ms)
+      ? ` title="Tijd ±${Math.round(item.tijd_onzekerheid_ms)} ms"` : "";
+    const timeLabel = item?.tijd_onbekend
+      ? `<span class="seg-time seg-time-onbekend" title="Dit stuk opname heeft geen bekende plek in de tijd; het staat na het vorige stuk van deze spreker">[tijd onbekend]</span> `
+      : (startMs > 0 || item?.start_ms === 0)
+        ? `<span class="seg-time"${onzTitel}>[${item?.tijd_ca ? "ca. " : ""}${formatMs(startMs)}]</span> ` : "";
 
     const roleId    = channelIdToRoleId(channelId);
     const roleColor = getRoleColor(roleId);
@@ -2381,6 +2393,7 @@ async function loadSessionTranscript(sessionId) {
     playbackVaststelling = data.vaststelling || {};
     playbackUnmatchedCorrections = data.unmatched_corrections || [];
     playbackRefreshStatus = data.refresh_status || null;
+    playbackVerversVerouderd = data.ververs_verouderd || null;
     tolkStand = null;
     laadTolkStand(currentSessionId);
 
@@ -2388,6 +2401,8 @@ async function loadSessionTranscript(sessionId) {
     playbackLineById    = new Map();
     playbackSentenceMap = new Map();
     lastUnconfirmedMs = -1;
+    playbackTijdlijn = data.tijdlijn || null;
+    playbackPauzeGemeld = null;
 
     for (const seg of (data.segments || [])) {
       const id = seg.id;
@@ -2399,18 +2414,18 @@ async function loadSessionTranscript(sessionId) {
         if (!playbackSentenceMap.has(parentId)) {
           playbackSentenceMap.set(parentId, []);
           if (!playbackLineById.has(parentId)) {
-            const parent = { id: parentId, text: "", text_batch: null, state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId };
+            const parent = { id: parentId, text: "", text_batch: null, state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId };
             playbackLines.push(parent);
             playbackLineById.set(parentId, parent);
           }
         }
         playbackSentenceMap.get(parentId).push({
           id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null,
-          state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId,
+          state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId,
           ...correctionFields(seg),
         });
       } else {
-        const line = { id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null, state: "FINAL", start_ms: seg.start_ms || 0, end_ms: seg.end_ms || 0, speaker: -1, channelId, ...correctionFields(seg) };
+        const line = { id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null, state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId, ...correctionFields(seg) };
         playbackLines.push(line);
         playbackLineById.set(id, line);
       }
@@ -2423,6 +2438,7 @@ async function loadSessionTranscript(sessionId) {
     renderPlaybackChannelFilter();
     renderPlaybackFiltered();
     renderPlaybackTimeline();
+    updatePlaybackSkipRegions(); // pauzes overslaan ook als alle kanalen aan staan
     updateRefreshPlaybackButtonUI();
     updateLiveVsPlaybackUI();
     setAsrStatus(`Sessie geladen: ${sessionId.substring(0, 12)}…`);
@@ -2555,6 +2571,21 @@ function renderPlaybackTimeline() {
       block.title = `[${formatMs(startMs)}] ${getRoleLabel(roleId)}`;
       lane.appendChild(block);
     }
+    // Onderbrekingen en pauzes op de baan (ontbrekende audio != pauze != opgenomen stilte;
+    // opgenomen stilte is gewoon baan zonder blokje).
+    for (const v of playbackTijdlijn?.kanalen?.[channelId]?.vakken || []) {
+      if (v.soort === "opgenomen" || !(v.sessie_tot_ms > v.sessie_van_ms)) continue;
+      const vak = document.createElement("div");
+      vak.className = `playback-timeline-vak vak-${v.soort}` + (v.nauwkeurigheid === "onbekend" ? " vak-onbekend" : "");
+      vak.style.left = Math.min(100, (v.sessie_van_ms / durationMs) * 100) + "%";
+      vak.style.width = Math.max(0.3, ((v.sessie_tot_ms - v.sessie_van_ms) / durationMs) * 100) + "%";
+      vak.title = `[${formatMs(v.sessie_van_ms)}] ${tijdasVakTekst(channelId, v)}`;
+      lane.appendChild(vak);
+    }
+    if (playbackTijdlijn?.kanalen?.[channelId]?.tijd_onbekend?.length) {
+      labelEl.textContent += " · deels tijd onbekend";
+      labelEl.title = "Een deel van de opname van dit kanaal heeft geen bekende plek in de tijd; die tekst staat na het vorige stuk van deze spreker, met 'tijd onbekend'.";
+    }
     list.appendChild(lane);
   }
 
@@ -2572,6 +2603,10 @@ function renderPlaybackTimeline() {
       if (!isPlaybackMode || !playbackAudioLoaded) return;
       const absMs = playbackAudioSliceStartMs + player.currentTime * 1000;
       if (skipToNextSpeech(player, absMs)) return;
+      const melding = onderbrekingOp(absMs);
+      const el = document.getElementById("playbackTijdMelding");
+      if (melding) toonAfspeelMelding(melding);
+      else if (el && !el._t && !el.classList.contains("hidden")) toonAfspeelMelding("");
       movePlayheadTo(absMs);
       highlightSegmentAt(absMs);
       if (timeLabelEl && !isScrubbingPlayback) {
@@ -2662,7 +2697,7 @@ function playMixAt(atMs, autoplay = true) {
   playbackAudioLoaded = true;
   playbackAudioSliceStartMs = ms;
   const chParam = channels.map(encodeURIComponent).join(",");
-  player.src = `/audio-mix/${encodeURIComponent(currentSessionId)}?channels=${chParam}&start_ms=${ms}`;
+  player.src = `/audio-mix/${encodeURIComponent(currentSessionId)}?channels=${chParam}&start_ms=${ms}&tijd=sessie`;
   if (autoplay) player.play().catch(() => {});
   movePlayheadTo(ms);
 
@@ -2682,14 +2717,20 @@ async function updatePlaybackSkipRegions() {
     playbackRegionsSessionId = currentSessionId;
   }
   const active = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
-  if (!currentSessionId || active.length === 0 || active.length === playbackChannels.length) {
+  if (!currentSessionId || active.length === 0) {
     playbackSkipRegions = null;
+    return;
+  }
+  if (active.length === playbackChannels.length) {
+    // Iedereen aan: alles speelt door (opgenomen stilte ook), behalve bewuste pauzes van de
+    // sessie -- daar is niets opgenomen; die worden met een melding overgeslagen.
+    playbackSkipRegions = afspeelStukkenZonderPauzes();
     return;
   }
   const missing = active.filter(ch => !playbackSpeechRegions.has(ch));
   if (missing.length) {
     try {
-      const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/speech_regions?channels=${missing.map(encodeURIComponent).join(",")}`);
+      const res = await fetch(`/sessions/${encodeURIComponent(currentSessionId)}/speech_regions?channels=${missing.map(encodeURIComponent).join(",")}&tijd=sessie`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       for (const ch of missing) playbackSpeechRegions.set(ch, (data.regions || {})[ch] || []);
@@ -2702,7 +2743,8 @@ async function updatePlaybackSkipRegions() {
   }
   // Selectie kan intussen veranderd zijn (await): opnieuw bepalen.
   const now = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
-  if (now.length === 0 || now.length === playbackChannels.length) { playbackSkipRegions = null; return; }
+  if (now.length === 0) { playbackSkipRegions = null; return; }
+  if (now.length === playbackChannels.length) { playbackSkipRegions = afspeelStukkenZonderPauzes(); return; }
   const all = now.flatMap(ch => playbackSpeechRegions.get(ch) || [])
     .map(([a, b]) => [Math.max(0, a - SKIP_LEAD_MS), b + SKIP_TAIL_MS])
     .sort((x, y) => x[0] - y[0]);
@@ -2715,20 +2757,101 @@ async function updatePlaybackSkipRegions() {
   playbackSkipRegions = merged;
 }
 
-// Tijdens afspelen in een stilte van de gekozen sprekers: spring naar hun
-// volgende spraakstuk (of stop na het laatste). true = er is gesprongen.
+// Stukken sessietijd buiten de bewuste pauzes, of null als er geen pauzes zijn.
+function afspeelStukkenZonderPauzes() {
+  const pauzes = (playbackTijdlijn?.pauzes || []).filter(p => Number.isFinite(p.sessie_tot_ms));
+  if (!pauzes.length) return null;
+  const eind = getPlaybackDurationMs();
+  const uit = [];
+  let van = 0;
+  for (const p of pauzes) {
+    if (p.sessie_van_ms > van) uit.push([van, p.sessie_van_ms]);
+    van = Math.max(van, p.sessie_tot_ms);
+  }
+  if (van < eind) uit.push([van, eind]);
+  return uit;
+}
+
+let playbackPauzeGemeld = null;
+
+// Tijdens afspelen in een stilte van de gekozen sprekers (of in een pauze): spring naar het
+// volgende stuk (of stop na het laatste). true = er is gesprongen.
 function skipToNextSpeech(player, absMs) {
   if (!playbackSkipRegions || player.paused) return false;
   if (playbackSkipping) return true;
   const regions = playbackSkipRegions;
   if (regions.some(([a, b]) => absMs >= a && absMs < b)) return false;
   const next = regions.find(([a]) => a > absMs);
+  const pauze = (playbackTijdlijn?.pauzes || []).find(p => absMs >= p.sessie_van_ms - 1000
+    && absMs < (p.sessie_tot_ms ?? Infinity));
+  if (pauze && playbackPauzeGemeld !== pauze) {
+    playbackPauzeGemeld = pauze;
+    toonAfspeelMelding(`Pauze overgeslagen (${duurTekst(pauze.sessie_tot_ms - pauze.sessie_van_ms)}): `
+      + "bewust onderbroken, er is niets opgenomen.", 6000);
+  }
   if (!next) {
     player.pause();
     return true;
   }
   seekMixTo(player, next[0]);
   return true;
+}
+
+function duurTekst(ms) {
+  if (!Number.isFinite(ms)) return "duur onbekend";
+  const s = ms / 1000;
+  if (s < 1) return `${Math.round(ms)} ms`;
+  if (s < 60) return s < 10 ? `${s.toFixed(1).replace(".", ",")} s` : `${Math.round(s)} s`;
+  return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+}
+
+const TIJDAS_SOORT = {
+  pauze: "Pauze: bewust onderbroken, niet opgenomen",
+  ontbreekt: "Audio ontbreekt (storing of verbinding weg)",
+  opname_onderbroken: "Opname onderbroken",
+  gestopt_en_hervat: "Opname gestopt en later hervat",
+  nog_niet_gestart: "Nog niet gestart",
+  gestopt: "Gestopt",
+};
+const NAUWKEURIGHEID = { exact: "exact", berekend: "berekend", systeemklok: "ca., systeemklok", onbekend: "duur onbekend" };
+
+function tijdasVakTekst(ch, v) {
+  const wat = TIJDAS_SOORT[v.soort] || v.soort;
+  const duur = v.nauwkeurigheid === "onbekend" ? "duur onbekend" : duurTekst(v.duur_ms ?? (v.sessie_tot_ms - v.sessie_van_ms));
+  return `${getRoleLabel(channelIdToRoleId(ch))} · ${wat} · ${duur}`
+    + (v.nauwkeurigheid && v.nauwkeurigheid !== "onbekend" ? ` (${NAUWKEURIGHEID[v.nauwkeurigheid] || v.nauwkeurigheid})` : "");
+}
+
+// Melding onder de speler: waar een getoond kanaal geen audio heeft, hoort men stilte -- dat
+// is geen opgenomen stilte maar een onderbreking; dat staat er dan bij.
+function toonAfspeelMelding(tekst, ms = 0) {
+  let el = document.getElementById("playbackTijdMelding");
+  const wrap = document.getElementById("playbackTimeline");
+  if (!el && wrap) {
+    el = document.createElement("div");
+    el.id = "playbackTijdMelding";
+    el.className = "playback-tijd-melding hidden";
+    el.setAttribute("role", "status");
+    wrap.appendChild(el);
+  }
+  if (!el) return;
+  clearTimeout(el._t);
+  el.textContent = tekst || "";
+  el.classList.toggle("hidden", !tekst);
+  if (tekst && ms) el._t = setTimeout(() => el.classList.add("hidden"), ms);
+}
+
+function onderbrekingOp(absMs) {
+  const kanalen = playbackTijdlijn?.kanalen || {};
+  const actief = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
+  const hier = [];
+  for (const ch of actief) {
+    for (const v of kanalen[ch]?.vakken || []) {
+      if (v.soort === "opgenomen" || v.soort === "pauze" || v.soort === "nog_niet_gestart" || v.soort === "gestopt") continue;
+      if (absMs >= v.sessie_van_ms && absMs < v.sessie_tot_ms) hier.push(tijdasVakTekst(ch, v));
+    }
+  }
+  return hier.length ? `U hoort stilte: ${hier.join("; ")}.` : "";
 }
 
 // Binnen de geladen slice en al gebufferd: gewoon verspringen; anders vanaf dat
@@ -2744,7 +2867,14 @@ function seekMixTo(player, ms) {
   const done = () => { playbackSkipping = false; };
   setTimeout(done, 3000); // vangnet als de speler geen seeked/playing meldt
   if (rel >= 0 && inBuffer) {
-    player.addEventListener("seeked", done, { once: true });
+    // Zonder HTTP Range lukt verspringen niet altijd (de speler begint dan weer vooraan):
+    // controleren, en anders vanaf dat moment opnieuw laden.
+    player.addEventListener("seeked", () => {
+      if (Math.abs(player.currentTime - rel) > 0.5) {
+        player.addEventListener("playing", done, { once: true });
+        playMixAt(ms);
+      } else done();
+    }, { once: true });
     player.currentTime = rel;
   } else {
     player.addEventListener("playing", done, { once: true });
@@ -2878,7 +3008,50 @@ function renderPlaybackFiltered() {
     .flat();
 
   if (liveTranscriptDiv) renderTranscript(renderLines, "", "", "active_transcription");
+  plaatsTijdlijnMarkeringen(renderLines);
   plaatsSignaleringen();
+}
+
+// Pauzes en onderbrekingen als eigen regel op hun plek in het transcript (sessietijd), los van
+// de sprekersregels: een pauze geldt voor de hele sessie, een onderbreking per kanaal (gelijke
+// onderbrekingen van meerdere kanalen op één regel). Opgenomen stilte krijgt geen regel.
+function plaatsTijdlijnMarkeringen(lines) {
+  if (!liveTranscriptDiv) return;
+  liveTranscriptDiv.querySelectorAll(".tijdlijn-markering").forEach(e => e.remove());
+  const tl = playbackTijdlijn;
+  if (!isPlaybackMode || !tl || tl.zonder_logboek) return;
+  const actief = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
+  if (!actief.length) return;
+  const items = [];
+  for (const p of tl.pauzes || []) {
+    items.push({ ms: p.sessie_van_ms, soort: "pauze",
+      tekst: `Pauze · ${duurTekst(p.sessie_tot_ms - p.sessie_van_ms)} (${formatMs(p.sessie_van_ms)}–${Number.isFinite(p.sessie_tot_ms) ? formatMs(p.sessie_tot_ms) : "?"}) · bewust onderbroken, niet opgenomen` });
+  }
+  const perSoort = new Map();
+  for (const ch of actief) {
+    for (const v of tl.kanalen?.[ch]?.vakken || []) {
+      if (v.soort === "opgenomen" || v.soort === "pauze") continue;
+      if (v.soort === "nog_niet_gestart" && (v.duur_ms ?? 0) < 1000) continue;
+      // al een regel van de server voor deze onderbreking ("[opname onderbroken]")?
+      if (lines.some(l => l.channelId === ch && String(l.id).startsWith("gap_") && Math.abs(l.start_ms - v.sessie_van_ms) < 50)) continue;
+      const sleutel = `${v.soort}|${Math.round(v.sessie_van_ms / 1000)}|${Math.round((v.sessie_tot_ms - v.sessie_van_ms) / 1000)}`;
+      if (!perSoort.has(sleutel)) perSoort.set(sleutel, { ms: v.sessie_van_ms, v, rollen: [] });
+      perSoort.get(sleutel).rollen.push(getRoleLabel(channelIdToRoleId(ch)));
+    }
+  }
+  for (const { ms, v, rollen } of perSoort.values()) {
+    const tekst = tijdasVakTekst(actief[0], v).split(" · ").slice(1).join(" · ");
+    items.push({ ms, soort: v.soort, tekst: `${rollen.join(", ")} · ${tekst} (${formatMs(v.sessie_van_ms)}–${formatMs(v.sessie_tot_ms)})` });
+  }
+  const segs = [...liveTranscriptDiv.querySelectorAll(".seg[data-start-ms]")];
+  for (const it of items.sort((a, b) => a.ms - b.ms)) {
+    const div = document.createElement("div");
+    div.className = `tijdlijn-markering markering-${it.soort}`;
+    div.setAttribute("role", "note");
+    div.textContent = it.tekst;
+    const na = segs.find(e => +e.dataset.startMs >= it.ms);
+    if (na) na.before(div); else (segs[segs.length - 1] || liveTranscriptDiv.lastElementChild)?.after(div);
+  }
 }
 
 // === Klik op segment tijdens LIVE opnemen → losse clip terugluisteren ===
@@ -2993,6 +3166,8 @@ if (liveTranscriptDiv) {
     if (!seg) return;
     const startMs = parseInt(seg.dataset.startMs || "0", 10);
     const endMs   = parseInt(seg.dataset.endMs   || "0", 10);
+    const kStartMs = parseInt(seg.dataset.kStartMs ?? seg.dataset.startMs ?? "0", 10);
+    const kEndMs   = parseInt(seg.dataset.kEndMs ?? seg.dataset.endMs ?? "0", 10);
     const session = seg.dataset.session;
     const channel = seg.dataset.channel;
     if (!session) return;
@@ -3008,7 +3183,7 @@ if (liveTranscriptDiv) {
 
     // Buiten playback-mode (live opnemen, of een net-gestopte sessie die nog
     // niet als opgeslagen sessie geladen is): losse clip-speler, zie hierboven.
-    playLiveSegmentAt(session, channel, startMs, endMs, seg);
+    playLiveSegmentAt(session, channel, kStartMs, kEndMs, seg); // eigen WAV: kanaaltijd
   });
 }
 
@@ -3280,6 +3455,22 @@ loadLandingData();
 // Vaststellen = versie N, bevroren met hashes; heropenen met verplichte reden.
 // Alleen de hoormedewerker; de server dwingt alles af, de UI verbergt alleen knoppen.
 
+// Tijd van een regel in het terugluisterscherm: start_ms/end_ms = sessietijd (volgorde, label,
+// banen, meelezen), k_start_ms/k_end_ms = kanaaltijd (fragment uit de eigen WAV). Zonder
+// tijdlijn (oude opname) zijn ze gelijk.
+function tijdVelden(seg) {
+  const k0 = seg.start_ms || 0, k1 = seg.end_ms || 0;
+  const s0 = Number.isFinite(seg.sessie_start_ms) ? seg.sessie_start_ms : k0;
+  const s1 = Number.isFinite(seg.sessie_end_ms) ? seg.sessie_end_ms : k1;
+  return {
+    start_ms: Math.round(s0), end_ms: Math.round(s1), k_start_ms: k0, k_end_ms: k1,
+    tijd_onbekend: !!seg.tijd_onbekend,
+    // 'ca.' bij een onzekerheid van een seconde of meer, of alleen de systeemklok
+    tijd_ca: (seg.tijd_onzekerheid_ms || 0) >= 1000 || seg.tijd_bron === "systeemklok",
+    tijd_onzekerheid_ms: seg.tijd_onzekerheid_ms ?? null,
+  };
+}
+
 function correctionFields(seg) {
   const c = seg.correction || null;
   return {
@@ -3425,8 +3616,10 @@ function openSegmentEditor(segEl) {
     if (editorFragmentAudio && !editorFragmentAudio.paused) { stopEditorFragment(); return; }
     stopEditorFragment();
     document.getElementById("playbackAudioPlayer")?.pause();
-    const startMs = Math.max(0, (line.start_ms || 0) - FRAGMENT_MARGIN_MS);
-    const endMs = (line.end_ms || line.start_ms || 0) + FRAGMENT_MARGIN_MS;
+    // fragment uit de eigen WAV: kanaaltijd
+    const k0 = line.k_start_ms ?? line.start_ms ?? 0, k1 = line.k_end_ms ?? line.end_ms ?? k0;
+    const startMs = Math.max(0, k0 - FRAGMENT_MARGIN_MS);
+    const endMs = (k1 || k0) + FRAGMENT_MARGIN_MS;
     const audio = new Audio(`/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${startMs}&end_ms=${endMs}`);
     editorFragmentAudio = audio;
     editorFragmentButton = listenBtn;
@@ -3555,6 +3748,9 @@ function renderVaststellingBar() {
   }
   const conflicts = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l])
     .filter(l => l.correction?.status === "conflict").length + (playbackUnmatchedCorrections || []).length;
+  if (playbackVerversVerouderd && vs.status !== "vastgesteld") {
+    statusEl.innerHTML += ` · <span class="vaststelling-pill heropend" title="${escapeHtml(playbackVerversVerouderd)}">Transcript verouderd: opnieuw Ververs</span>`;
+  }
   const cEl = document.getElementById("vaststellingConflicts");
   cEl.textContent = conflicts ? `${conflicts} correctie(s) met conflict` : "";
   cEl.classList.toggle("hidden", !conflicts);
@@ -3667,6 +3863,7 @@ document.getElementById("verifyButton")?.addEventListener("click", verifyClicked
 const TOLK_VEROUDERD = {
   aangevuld: "Verouderd: na deze vergelijking is er tekst bijgekomen.",
   gewijzigd: "Verouderd: na deze vergelijking is het transcript gewijzigd.",
+  tijdlijn: "Verouderd: de tijdlijn (volgorde van de beurten) is veranderd sinds deze vergelijking.",
   onbekend: "Niet vast te stellen of deze vergelijking nog bij de huidige tekst hoort.",
 };
 
@@ -3701,6 +3898,8 @@ function renderTolkStatus() {
     tekst = n === 0 ? "Vertaling vergeleken: niets gevonden"
       : `Vertaling vergeleken: ${n} ${n === 1 ? "signalering" : "signaleringen"}${alsnog ? ` (${alsnog} alsnog vertaald)` : ""}`;
     if (tolkNietInBeeld) tekst += ` · ${tolkNietInBeeld} niet in beeld`;
+    if (st.weggelaten_tijd_onbekend) tekst += ` · ${st.weggelaten_tijd_onbekend} stuk(ken) zonder bekende tijd niet vergeleken`;
+    if (st.volgorde_onzeker) tekst += ` · volgorde ${st.volgorde_onzeker}× niet zeker`;
     if (st.verouderd) tekst += " · verouderd";
   } else if (st.status === "mislukt") tekst = "Vertaling vergelijken mislukt";
   else if (st.status === "afgebroken") tekst = "Vertaling vergelijken afgebroken";
@@ -3740,7 +3939,9 @@ function tolkStatusClicked() {
 // Eén signalering, gelijk in het transcript en in de lijst met alle vergelijkingen.
 function tolkSignalering(m, st, sid) {
   const knop = (f, wie) => f ? `<button type="button" class="refresh-button button-secondary tolk-play"
-      data-ch="${escapeHtml(f.channel_id)}" data-start="${f.start_ms}" data-end="${f.end_ms}">▶ ${escapeHtml(wie)} ${formatMs(f.start_ms || 0)}</button>` : "";
+      data-ch="${escapeHtml(f.channel_id)}" data-start="${f.start_ms}" data-end="${f.end_ms}">▶ ${escapeHtml(wie)} ${fragTijd(f)}</button>` : "";
+  // label op sessietijd (zoals het transcript); het fragment zelf komt op kanaaltijd uit de WAV
+  const fragTijd = f => `${(f.onz_ms || 0) >= 1000 ? "ca. " : ""}${formatMs(Number.isFinite(f.sessie_ms) ? f.sessie_ms : (f.start_ms || 0))}`;
   const rolVan = f => f ? getRoleLabel(channelIdToRoleId(f.channel_id)) : "";
   const weg = m.soort === "weglating";
   const titel = weg ? "Niet teruggevonden in de vertaling"
@@ -3753,7 +3954,9 @@ function tolkSignalering(m, st, sid) {
       ${st.verouderd ? `<div class="tolk-verouderd">${TOLK_VEROUDERD[st.verouderd] || TOLK_VEROUDERD.onbekend}</div>` : ""}
       <div>${kop}</div>
       ${m.uitleg ? `<div class="meta">Strekking (taalmodel, ter oriëntatie): ${escapeHtml(m.uitleg)}</div>` : ""}
-      ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${formatMs(m.alsnog.start_ms || 0)}.</div>` : ""}
+      ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${fragTijd(m.alsnog)}.</div>` : ""}
+      ${m.alsnog_onzeker ? `<div class="meta">Het taalmodel noemt een tolkbeurt van ${fragTijd(m.alsnog_onzeker)} waarin dit terugkomt, maar de volgorde in de tijd staat niet vast; daarom niet als "alsnog vertaald" geteld. Luister zelf.</div>` : ""}
+      ${m.volgorde_onzeker ? `<div class="meta">Let op: de volgorde van deze beurt t.o.v. de vorige staat niet vast (tijd onzeker); welke beurt hier vertaald wordt, is niet zeker.</div>` : ""}
       ${m.beurt_onbekend ? `<div class="meta">Het taalmodel noemt hier een beurt die geen vertaling is; luister zelf.</div>` : ""}
       <div class="tolk-knoppen">${knop(m.spreker, rolVan(m.spreker))}${knop(m.tolk, rolVan(m.tolk))}${m.alsnog ? knop(m.alsnog, "Alsnog " + rolVan(m.alsnog).toLowerCase()) : ""}</div>
       <div class="meta tolk-herkomst">Vertaalvergelijking · ${tolkHerkomst(st)}</div>`;
@@ -3802,8 +4005,9 @@ function plaatsSignaleringen() {
     const segs = [...liveTranscriptDiv.querySelectorAll(".seg-clickable[data-channel]")];
     for (const m of st.meldingen) {
       const t = m.tolk;
+      const kStart = e => +(e.dataset.kStartMs ?? e.dataset.startMs);
       const inBeurt = t ? segs.filter(e => e.dataset.channel === t.channel_id
-        && +e.dataset.startMs >= t.start_ms - 50 && +e.dataset.startMs <= t.end_ms) : [];
+        && kStart(e) >= t.start_ms - 50 && kStart(e) <= t.end_ms) : [];
       let anker = inBeurt[inBeurt.length - 1];
       // Kanaal verborgen of beurt niet (meer) in beeld: tellen en melden, nooit stil weglaten.
       if (!anker) { tolkNietInBeeld++; continue; }

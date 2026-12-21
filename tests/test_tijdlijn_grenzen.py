@@ -168,9 +168,55 @@ def test_tijdas_sluitend():
     print("OK   tijdas zonder gaten of overlap (pauze + storing + verversen)")
 
 
+def test_echte_browser_gebroken_ankernummer():
+    """Logboek uit Chromium (browserproef F3, toongenerator, geen spraak): ankers dragen een
+    gebroken opnamenummer (48 -> 16 kHz: 42,67 per blok). Eerder werd de breukgrens naar
+    beneden afgerond en kreeg het stuk na de pauze de lijn van vóór de pauze: de pauze van
+    12,9 s verdween uit de sessietijd."""
+    import json
+    regels = [json.loads(r) for r in
+              (Path(__file__).resolve().parent / "fixtures" / "tijdlijn_chromium_pauze.jsonl").read_text("utf-8").splitlines()]
+    tl = TJ.bereken(regels, {"employee": 1232434, "interpreter": 1197960}, [])
+    for ch in ("employee", "interpreter"):
+        p = [o for o in tl["kanalen"][ch]["onderbrekingen"] if o["soort"] == "pauze"]
+        assert len(p) == 1 and 12800 < p[0]["duur_ms"] < 13000, (ch, p)
+        st = tl["kanalen"][ch]["stukken"]
+        na = next(x for x in st if x["kanaal_van_ms"] >= 12000)
+        assert abs(na["sessie_van_ms"] - p[0]["sessie_tot_ms"]) < 0.2 and na["sessie_van_ms"] > 25000, na
+        # elk stuk even lang in kanaal- als in sessietijd (geen verborgen rek)
+        for x in st:
+            assert abs((x["sessie_tot_ms"] - x["sessie_van_ms"]) - (x["kanaal_tot_ms"] - x["kanaal_van_ms"])) < 5, x
+        v = TJ.tijdas(tl, ch)["vakken"]
+        for x, y in zip(v[:-1], v[1:]):
+            assert abs(x["sessie_tot_ms"] - y["sessie_van_ms"]) <= 0.2, (ch, x, y)
+    print("OK   echte browser: gebroken ankernummer, pauze van 12,9 s in de sessietijd")
+
+
+def test_echte_browser_pauze_per_kanaal_en_verversen():
+    """Chromium (browserproef F3): start, pauze 10 s, verbinding tolk 1 s weg (nagestuurd),
+    pagina ververst, na 45 s Doorgaan, Stop. Elk kanaal meldt de pauze zelf, een fractie van
+    een ms uit elkaar; eerder bleef dan het eerste pauzevenster open en heette de opstart-
+    hapering na het verversen "pauze"."""
+    import json
+    regels = [json.loads(r) for r in
+              (Path(__file__).resolve().parent / "fixtures" / "tijdlijn_chromium_verversen.jsonl").read_text("utf-8").splitlines()]
+    tl = TJ.bereken(regels, {"employee": 813370, "interpreter": 813328}, [])
+    for ch in ("employee", "interpreter"):
+        soorten = [(v["soort"], v["sessie_van_ms"], v["sessie_tot_ms"]) for v in TJ.tijdas(tl, ch)["vakken"]]
+        pauzes = [x for x in soorten if x[0] == "pauze"]
+        assert len(pauzes) == 1 and 9900 < pauzes[0][2] - pauzes[0][1] < 10200, (ch, soorten)
+        weg = [x for x in soorten if x[0] == "gestopt_en_hervat"]
+        assert len(weg) == 1 and 44000 < weg[0][2] - weg[0][1] < 46000, (ch, soorten)
+        # verbinding 1 s weg en nagestuurd: geen ontbrekende audio
+        assert not [x for x in soorten if x[0] == "ontbreekt"], soorten
+    print("OK   echte browser: pauze per kanaal, verversen = gestopt en hervat, nasturen zonder verlies")
+
+
 if __name__ == "__main__":
     test_voorbeeld_opdracht()
     test_storing_exact()
     test_pauze()
     test_reekswissel()
     test_tijdas_sluitend()
+    test_echte_browser_gebroken_ankernummer()
+    test_echte_browser_pauze_per_kanaal_en_verversen()

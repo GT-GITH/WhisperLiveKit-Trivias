@@ -21,6 +21,7 @@ Aannames die nog fysiek gevalideerd moeten worden (fase F4) staan als constanten
 from __future__ import annotations
 
 import bisect
+import math
 import hashlib
 import json
 import statistics
@@ -280,7 +281,10 @@ def bereken(regels: List[Dict[str, Any]], wav_samples: Dict[str, int],
         if not delen:
             return None, "onbekend"
         begins = [d[0] for d in delen]
-        k = (bisect.bisect_right(begins, nr) if rechts else bisect.bisect_left(begins, nr)) - 1
+        # Een deel begint bij het ankernummer n0, dat gebroken kan zijn (browser 48 -> 16 kHz:
+        # 42,67 per blok). Begin van een stuk (rechts): het deel met n0 <= nr. Einde van een
+        # stuk (exclusief): het deel van het laatste sample, nr - 1.
+        k = (bisect.bisect_right(begins, nr) if rechts else bisect.bisect_right(begins, nr - 1)) - 1
         k = max(k, 0)
         return delen[k][1], delen[k][2]
 
@@ -298,7 +302,8 @@ def bereken(regels: List[Dict[str, Any]], wav_samples: Dict[str, int],
             n_a, n_b = s["nr"], s["nr"] + (eind_wav - s["wav"])
             breuken = sorted({float(d[0]) for d in reeks_lijn.get((ch, s["reeks"]), [])
                               if n_a < d[0] < n_b})
-            grenzen = [n_a] + [int(round(b)) for b in breuken] + [n_b]
+            # eerste hele sample van het nieuwe deel: naar boven afronden (anker kan gebroken zijn)
+            grenzen = [n_a] + [int(math.ceil(b - 1e-9)) for b in breuken] + [n_b]
             for x, y in zip(grenzen[:-1], grenzen[1:]):
                 if y <= x:
                     continue
@@ -327,17 +332,15 @@ def bereken(regels: List[Dict[str, Any]], wav_samples: Dict[str, int],
         brug = pagina_naar_hoofd(p.get("pagina_id"))
         pauze_lijst.append({"fase": p.get("fase"),
                             "sessie_ms": sessie(brug[0](float(p["perf_ms"]))) if brug else None})
-    pauze_vensters = []
-    for p in pauze_lijst:
-        if p["fase"] == "start":
-            pauze_vensters.append([p["sessie_ms"], None])
-        elif p["fase"] == "eind" and pauze_vensters and pauze_vensters[-1][1] is None:
-            pauze_vensters[-1][1] = p["sessie_ms"]
+    # Elk kanaal meldt de pauze zelf (in de browser een fractie van een ms uit elkaar): samenvoegen
+    # op sessietijd, zoals pauze_vensters() -- niet start/eind over kanalen heen koppelen (dan
+    # bleef het eerste venster open en werd alles daarna "pauze").
+    vensters = [[v["sessie_van_ms"], v["sessie_tot_ms"]] for v in pauze_vensters({"pauzes": pauze_lijst})]
 
     def in_pauze(a, b) -> bool:
         if a is None or b is None:
             return False
-        for s, e in pauze_vensters:
+        for s, e in vensters:
             if s is not None and s <= b and (e is None or e >= a):
                 return True
         return False
