@@ -1,7 +1,7 @@
 # Implementatievoorstel — productverbetering 1: anti-lekvariant −4 dB
 
 - **Datum:** 21-12-2026
-- **Status:** voorstel, wacht op akkoord. De applicatie is ongewijzigd.
+- **Status:** akkoord met aanvullingen (21-12-2026); meting loopt. De applicatie is ongewijzigd.
 - **Aanleiding:** ronde 3 (`2026-12-21-ami-ronde3-asr-resultaten.md`, P3). Op dasspelden laat het huidige
   anti-lek 31 % van de tekst van andere sprekers staan. De variant "meer paren" haalt daarvan 77–83 % weg.
 - **Volgorde volgens de opdrachtgever:** eerst valideren op onafhankelijke echte opnames met de volledige
@@ -14,7 +14,7 @@
 | Instelling (`whisperlivekit/leak_model.py`) | Nu | Variant zoals gemeten | Betekenis |
 |---|---|---|---|
 | `MAX_GAIN_DB` | −7 | −4 | Ook sprekerparen die tussen −7 en −4 dB doorklinken worden behandeld |
-| `TOLERANCE_DB` | 4 | 2 | Een moment telt sneller als lek: iets moet minder ver boven het verwachte lek uitkomen om als eigen spraak te gelden |
+| `TOLERANCE_DB` | 4 | 2 | Een moment blijft open (telt als eigen spraak) als het meer dan deze waarde boven het verwachte lek uitkomt. Lager = sneller open = **minder** demping per moment (gecontroleerd in `leak_model._block_masks`; een eerdere versie van dit voorstel zei het omgekeerde) |
 
 De gemeten variant verandert **twee** instellingen tegelijk. Het voorstel hieronder meet ze ook los, zodat
 we weten welke van de twee de winst geeft en welke het risico draagt. Dat extra deel is optioneel; zie §2.
@@ -104,7 +104,24 @@ Inspanning: ongeveer een halve dag bouwen en testen, plus één testronde op de 
 | Korte reacties raken hun vinkje kwijt door de regel "los fragment" | hoog | meer luisterwerk | Productverbetering 3; vinkjes zijn hier secundair |
 | Te weinig "nee" in AMI om ontkenningen te beoordelen | zeker | blinde vlek | Nederlandse spraak (CGN, vanaf 4 jan 2027) en de fysieke validatie |
 
-## 5. Wat ik nodig heb
+## 5. Aanvullingen van de opdrachtgever (21-12-2026, vastgelegd vóór inzage van de resultaten)
+
+- **Vier combinaties** van grens en tolerantie: −7/4 (huidig), **−4/2 (primaire kandidaat)**, −4/4 en −7/2. De
+  laatste twee dienen alleen ter verklaring van de effecten; ze zijn geen kandidaat.
+- **G4a** vergelijkt met de huidige instelling, net als de andere criteria.
+- **G4b:** elke ja/nee-reactie die met de huidige instelling goed verstaan werd en in de variant verdwijnt of van
+  betekenis verandert, wordt afzonderlijk voorgelegd, ongeacht de technische oorzaak.
+- **G4c (nieuw):** nieuwe betekenisveranderende fouten worden afzonderlijk gerapporteerd.
+- **Per vergadering én geaggregeerd**, zodat lokale verslechteringen zichtbaar blijven.
+- **Verzonnen tekst:** de toename gaat expliciet mee in het implementatieadvies, inclusief de gevolgen voor
+  menselijke controle.
+- **Herleidbaarheid** (§3, punt 2): akkoord in principe. Bestaande sessies worden niet automatisch opnieuw
+  verwerkt of als verouderd gemarkeerd.
+- **Besluit** over implementatie neemt de opdrachtgever na de resultaten.
+
+Vastgelegd in `gehoorkamer/beslisregels_min4db.json` (versie 2).
+
+## 6. Oorspronkelijke vraag om akkoord
 
 Akkoord op:
 1. de beslisregels G1–G5;

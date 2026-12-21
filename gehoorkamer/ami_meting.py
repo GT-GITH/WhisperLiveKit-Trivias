@@ -213,7 +213,7 @@ def _maskers_los(a):
     return m
 
 
-VALIDATIE_VARIANTEN = ("trivias", "streng", "grens")
+VALIDATIE_VARIANTEN = ("trivias", "streng", "grens", "tol")
 
 
 def _maskers_val_los(a):

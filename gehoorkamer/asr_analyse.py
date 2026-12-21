@@ -40,11 +40,11 @@ NEE = {"no", "nope", "not", "nah", "never"}
 VERGELIJK = {"echt": [("D-L3-geen", "D-L3"), ("D-L2", "D-L3-geen"), ("H-L3-geen", "H-L3"), ("D-L3-geen", "D-L3-streng"),
                       ("D-L3-geen", "D-L3-mild")],
              "sim": [("O", "O1"), ("L0", "L1"), ("O", "L0"), ("L0", "L1-streng"), ("L0", "L1-mild")],
-             "validatie": [("D-L3", "D-L3-streng"), ("D-L3", "D-L3-grens"), ("D-L3-geen", "D-L3"), ("D-L3-geen", "D-L3-streng"),
-                           ("H-L3", "H-L3-streng"), ("H-L3", "H-L3-grens"), ("H-L3-geen", "H-L3")]}
+             "validatie": [("D-L3", "D-L3-streng"), ("D-L3", "D-L3-grens"), ("D-L3", "D-L3-tol"), ("D-L3-geen", "D-L3"), ("D-L3-geen", "D-L3-streng"),
+                           ("H-L3", "H-L3-streng"), ("H-L3", "H-L3-grens"), ("H-L3", "H-L3-tol"), ("H-L3-geen", "H-L3")]}
 MASKER_VAN = {"D-L3": "trivias", "D-L3-streng": "streng", "D-L3-mild": "mild", "H-L3": "trivias",
               "O1": "trivias", "L1": "trivias", "L1-streng": "streng", "L1-mild": "mild",
-              "D-L3-grens": "grens", "H-L3-streng": "streng", "H-L3-grens": "grens"}
+              "D-L3-grens": "grens", "H-L3-streng": "streng", "H-L3-grens": "grens", "D-L3-tol": "tol", "H-L3-tol": "tol"}
 
 
 def tokens(woorden: List[Tuple[float, float, str]]) -> List[Tuple[float, float, str]]:

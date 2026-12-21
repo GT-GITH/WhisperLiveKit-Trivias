@@ -60,7 +60,7 @@ def taken_validatie() -> List[dict]:
         for a in sorted(ami.sprekers(m)):
             for x, soort in (("D", "Lapel"), ("H", "Headset")):
                 for naam, var in ((f"{x}-L3-geen", None), (f"{x}-L3", "trivias"), (f"{x}-L3-streng", "streng"),
-                                  (f"{x}-L3-grens", "grens")):
+                                  (f"{x}-L3-grens", "grens"), (f"{x}-L3-tol", "tol")):
                     t.append({"bron": "validatie", "m": m, "kanaal": a, "naam": naam, "soort": soort, "laag": 3,
                               "uit": [], "variant": var})
     return t

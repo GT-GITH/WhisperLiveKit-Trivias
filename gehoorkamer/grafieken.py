@@ -262,7 +262,7 @@ def asr(an: dict, uit: Path, modus: str = "bevestigd") -> list:
     # richting: verschil t.o.v. 'geen anti-lek', echt tegen simulatie
     maten = [("wer", "WER (punt)"), ("weggevallen_pct", "eigen woorden weg (punt)"), ("woorden_ander", "woorden andere spreker"),
              ("kort_herkend", "korte reacties herkend"), ("verzinsels", "verzinsels")]
-    var = [("huidig", "D-L3", "L1"), ("meer paren", "D-L3-streng", "L1-streng"), ("ruimer", "D-L3-mild", "L1-mild")]
+    var = [("huidig", "D-L3", "L1"), ("meer paren", "D-L3-streng", "L1-streng"), ("strenger/moment", "D-L3-mild", "L1-mild")]
     if all(f"sim/{s_}" in sv for _, _, s_ in var) and "sim/L0" in sv:
         fig, axes = plt.subplots(1, len(maten), figsize=(13, 3.2))
         for ax, (m_, label) in zip(axes, maten):
@@ -279,7 +279,7 @@ def asr(an: dict, uit: Path, modus: str = "bevestigd") -> list:
         fig.legend(handles=[Patch(color=KLEUR["echt"], label="echt (dasspeld)"), Patch(color=KLEUR["simulatie"], label="simulatie")],
                    frameon=False, fontsize=8, ncol=2, loc="upper right")
         fig.text(0.01, 0.01, "Verschil met dezelfde opname zonder anti-lek. Huidig = Trivias-instelling; meer paren = paren tot −4 dB "
-                 "(strikter per moment); ruimer = ruimere tolerantie. Zelfde kant van 0 = richting goed voorspeld.", fontsize=7.5, color=TEKST2)
+                 "met tolerantie 2 dB (milder per moment); strenger/moment = tolerantie 7 dB. Zelfde kant van 0 = richting goed voorspeld.", fontsize=7.5, color=TEKST2)
         fig.tight_layout(rect=(0, 0.06, 1, 0.92))
         paden.append(_bewaar(fig, uit, f"asr_richting_{modus}.png"))
     return paden

@@ -53,7 +53,7 @@
 | Referentie | AMI-handmatige woordtijden per spreker |
 | Opnamesoorten | headset (H) en dasspeld (D) per spreker; simulatie O/L met de gekozen opstelling van ronde 3 |
 | Verwerking | L2 = kaal faster-whisper large-v3; L3 = Ververs-pad (`transcribe_full` + bevestiging per zin), met anti-lekmasker uit `leak_model.py` |
-| Varianten anti-lek | geen / huidig (Trivias-instelling) / meer paren (paren tot −4 dB, tolerantie 2 dB) / ruimer (tolerantie 7 dB, band 10 dB). Alleen in een eigen kopie van de module; de applicatie is ongewijzigd |
+| Varianten anti-lek | geen / huidig (Trivias-instelling: grens −7 dB, tolerantie 4 dB) / meer paren (grens −4 dB, tolerantie 2 dB) / strenger per moment (tolerantie 7 dB, band 10 dB). Let op: een moment blijft open als het meer dan de tolerantie boven het verwachte lek uitkomt; een lagere tolerantie dempt dus minder, een hogere meer (gecorrigeerd 21-12, zie de voetnoot). Alleen in een eigen kopie van de module; de applicatie is ongewijzigd |
 | Stappen uitgezet | D-L3 zonder VAD, zonder splitsen, zonder hervatten, zonder dekking, zonder nabewerking |
 | Twee leeswijzen | **in transcript** = alle tekst, ook "niet bevestigd"; **met vinkje** = alleen bevestigde tekst |
 | Hardware en kosten | RTX 4090 (RunPod, EU-RO-1), 2 ASR-processen naast elkaar. Ververs met anti-lek: 14× sneller dan realtime per proces. Pod 2 u 25 min ≈ $2,15; hele fase ≈ $2,40 van $10 |
@@ -85,7 +85,7 @@ Git in `trivias_bench_data/ami_resultaten/ronde3/eind/`.
 | dasspeld | Ververs | 6,0 % / 8,2 % | 17.871 / 16.900 | 30 / 37 | 109 / 85 | 35 / 96 |
 | dasspeld | Ververs + anti-lek | 7,4 % / 11,8 % | 5.540 / 5.218 | 33 / 39 | 141 / 97 | 53 / 167 |
 | dasspeld | idem, meer paren | 7,5 % / 12,4 % | 1.247 / 909 | 24 / 37 | 170 / 98 | 49 / 182 |
-| dasspeld | idem, ruimer | 8,9 % / 13,0 % | 4.163 / 3.887 | 31 / 45 | 145 / 95 | 70 / 183 |
+| dasspeld | idem, strenger per moment | 8,9 % / 13,0 % | 4.163 / 3.887 | 31 / 45 | 145 / 95 | 70 / 183 |
 
 Notatie: *in transcript / met vinkje*. Het kale model heeft geen vinkje, daar is het één getal.
 
@@ -193,7 +193,7 @@ werkelijkheid kleiner dan de simulatie liet zien.
 
 ![richting echt tegenover simulatie](figuren/ami-ronde3/asr_richting_bevestigd.png)
 
-Voor elk paar varianten (geen, huidig, meer paren, ruimer) en elke maat is vergeleken of simulatie en
+Voor elk paar varianten (geen, huidig, meer paren, strenger per moment) en elke maat is vergeleken of simulatie en
 werkelijkheid dezelfde kant op wijzen.
 
 | Maat | Zelfde richting (met vinkje) |
@@ -207,7 +207,7 @@ werkelijkheid dezelfde kant op wijzen.
 
 - **Betrouwbaar voor grote effecten:** hoeveel lek een variant weghaalt en wat dat met woordfouten doet.
 - **Niet betrouwbaar voor korte reacties en gemiste uitingen.** Op echte spraak wint anti-lek 12 korte
-  reacties met vinkje, de simulatie voorspelt +5. Bij "ruimer" voorspelt de simulatie zelfs een
+  reacties met vinkje, de simulatie voorspelt +5. Bij "strenger per moment" voorspelt de simulatie zelfs een
   achteruitgang. Gemiste uitingen nemen in de simulatie af, echt nemen ze iets toe.
 
 ### 3.8 Headset tegenover dasspeld (ADR-002)
@@ -363,3 +363,11 @@ python -m gehoorkamer.grafieken <map>/resultaten.json
 
 Overdracht pod → lokaal: `eind.tgz`, sha256 begint met `b9c3d2c26b8b1a1d` (gecontroleerd), 304
 transcriptiebestanden. Lekmodel: `leak_model.py`, versie `dfa54cf8077b9172`.
+
+---
+
+**Correctie 21-12-2026.** In een eerdere versie van dit rapport en van de grafiek "richting" heette de variant met
+tolerantie 7 dB "ruimer", en stond bij "meer paren" dat die "strikter per moment" is. Dat was omgekeerd. In
+`leak_model.py` (`_block_masks`) blijft een moment open als het niveau meer dan `TOLERANCE_DB` boven het
+verwachte lek uitkomt. Tolerantie 2 dB laat dus meer open (milder per moment), 7 dB minder (strenger). De
+meetwaarden veranderen niet, alleen de benaming.
