@@ -8,7 +8,7 @@ declare -A REPO REV SOORT
 zet() { REPO[$1]=$2; REV[$1]=$3; SOORT[$1]=$4; }
 zet g31-4bit  google/gemma-4-31B-it-qat-w4a16-ct        52f3f65b gemma
 zet q27-8bit  Qwen/Qwen3.8-27B-FP8                      c3a462cc qwen
-zet g26-8bit  RedHatAI/gemma-4-26B-A4B-it-FP8-Dynamic   24225d6f gemma
+zet g26-8bit  RedHatAI/gemma-4-26B-A4B-it-FP8-dynamic   24225d6f gemma
 zet g26-4bit  cyankiwi/gemma-4-26B-A4B-it-qat-AWQ-INT4  76373001 gemma
 zet q27-4bit  RedHatAI/Qwen3.8-27B-INT4                 23af0959 qwen
 zet g12-4bit  google/gemma-4-12B-it-qat-w4a16-ct        1d2c2d7f gemma

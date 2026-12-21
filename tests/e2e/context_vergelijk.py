@@ -41,7 +41,8 @@ def main():
     args = ap.parse_args()
     ref = {int(k): v for k, v in json.loads(args.referentie.read_text(encoding="utf-8")).items()}
     vast = json.loads((HIER / "context_voorstellen.json").read_text(encoding="utf-8"))
-    cat = {tuple(k.split("|")): c for c, ks in vast["categorie"].items() for k in ks}
+    cat = {tuple(k.split("|")): c for c, ks in vast.get("categorie_auto", {}).items() if c != "uitleg" for k in ks}
+    cat.update({tuple(k.split("|")): c for c, ks in vast["categorie"].items() for k in ks})
     ok = {tuple(k.split("|")) for k in vast["naar_betekenis_juist"]}
     fout_nieuw = {tuple(k.split("|")) for k in vast["nieuwe_betekenisfout"]}
     soort = {tuple(k.split("|")): s for s, ks in vast.get("soort_onterecht", {}).items() for k in ks}
@@ -109,7 +110,7 @@ def main():
         for regel, f in regels.items():
             bron = R["zin" if regel == "zin" else "omgeving"]
             werk = lambda x: not x.get("los") and (x["voorstel"] is None or x["cat"] in ("betekenis", "kritiek", None))  # noqa: E731
-            rij = {}
+            rij, per = {}, {}
             for deel, kies in (("alles", lambda u: True), ("nl", lambda u: u["taal"] == "nl"), ("tr", lambda u: u["taal"] == "tr"),
                                ("medewerker", lambda u: u["kanaal"] == "employee"), ("tolk nl", lambda u: u["kanaal"] == "interpreter" and u["taal"] == "nl"),
                                ("tolk tr", lambda u: u["kanaal"] == "interpreter" and u["taal"] == "tr"), ("aanvrager", lambda u: u["kanaal"].startswith("foreign"))):
@@ -121,6 +122,8 @@ def main():
                     t["uitingen"] += 1
                     t["mislukt"] += bron[i] is None
                     t["nakijken"] += any(map(werk, ms))
+                    if deel == "alles":
+                        per.setdefault("nakijken", {})[i] = any(map(werk, ms))
                     t["zonder_voorstel"] += sum(x["voorstel"] is None for x in ms)
                     t["nieuwe_fout"] += sum(x["fout"] for x in ms)
                     for x in ms:
@@ -140,6 +143,8 @@ def main():
                         streng = not {p for a in over for p in (a["ref_i"] or [("extra", a["werd"])])} & erg
                         t["hersteld"] += streng or any(f"{i}|{x['stuk']}|{x['voorstel']}" in vast["uiting_hersteld_door"] for x in ms)
                         t["hersteld_streng"] += streng
+                        if deel == "alles":
+                            per.setdefault("hersteld", {})[i] = bool(streng or any(f"{i}|{x['stuk']}|{x['voorstel']}" in vast["uiting_hersteld_door"] for x in ms))
                     else:
                         t["nieuw_ernstig"] += any(x["fout"] for x in ms)
                 rij[deel] = dict(t)
@@ -157,6 +162,7 @@ def main():
                         if x["na"]:
                             t["onterecht_" + (x["soort"] or "overig")] += 1
                 rij["controle " + s] = dict(t)
+            rij["per_uiting"] = per
             uitvoer[naam][regel] = rij
             a, c = Counter(rij["alles"]), Counter(rij["controle alles"])
             print(f"  {regel:15} beeld {a['in_beeld']}/{a['ernstig']} hersteld {a['hersteld']} (streng {a['hersteld_streng']}; nl {rij['nl'].get('hersteld', 0)} tr {rij['tr'].get('hersteld', 0)})"
