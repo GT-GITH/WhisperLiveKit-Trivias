@@ -1086,13 +1086,17 @@ def _load_merged_transcript(session_id: str) -> Optional[Dict[str, Any]]:
         duration = _wav_duration_ms(json_path.with_suffix(".wav"))
         if duration is not None:
             channel_durations_ms[ch] = duration
-    merged_segments.sort(key=lambda s: s.get("start_ms") or 0)
+    # Op SESSIEtijd (tijdlijn), niet op kanaaltijd: na een onderbreking op één kanaal lopen
+    # de kanaaltijden uiteen. start_ms/end_ms blijven kanaaltijd (audiofragment).
+    tl = _tijdlijn_of_aanname(session_id, by_channel.keys())
+    merged_segments = _plaats_op_sessietijd(tl, merged_segments)
 
-    # Sessieduur = langste kanaal-WAV (kanalen starten niet altijd op exact
-    # hetzelfde moment en kunnen licht verschillen in lengte). Ontbreken alle
-    # WAV's (bv. handmatig verwijderd) dan valt de caller terug op het laatste
-    # segment-eindtijdstip uit de transcript-data -- vandaar None i.p.v. 0 hier.
+    # Sessieduur: einde van de sessie op sessietijd (tijdlijn); zonder logboek = langste
+    # kanaal-WAV. Ontbreken alle WAV's (bv. handmatig verwijderd) dan valt de caller terug op
+    # het laatste segment-eindtijdstip uit de transcript-data -- vandaar None i.p.v. 0 hier.
     duration_ms = max(channel_durations_ms.values()) if channel_durations_ms else None
+    if not tl.get("zonder_logboek") and tl.get("sessie_eind_ms") is not None:
+        duration_ms = int(round(tl["sessie_eind_ms"]))
 
     return {
         "channels": sorted(by_channel.keys()),
@@ -1105,6 +1109,7 @@ def _load_merged_transcript(session_id: str) -> Optional[Dict[str, Any]]:
         "created_at": earliest_ts,
         "duration_ms": duration_ms,
         "channel_durations_ms": channel_durations_ms,
+        "tijdlijn": tl,
     }
 
 
@@ -1180,6 +1185,9 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             "refresh_status": ((meta.get("refresh") or {}).get("status")),
             "duration_ms": merged["duration_ms"],
             "channel_durations_ms": merged["channel_durations_ms"],
+            # sessietijd: per kanaal wat er op elk moment is (opgenomen / onderbreking / tijd
+            # onbekend), de pauzes, begin in kloktijd, en de tijdlijnhash
+            "tijdlijn": _tijdlijn_overzicht(merged["tijdlijn"]),
             "date": merged["date"],
             "created_at": merged.get("created_at"),
             "case_ref": external_refs.get("case_ref"),
@@ -1277,15 +1285,100 @@ def _wav_samples(path: Optional[Path]) -> int:
         return 0
 
 
+# (logboek grootte+mtime, WAV-lengtes) -> tijdlijn; rekenen kost bij een lang gehoor even tijd
+# en de tijdlijn verandert alleen als het logboek of een WAV verandert.
+_tijdlijn_cache: Dict[str, tuple] = {}
+
+
 def _tijdlijn_van_sessie(session_id: str) -> Optional[Dict[str, Any]]:
     """De tijdlijn (whisperlivekit/tijdlijn.py) uit het logboek + de werkelijke WAV-lengtes.
     None als er geen logboek is."""
+    pad = tijdlijn_log.log_pad(session_id)
+    if not pad.exists():
+        return None
+    st = pad.stat()
     regels, waarsch = tijdlijn_log.lees(session_id)
     if not regels:
         return None
-    kanalen = {r["ch"] for r in regels if r.get("ch")}
+    kanalen = sorted({r["ch"] for r in regels if r.get("ch")})
     wav = {ch: _wav_samples(_find_wav_path(session_id, ch)) for ch in kanalen}
-    return tijdlijn.bereken(regels, wav, waarsch)
+    sleutel = (st.st_size, st.st_mtime_ns, tuple(sorted(wav.items())))
+    hit = _tijdlijn_cache.get(session_id)
+    if hit and hit[0] == sleutel:
+        return hit[1]
+    tl = tijdlijn.bereken(regels, wav, waarsch)
+    _tijdlijn_cache[session_id] = (sleutel, tl)
+    return tl
+
+
+def _tijdlijn_of_aanname(session_id: str, kanalen) -> Dict[str, Any]:
+    """De tijdlijn, of voor een opname zonder logboek de aanname sessietijd = kanaaltijd
+    (bron "kanaaltijd", zichtbaar als niet gemeten)."""
+    tl = _tijdlijn_van_sessie(session_id)
+    if tl is not None:
+        return tl
+    return tijdlijn.zonder_logboek({ch: _wav_samples(_find_wav_path(session_id, ch)) for ch in kanalen})
+
+
+def _plaats_op_sessietijd(tl: Dict[str, Any], segments: list) -> list:
+    """Geef elk segment zijn plek op sessietijd; start_ms/end_ms blijven kanaaltijd (de sleutel
+    naar het audiofragment in de WAV van het kanaal). Velden:
+      sessie_start_ms / sessie_end_ms  -- begin als "begin"-grens, einde als "eind"-grens
+      tijd_onzekerheid_ms, tijd_bron   -- gemeten / systeemklok / kanaaltijd / onbekend
+      tijd_onbekend                    -- geen sessietijd: geplaatst na het vorige segment van
+                                          hetzelfde kanaal, nooit als vaststaand moment
+      over_onderbreking                -- soorten onderbreking BINNEN het segment (hoort niet)
+    Markeringen van ontbrekende audio (gap_) krijgen de hele onderbreking als interval.
+    Uitkomst chronologisch op sessietijd; bij gelijke tijd een markering vóór tekst."""
+    uit = []
+    for ch in sorted({sg.get("channel_id") or "default" for sg in segments}):
+        eigen = sorted((sg for sg in segments if (sg.get("channel_id") or "default") == ch),
+                       key=lambda sg: (sg.get("start_ms") or 0, sg.get("end_ms") or 0))
+        onderbr = {int(round(o["kanaal_ms"])): o for o in tl["kanalen"].get(ch, {}).get("onderbrekingen", [])
+                   if o.get("soort") == "ontbreekt" and o.get("kanaal_ms") is not None}
+        vorige = 0.0
+        for sg in eigen:
+            sg = dict(sg)
+            a = float(sg.get("start_ms") or 0)
+            b = float(sg.get("end_ms") if sg.get("end_ms") is not None else a)
+            o = onderbr.get(int(a)) if str(sg.get("id", "")).startswith("gap_") else None
+            if tl.get("zonder_logboek"):
+                # opname zonder tijdlijnlogboek: aanname sessietijd = kanaaltijd (ook als de
+                # WAV korter is of ontbreekt), zichtbaar als niet gemeten
+                iv = {"sessie_van_ms": a, "sessie_tot_ms": b, "onzekerheid_ms": None, "bron": "kanaaltijd",
+                      "over_onderbreking": []}
+            elif o is not None and o.get("sessie_van_ms") is not None:
+                iv = {"sessie_van_ms": o["sessie_van_ms"], "sessie_tot_ms": o.get("sessie_tot_ms"),
+                      "onzekerheid_ms": None, "bron": o.get("nauwkeurigheid"), "over_onderbreking": []}
+            else:
+                iv = tijdlijn.kanaal_interval_naar_sessie(tl, ch, a, b)
+            sg["sessie_start_ms"] = iv["sessie_van_ms"]
+            sg["sessie_end_ms"] = iv["sessie_tot_ms"]
+            sg["tijd_onzekerheid_ms"] = iv["onzekerheid_ms"]
+            sg["tijd_bron"] = iv["bron"]
+            sg["tijd_onbekend"] = iv["sessie_van_ms"] is None
+            if iv["over_onderbreking"]:
+                sg["over_onderbreking"] = iv["over_onderbreking"]
+            sg["_sorteer"] = vorige if sg["tijd_onbekend"] else iv["sessie_van_ms"]
+            if not sg["tijd_onbekend"]:
+                vorige = iv["sessie_tot_ms"] if iv["sessie_tot_ms"] is not None else iv["sessie_van_ms"]
+            uit.append(sg)
+    uit.sort(key=lambda sg: (sg["_sorteer"], 0 if str(sg.get("id", "")).startswith("gap_") else 1,
+                             sg.get("channel_id") or ""))
+    for sg in uit:
+        del sg["_sorteer"]
+    return uit
+
+
+def _tijdlijn_overzicht(tl: Dict[str, Any]) -> Dict[str, Any]:
+    """Wat de UI en het verslag van de tijdlijn nodig hebben: per kanaal de tijdas
+    (opgenomen / onderbrekingen / tijd onbekend), de pauzes van de sessie, en herkomst."""
+    return {"versie": tl.get("versie"), "tijdlijn_sha256": tl.get("tijdlijn_sha256"),
+            "zonder_logboek": bool(tl.get("zonder_logboek")),
+            "begin_utc_ms": tl.get("begin_utc_ms"), "sessie_eind_ms": tl.get("sessie_eind_ms"),
+            "pauzes": tijdlijn.pauze_vensters(tl),
+            "kanalen": {ch: tijdlijn.tijdas(tl, ch) for ch in sorted(tl["kanalen"])},
+            "waarschuwingen": tl.get("waarschuwingen") or []}
 
 
 def _tijdlijn_naden_ms(session_id: str, channel_id: str) -> list:
@@ -2080,21 +2173,25 @@ def _tolk_niet_definitief(session_id: str) -> Optional[str]:
 
 
 def _tolk_bron(session_id: str):
-    """-> (segmenten, taal per kanaal) zoals ze nu gelden, met correcties; of None."""
+    """-> (segmenten, taal per kanaal, tijdlijnhash) zoals ze nu gelden, met correcties en
+    hun plek op sessietijd (met onzekerheid); of None."""
     loaded = _corrected_transcript(session_id)
     if loaded is None:
         return None
     merged, segments, _unmatched = loaded
     segs = [{"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"), "end_ms": sg.get("end_ms"),
+             "sessie_start_ms": sg.get("sessie_start_ms"), "tijd_onzekerheid_ms": sg.get("tijd_onzekerheid_ms"),
+             "tijd_onbekend": bool(sg.get("tijd_onbekend")),
              "text": corrections.effective_text(sg)} for sg in segments if corrections.is_text_segment(sg)]
-    return segs, {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
+    return (segs, {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]},
+            merged["tijdlijn"].get("tijdlijn_sha256"))
 
 
 def _tolk_huidig(session_id: str) -> Optional[tolkcontrole.Huidig]:
     """Waartegen opgeslagen vergelijkingen worden afgezet; None zonder vergelijking."""
     if not tolkcontrole.pad(session_id).exists():
         return None
-    return tolkcontrole.Huidig(*(_tolk_bron(session_id) or ([], {})))
+    return tolkcontrole.Huidig(*(_tolk_bron(session_id) or ([], {}, None)))
 
 
 @app.post("/sessions/{session_id}/tolkcontrole")
@@ -2115,7 +2212,7 @@ async def tolkcontrole_starten(session_id: str, request: Request):
     bron = await asyncio.to_thread(_tolk_bron, session_id)
     if bron is None:
         return JSONResponse({"error": "transcript not found"}, status_code=404)
-    segs, talen = bron
+    segs, talen, tl_hash = bron
     # Opnieuw: tijdens het laden kan er een gestart zijn, Ververs begonnen of de sessie verwijderd.
     if _tolk_lopend(session_id):
         return JSONResponse({"status": "bezig"}, status_code=409)
@@ -2128,7 +2225,7 @@ async def tolkcontrole_starten(session_id: str, request: Request):
 
     async def _uitvoeren():
         uit = await asyncio.to_thread(tolkcontrole.voer_uit, session_id, segs, talen, llm,
-                                      (user or {}).get("username"), run_id)
+                                      (user or {}).get("username"), run_id, tl_hash)
         ok = uit["type"] == "run_klaar"
         auth.audit("tolkcontrole_klaar" if ok else "tolkcontrole_mislukt", user, ip=ip, session_id=session_id,
                    run_id=run_id, duur_s=uit.get("duur_s"), model_antwoordde=uit.get("model_antwoordde"),

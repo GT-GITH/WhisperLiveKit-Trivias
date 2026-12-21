@@ -13,6 +13,7 @@ Puur Python, geen server nodig: tests/test_tijdlijn.py.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -70,13 +71,57 @@ def schrijf(session_id: str, regel: Dict[str, Any], root: Optional[Path] = None,
     return r
 
 
-def lees(session_id: str, root: Optional[Path] = None) -> Tuple[List[Dict[str, Any]], List[str]]:
+def lees(session_id: str, root: Optional[Path] = None,
+         max_bytes: Optional[int] = None) -> Tuple[List[Dict[str, Any]], List[str]]:
     """(regels, waarschuwingen). Een afgebroken laatste regel (crash tijdens schrijven)
-    wordt overgeslagen en gemeld, nooit stil weggelaten."""
+    wordt overgeslagen en gemeld, nooit stil weggelaten. max_bytes: alleen het begin van het
+    logboek, zoals het was bij een momentopname (het logboek groeit alleen aan)."""
     pad = log_pad(session_id, root)
     if not pad.exists():
         return [], []
-    return lees_regels(pad.read_bytes().decode("utf-8", errors="replace").splitlines())
+    data = pad.read_bytes()
+    if max_bytes is not None:
+        data = data[:max_bytes]
+    return lees_regels(data.decode("utf-8", errors="replace").splitlines())
+
+
+def momentopname(session_id: str, root: Optional[Path] = None) -> Optional[Dict[str, Any]]:
+    """{"file", "bytes", "sha256"} van het logboek zoals het nu is, of None. Omdat het logboek
+    alleen aangroeit, blijft een momentopname controleerbaar: de eerste `bytes` bytes moeten
+    later dezelfde hash geven (zie prefix_klopt)."""
+    pad = log_pad(session_id, root)
+    if not pad.exists():
+        return None
+    data = pad.read_bytes()
+    return {"file": pad.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def prefix_klopt(session_id: str, opname: Dict[str, Any], root: Optional[Path] = None) -> str:
+    """"ok", "ontbreekt", "ingekort" of "GEWIJZIGD" voor een eerdere momentopname."""
+    pad = log_pad(session_id, root)
+    if not pad.exists():
+        return "ontbreekt"
+    data = pad.read_bytes()
+    if len(data) < opname["bytes"]:
+        return "ingekort"
+    return "ok" if hashlib.sha256(data[:opname["bytes"]]).hexdigest() == opname["sha256"] else "GEWIJZIGD"
+
+
+def bestand_opname(pad: Path) -> Optional[Dict[str, Any]]:
+    """Zelfde als momentopname, voor een ander aangroeiend bestand (apart-audio)."""
+    if not pad.exists():
+        return None
+    data = pad.read_bytes()
+    return {"file": pad.name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def bestand_prefix_klopt(pad: Path, opname: Dict[str, Any]) -> str:
+    if not pad.exists():
+        return "ontbreekt"
+    data = pad.read_bytes()
+    if len(data) < opname["bytes"]:
+        return "ingekort"
+    return "ok" if hashlib.sha256(data[:opname["bytes"]]).hexdigest() == opname["sha256"] else "GEWIJZIGD"
 
 
 def lees_regels(lijnen: Iterable[str]) -> Tuple[List[Dict[str, Any]], List[str]]:

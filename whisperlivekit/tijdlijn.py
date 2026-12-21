@@ -405,34 +405,205 @@ def bereken(regels: List[Dict[str, Any]], wav_samples: Dict[str, int],
 
 
 # ====================================================================== opvragen
-def kanaal_naar_sessie(tl: Dict[str, Any], ch: str, kanaal_ms: float) -> Tuple[Optional[float], Optional[float]]:
-    """(sessietijd, onzekerheid) voor een moment in de WAV van het kanaal."""
-    stukken = tl["kanalen"].get(ch, {}).get("stukken", [])
+# Grenzen. Een stuk WAV beslaat op kanaaltijd [kanaal_van_ms, kanaal_tot_ms]. Op een naad
+# (onderbreking) is kanaaltijd T zowel het EIND van het stuk ervoor als het BEGIN van het stuk
+# erna, maar op sessietijd liggen die twee ver uiteen. Daarom zegt elke omzetting welke grens
+# bedoeld is:
+#   grens="begin": T is het begin van iets (een sample, het begin van een segment)
+#                  -> het stuk met van <= T < tot  (het laatste stuk ook bij T == tot)
+#   grens="eind":  T is het einde van iets (het einde van een segment, exclusief)
+#                  -> het stuk met van < T <= tot  (het eerste stuk ook bij T == van)
+# Een segment [a, b) zet je om met a als "begin" en b als "eind"; dan valt een segment dat op
+# de naad eindigt vóór de onderbreking, en een segment dat op de naad begint erna.
+GRENZEN = ("begin", "eind")
+
+
+def _in_stuk(van: float, tot: float, t: float, grens: str, eerste: bool, laatste: bool) -> bool:
+    if grens == "begin":
+        return van <= t < tot or (laatste and t == tot)
+    return van < t <= tot or (eerste and t == van)
+
+
+def _stuk_index(stukken: List[Dict[str, Any]], t: float, grens: str, van_k: str, tot_k: str) -> Optional[int]:
+    if grens not in GRENZEN:
+        raise ValueError(f"grens moet 'begin' of 'eind' zijn, niet {grens!r}")
+    n = len(stukken)
     for i, s in enumerate(stukken):
-        # halfopen [van, tot): het sample op de grens hoort bij het volgende stuk
-        laatste = i == len(stukken) - 1
-        if s["kanaal_van_ms"] <= kanaal_ms < s["kanaal_tot_ms"] or (laatste and kanaal_ms == s["kanaal_tot_ms"]):
-            if s["sessie_van_ms"] is None or s["sessie_tot_ms"] is None:
-                return None, None
-            span = s["kanaal_tot_ms"] - s["kanaal_van_ms"]
-            f = (kanaal_ms - s["kanaal_van_ms"]) / span if span else 0.0
-            return round(s["sessie_van_ms"] + f * (s["sessie_tot_ms"] - s["sessie_van_ms"]), 1), s["onzekerheid_ms"]
-    return None, None
+        if s[van_k] is None or s[tot_k] is None:
+            continue
+        if _in_stuk(s[van_k], s[tot_k], t, grens, i == 0, i == n - 1):
+            return i
+    return None
 
 
-def sessie_naar_kanaal(tl: Dict[str, Any], ch: str, sessie_ms: float) -> Dict[str, Any]:
-    """{"kanaal_ms": ..} of {"onderbreking": soort} (of "buiten" vóór/na het kanaal)."""
+def _lineair(s: Dict[str, Any], t: float, van_k: str, tot_k: str, naar_van: str, naar_tot: str) -> float:
+    span = s[tot_k] - s[van_k]
+    f = (t - s[van_k]) / span if span else 0.0
+    return round(s[naar_van] + f * (s[naar_tot] - s[naar_van]), 1)
+
+
+def kanaal_naar_sessie(tl: Dict[str, Any], ch: str, kanaal_ms: float,
+                       grens: str = "begin") -> Tuple[Optional[float], Optional[float]]:
+    """(sessietijd, onzekerheid) voor een moment in de WAV van het kanaal; (None, None) als
+    het moment buiten de WAV valt of de sessietijd van dat stuk onbekend is."""
+    stukken = tl["kanalen"].get(ch, {}).get("stukken", [])
+    i = _stuk_index(stukken, kanaal_ms, grens, "kanaal_van_ms", "kanaal_tot_ms")
+    if i is None:
+        return None, None
+    s = stukken[i]
+    if s["sessie_van_ms"] is None or s["sessie_tot_ms"] is None:
+        return None, None
+    return _lineair(s, kanaal_ms, "kanaal_van_ms", "kanaal_tot_ms", "sessie_van_ms", "sessie_tot_ms"), \
+        s["onzekerheid_ms"]
+
+
+def kanaal_interval_naar_sessie(tl: Dict[str, Any], ch: str, van_ms: float, tot_ms: float) -> Dict[str, Any]:
+    """Een interval [van, tot) op kanaaltijd -> sessietijd, met de grenzen zoals hierboven.
+
+    {"sessie_van_ms", "sessie_tot_ms", "onzekerheid_ms", "bron", "over_onderbreking"}.
+    bron: herkomst van het stuk (gemeten/systeemklok/onbekend). over_onderbreking: de
+    onderbrekingen die BINNEN het interval vallen (een segment over een naad heen: hoort niet
+    voor te komen sinds Ververs op naden knipt, maar wordt nooit stil gladgestreken)."""
+    stukken = tl["kanalen"].get(ch, {}).get("stukken", [])
+    tot_ms = max(tot_ms, van_ms)
+    grens_tot = "eind" if tot_ms > van_ms else "begin"   # punt (markering): beide als begin
+    i = _stuk_index(stukken, van_ms, "begin", "kanaal_van_ms", "kanaal_tot_ms")
+    j = _stuk_index(stukken, tot_ms, grens_tot, "kanaal_van_ms", "kanaal_tot_ms")
+    uit: Dict[str, Any] = {"sessie_van_ms": None, "sessie_tot_ms": None, "onzekerheid_ms": None,
+                           "bron": "onbekend", "over_onderbreking": []}
+    if i is None or j is None:
+        uit["bron"] = "buiten_opname"
+        return uit
+    a, b = stukken[i], stukken[j]
+    if j > i:
+        onderbr = tl["kanalen"][ch].get("onderbrekingen", [])
+        uit["over_onderbreking"] = [o["soort"] for o in onderbr
+                                    if a["kanaal_tot_ms"] <= o.get("kanaal_ms", -1) <= b["kanaal_van_ms"]
+                                    and o["soort"] not in ("nog_niet_gestart", "gestopt")]
+    bronnen = {stukken[k]["bron"] for k in range(i, j + 1)}
+    uit["bron"] = "onbekend" if "onbekend" in bronnen else ("systeemklok" if "systeemklok" in bronnen
+                                                            else next(iter(bronnen)))
+    if a["sessie_van_ms"] is None or b["sessie_tot_ms"] is None:
+        uit["bron"] = "onbekend"
+        return uit
+    uit["sessie_van_ms"] = _lineair(a, van_ms, "kanaal_van_ms", "kanaal_tot_ms", "sessie_van_ms", "sessie_tot_ms")
+    uit["sessie_tot_ms"] = _lineair(b, tot_ms, "kanaal_van_ms", "kanaal_tot_ms", "sessie_van_ms", "sessie_tot_ms")
+    uit["onzekerheid_ms"] = max(stukken[k]["onzekerheid_ms"] or 0.0 for k in range(i, j + 1))
+    return uit
+
+
+def sessie_naar_kanaal(tl: Dict[str, Any], ch: str, sessie_ms: float, grens: str = "begin") -> Dict[str, Any]:
+    """{"kanaal_ms": ..} of {"onderbreking": soort} ("buiten" vóór/na het kanaal of als de
+    sessietijd van de stukken onbekend is)."""
     kan = tl["kanalen"].get(ch, {})
-    for s in kan.get("stukken", []):
-        if s["sessie_van_ms"] is not None and s["sessie_van_ms"] <= sessie_ms < s["sessie_tot_ms"]:
-            span = s["sessie_tot_ms"] - s["sessie_van_ms"]
-            f = (sessie_ms - s["sessie_van_ms"]) / span if span else 0.0
-            return {"kanaal_ms": round(s["kanaal_van_ms"] + f * (s["kanaal_tot_ms"] - s["kanaal_van_ms"]), 1)}
+    stukken = kan.get("stukken", [])
+    i = _stuk_index(stukken, sessie_ms, grens, "sessie_van_ms", "sessie_tot_ms")
+    if i is not None:
+        return {"kanaal_ms": _lineair(stukken[i], sessie_ms, "sessie_van_ms", "sessie_tot_ms",
+                                      "kanaal_van_ms", "kanaal_tot_ms")}
     for o in kan.get("onderbrekingen", []):
         if o.get("sessie_van_ms") is not None and o.get("sessie_tot_ms") is not None \
                 and o["sessie_van_ms"] <= sessie_ms <= o["sessie_tot_ms"]:
             return {"onderbreking": o["soort"]}
     return {"onderbreking": "buiten"}
+
+
+def sessie_interval_naar_kanaal(tl: Dict[str, Any], ch: str, van_ms: float, tot_ms: float) -> List[Dict[str, Any]]:
+    """Welke stukken WAV van dit kanaal in het sessie-interval [van, tot) vallen:
+    [{"sessie_van_ms", "sessie_tot_ms", "kanaal_van_ms", "kanaal_tot_ms"}], op volgorde. Wat
+    er niet in staat is een onderbreking (of tijd onbekend). Voor afspelen op sessietijd."""
+    uit = []
+    for s in tl["kanalen"].get(ch, {}).get("stukken", []):
+        if s["sessie_van_ms"] is None or s["sessie_tot_ms"] is None:
+            continue
+        a, b = max(van_ms, s["sessie_van_ms"]), min(tot_ms, s["sessie_tot_ms"])
+        if b <= a:
+            continue
+        uit.append({"sessie_van_ms": a, "sessie_tot_ms": b,
+                    "kanaal_van_ms": _lineair(s, a, "sessie_van_ms", "sessie_tot_ms", "kanaal_van_ms", "kanaal_tot_ms"),
+                    "kanaal_tot_ms": _lineair(s, b, "sessie_van_ms", "sessie_tot_ms", "kanaal_van_ms", "kanaal_tot_ms")})
+    return uit
+
+
+def kanaal_intervallen_naar_sessie(tl: Dict[str, Any], ch: str,
+                                   intervallen: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    """Intervallen op kanaaltijd (bv. spraakstukken uit de audio) -> sessietijd, geknipt op de
+    naden: een stuk dat over een naad loopt, wordt twee stukken (de onderbreking ertussen is
+    geen spraak). Delen zonder bekende sessietijd vallen weg."""
+    uit = []
+    for s in tl["kanalen"].get(ch, {}).get("stukken", []):
+        if s["sessie_van_ms"] is None or s["sessie_tot_ms"] is None:
+            continue
+        for a, b in intervallen:
+            a2, b2 = max(a, s["kanaal_van_ms"]), min(b, s["kanaal_tot_ms"])
+            if b2 <= a2:
+                continue
+            uit.append((_lineair(s, a2, "kanaal_van_ms", "kanaal_tot_ms", "sessie_van_ms", "sessie_tot_ms"),
+                        _lineair(s, b2, "kanaal_van_ms", "kanaal_tot_ms", "sessie_van_ms", "sessie_tot_ms")))
+    return sorted(uit)
+
+
+def pauze_vensters(tl: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Bewuste pauzes van de sessie: [{"sessie_van_ms", "sessie_tot_ms"}] (tot None = nog
+    gepauzeerd of einde onbekend). Een pauze geldt voor de hele sessie, niet per kanaal: elk
+    kanaal meldt hem, de vroegste start en laatste eind per pauze tellen."""
+    vensters: List[List[Optional[float]]] = []
+    bekend = [p for p in tl.get("pauzes", []) if p.get("sessie_ms") is not None]
+    for p in sorted(bekend, key=lambda p: (p["sessie_ms"], p["fase"] != "start")):
+        if p["fase"] == "start":
+            if vensters and (vensters[-1][1] is None or p["sessie_ms"] <= vensters[-1][1]):
+                vensters[-1][0] = min(vensters[-1][0], p["sessie_ms"])
+            else:
+                vensters.append([p["sessie_ms"], None])
+        elif p["fase"] == "eind" and vensters:
+            vensters[-1][1] = max(vensters[-1][1] or p["sessie_ms"], p["sessie_ms"])
+    return [{"sessie_van_ms": a, "sessie_tot_ms": b} for a, b in vensters]
+
+
+def zonder_logboek(wav_samples: Dict[str, int]) -> Dict[str, Any]:
+    """Tijdlijn voor een sessie zonder tijdlijnlogboek (opname van vóór de tijdlijn): elk
+    kanaal één stuk, sessietijd = kanaaltijd (aangenomen: alle kanalen tegelijk gestart).
+    bron "kanaaltijd" en onzekerheid None maken zichtbaar dat dit niet gemeten is."""
+    kanalen = {}
+    for ch, n in wav_samples.items():
+        ms = round(n * MS_PER_SAMPLE, 3)
+        kanalen[ch] = {"stukken": [{"kanaal_van_ms": 0.0, "kanaal_tot_ms": ms, "sessie_van_ms": 0.0,
+                                    "sessie_tot_ms": ms, "onzekerheid_ms": None, "bron": "kanaaltijd",
+                                    "reeks": None, "nr_van": 0, "nr_tot": n}],
+                       "onderbrekingen": [], "naden_ms": [], "wav_samples": n}
+    return {"versie": VERSIE, "begin_utc_ms": None,
+            "sessie_eind_ms": max((k["stukken"][0]["sessie_tot_ms"] for k in kanalen.values()), default=0.0),
+            "kanalen": kanalen, "pauzes": [], "waarschuwingen": ["geen tijdlijnlogboek: sessietijd = kanaaltijd"],
+            "invoer_sha256": None, "tijdlijn_sha256": None, "zonder_logboek": True}
+
+
+def tijdas(tl: Dict[str, Any], ch: str) -> Dict[str, Any]:
+    """Wat er op elk moment van de sessie met dit kanaal is, zonder gaten in de as:
+    {"vakken": [{"soort", "sessie_van_ms", "sessie_tot_ms", ...}], "tijd_onbekend": [...]}.
+
+    soort "opgenomen" = er is audio (die kan stil zijn: opgenomen stilte; of er spraak in zit
+    volgt uit de audio, niet uit de tijdlijn). Andere soorten = een onderbreking (ontbreekt,
+    pauze, opname_onderbroken, gestopt_en_hervat, nog_niet_gestart, gestopt) met hun
+    nauwkeurigheid. Stukken zonder bekende sessietijd staan apart in tijd_onbekend: die horen
+    nergens op de as."""
+    kan = tl["kanalen"].get(ch, {})
+    vakken, onbekend = [], []
+    for s in kan.get("stukken", []):
+        if s["sessie_van_ms"] is None or s["sessie_tot_ms"] is None:
+            onbekend.append({"kanaal_van_ms": s["kanaal_van_ms"], "kanaal_tot_ms": s["kanaal_tot_ms"],
+                             "reeks": s.get("reeks")})
+            continue
+        vakken.append({"soort": "opgenomen", "sessie_van_ms": s["sessie_van_ms"], "sessie_tot_ms": s["sessie_tot_ms"],
+                       "kanaal_van_ms": s["kanaal_van_ms"], "kanaal_tot_ms": s["kanaal_tot_ms"],
+                       "onzekerheid_ms": s["onzekerheid_ms"], "bron": s["bron"]})
+    for o in kan.get("onderbrekingen", []):
+        if o.get("sessie_van_ms") is None or o.get("sessie_tot_ms") is None:
+            continue
+        vakken.append({"soort": o["soort"], "sessie_van_ms": o["sessie_van_ms"], "sessie_tot_ms": o["sessie_tot_ms"],
+                       "nauwkeurigheid": o.get("nauwkeurigheid"), "duur_ms": o.get("duur_ms"),
+                       "kanaal_ms": o.get("kanaal_ms")})
+    vakken.sort(key=lambda v: (v["sessie_van_ms"], v["soort"] != "opgenomen"))
+    return {"vakken": vakken, "tijd_onbekend": onbekend}
 
 
 def volgorde(a: Tuple[Optional[float], Optional[float]], b: Tuple[Optional[float], Optional[float]]) -> str:

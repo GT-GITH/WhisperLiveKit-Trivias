@@ -185,6 +185,93 @@ def test_historie():
     assert [x["status"] for x in T.vergelijkingen(SID, lopend=True)][:2] == ["bezig", "afgebroken"]
 
 
+def sseg(ch, start, end, text, sessie, onz=10.0):
+    """Segment met een plek op sessietijd (tijdlijn); start/end = kanaaltijd."""
+    return {**seg(ch, start, end, text), "sessie_start_ms": sessie, "tijd_onzekerheid_ms": onz}
+
+
+def test_sessietijd_bepaalt_volgorde():
+    """Na een onderbreking op het tolkkanaal lopen de kanaaltijden uiteen: de volgorde komt
+    van de sessietijd, niet van start_ms."""
+    g = [sseg("employee", 0, 3000, "Waar bent u geboren?", 0),
+         sseg("interpreter", 1000, 3000, "Nerede doğdunuz?", 33000),   # kanaal 1000, sessie 33000
+         sseg("foreign_tr", 34000, 36000, "İzmir'de doğdum.", 34000),
+         sseg("interpreter", 4000, 5000, "In Izmir.", 36000)]
+    b = T.bouw_beurten(g, TALEN)
+    assert [x["rol"] for x in b] == ["employee", "interpreter", "foreign", "interpreter"], b
+    assert b[1]["bron"] == 1 and b[3]["bron"] == 3
+    assert not any(x["volgorde_onzeker"] or x.get("bron_onzeker") for x in b), b
+
+
+def test_onzekere_volgorde_niet_als_vaststaand():
+    g = [sseg("employee", 0, 3000, "Waar bent u geboren?", 0),
+         sseg("foreign_tr", 3000, 5000, "İzmir'de.", 3000, onz=2000.0),      # systeemklok: ±2 s
+         sseg("interpreter", 3500, 5000, "Nerede doğdunuz?", 3500),
+         sseg("interpreter", 9000, 10000, "In Izmir.", 9000)]
+    b = T.bouw_beurten(g, TALEN)
+    tolk = b[2]
+    assert tolk["volgorde_onzeker"] and tolk["bron_onzeker"], tolk
+    p = T.maak_prompt(b)
+    assert "volgorde t.o.v. de vorige beurt niet zeker" in p, p
+    m = T.lees_antwoord("3 | weglating | Waar bent u geboren | x |", b)[0]
+    assert m["volgorde_onzeker"] is True, m
+    # 'alsnog vertaald' alleen als 'later' zeker is. Twee tolkkanalen (zeldzaam): tussen
+    # kanalen beslist de sessietijd met haar onzekerheid.
+    talen2 = {**TALEN, "interpreter2": "nl"}
+    b2 = T.bouw_beurten([sseg("employee", 0, 3000, "Waar bent u geboren en wanneer?", 0),
+                         sseg("interpreter", 3500, 5000, "Nerede doğdunuz?", 3500),
+                         sseg("foreign_tr", 5100, 5200, "Evet.", 5100),
+                         sseg("interpreter2", 5300, 6000, "Ne zaman?", 5300, onz=2000.0)], talen2)
+    b2[3]["rol"] = "interpreter"
+    m = T.lees_antwoord("2 | weglating | en wanneer | x | 4", b2)[0]
+    assert m["alsnog"] is None and m["alsnog_onzeker"]["n"] == 4, m
+    # zelfde tolkkanaal: volgorde in één WAV staat vast, ook met grote onzekerheid op sessietijd
+    b4 = T.bouw_beurten([sseg("employee", 0, 3000, "Waar bent u geboren en wanneer?", 0),
+                         sseg("interpreter", 3500, 5000, "Nerede doğdunuz?", 3500, onz=2000.0),
+                         sseg("foreign_tr", 9100, 9200, "Evet.", 9100),
+                         sseg("interpreter", 5300, 6000, "Ne zaman?", 9500, onz=2000.0)], TALEN)
+    m = T.lees_antwoord("2 | weglating | en wanneer | x | 4", b4)[0]
+    assert m["alsnog"]["n"] == 4 and m["alsnog_onzeker"] is None, m
+    b3 = T.bouw_beurten([sseg("employee", 0, 3000, "Waar bent u geboren en wanneer?", 0),
+                         sseg("interpreter", 3500, 5000, "Nerede doğdunuz?", 3500),
+                         sseg("employee", 6000, 6500, "Ja.", 6000),
+                         sseg("interpreter", 7000, 8000, "Ne zaman?", 7000)], TALEN)
+    m = T.lees_antwoord("2 | weglating | en wanneer | x | 4", b3)[0]
+    assert m["alsnog"]["n"] == 4 and m["alsnog_onzeker"] is None and not m["volgorde_onzeker"], m
+
+
+def test_tijd_onbekend_doet_niet_mee():
+    g = [sseg("employee", 0, 3000, "Waar bent u geboren?", 0),
+         {**sseg("interpreter", 0, 2000, "Nerede doğdunuz?", None), "tijd_onbekend": True},
+         sseg("foreign_tr", 4000, 6000, "İzmir'de.", 4000)]
+    b = T.bouw_beurten(g, TALEN)
+    assert [x["rol"] for x in b] == ["employee", "foreign"], b
+    T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
+    T.voer_uit(SID, g, TALEN, NepLLM("geen"), user="hm1", tijdlijn_sha256="abc")
+    gestart = [r for r in T.laad(SID) if r["type"] == "run_gestart"][0]
+    assert gestart["weggelaten_tijd_onbekend"] == 1 and gestart["tijdlijn_sha256"] == "abc", gestart
+
+
+def test_verouderd_door_tijdlijn():
+    """Zelfde tekst, maar de tijdlijn legt de beurten anders: verouderd ("tijdlijn"). Een
+    kleine verschuiving die volgorde en koppeling niet raakt: niet verouderd."""
+    T.RECORDINGS_DIR = Path(tempfile.mkdtemp())
+    g = [sseg("employee", 0, 3000, "Waar bent u geboren?", 0),
+         sseg("interpreter", 3500, 5000, "Nerede doğdunuz?", 3500),
+         sseg("foreign_tr", 5500, 7000, "İzmir'de.", 5500),
+         sseg("interpreter", 7500, 8000, "In Izmir.", 7500)]
+    T.voer_uit(SID, g, TALEN, NepLLM("geen"), user="hm1", tijdlijn_sha256="v1")
+    v = lambda segs: T.stand(SID, huidig=T.Huidig(segs, TALEN, "v2"))["verouderd"]
+    assert v(g) is None
+    assert v([dict(x, sessie_start_ms=x["sessie_start_ms"] + 3) for x in g]) is None
+    anders = [dict(x) for x in g]
+    anders[2]["sessie_start_ms"] = 8000          # vreemdeling nu na de tweede tolkbeurt
+    assert v(anders) == "tijdlijn"
+    onzeker = [dict(x) for x in g]
+    onzeker[2]["tijd_onzekerheid_ms"] = 2000.0
+    assert v(onzeker) == "tijdlijn"
+
+
 def test_bouw_llm_cloud_alleen_met_opt_in():
     class A:
         llm_provider, llm_model, llm_backend_url, llm_api_key, llm_extern, llm_effort = (

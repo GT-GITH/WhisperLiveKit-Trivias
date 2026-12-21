@@ -95,14 +95,40 @@ def rol(channel_id: str) -> str:
 
 # ---------- beurten ----------
 
+def _sessietijd(seg: Dict[str, Any]) -> Optional[float]:
+    """Plaats op SESSIEtijd (tijdlijn); oudere aanroepers zonder sessietijd: kanaaltijd."""
+    if "sessie_start_ms" in seg:
+        return seg["sessie_start_ms"]
+    return seg.get("start_ms") or 0
+
+
+def _zeker_na(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Begint beurt b met zekerheid NA het begin van beurt a? Op hetzelfde kanaal altijd vast
+    te stellen (één WAV, kanaaltijd loopt mee); tussen kanalen op sessietijd met de
+    onzekerheden opgeteld."""
+    if a.get("channel_id") is not None and a.get("channel_id") == b.get("channel_id"):
+        return (a.get("start_ms") or 0) < (b.get("start_ms") or 0)
+    if a.get("sessie_ms") is None or b.get("sessie_ms") is None:
+        return False
+    return a["sessie_ms"] + (a.get("onz_ms") or 0.0) + (b.get("onz_ms") or 0.0) < b["sessie_ms"]
+
+
 def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List[Dict[str, Any]]:
-    """Segmenten (chronologisch, met channel_id, start_ms, end_ms, text) -> beurten.
+    """Segmenten (met channel_id, start_ms, end_ms, text; en sessie_start_ms +
+    tijd_onzekerheid_ms uit de tijdlijn) -> beurten, chronologisch op SESSIEtijd.
 
     Opeenvolgende segmenten van hetzelfde kanaal vormen één beurt. Een tolkbeurt vertaalt de
     laatste beurt van iemand anders vóór hem (`bron`). De taal van de tolk is de andere taal
-    van dat paar: segmenten dragen geen eigen taal, de tolk spreekt per beurt beide talen."""
+    van dat paar: segmenten dragen geen eigen taal, de tolk spreekt per beurt beide talen.
+
+    Onzekere volgorde wordt nooit als vaststaand gebruikt: `volgorde_onzeker` = deze beurt
+    begint niet met zekerheid na de vorige (de tijden liggen binnen hun onzekerheid);
+    `bron_onzeker` = de koppeling tolkbeurt -> bron steunt op zo'n onzekere volgorde.
+    Segmenten zonder bekende sessietijd (tijd_onbekend) kunnen nergens geplaatst worden en
+    doen niet mee; de aanroeper telt ze (`weggelaten_tijd_onbekend`)."""
     beurten: List[Dict[str, Any]] = []
-    for seg in sorted(segmenten, key=lambda s: s.get("start_ms") or 0):
+    bruikbaar = [sg for sg in segmenten if not sg.get("tijd_onbekend")]
+    for seg in sorted(bruikbaar, key=lambda s: (_sessietijd(s), s.get("channel_id") or "")):
         tekst = " ".join(str(seg.get("text") or "").split())
         if not tekst:
             continue
@@ -114,7 +140,10 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List
             continue
         beurten.append({"n": len(beurten) + 1, "channel_id": ch, "rol": rol(ch),
                         "start_ms": seg.get("start_ms") or 0, "end_ms": seg.get("end_ms") or 0,
+                        "sessie_ms": _sessietijd(seg), "onz_ms": seg.get("tijd_onzekerheid_ms"),
                         "text": tekst, "taal": talen.get(ch), "bron": None})
+    for i, b in enumerate(beurten):
+        b["volgorde_onzeker"] = i > 0 and not _zeker_na(beurten[i - 1], b)
     vreemd = next((talen.get(b["channel_id"]) for b in beurten if b["rol"] == "foreign"), None)
     for i, b in enumerate(beurten):
         if b["rol"] != "interpreter":
@@ -123,6 +152,9 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List
         if bron is None:
             continue
         b["bron"] = bron["n"]
+        # Zeker als de bron zeker vóór de tolkbeurt begint en geen beurt daartussen (of de
+        # tolkbeurt zelf) een onzekere plek heeft: dan kan de koppeling niet anders uitvallen.
+        b["bron_onzeker"] = not _zeker_na(bron, b) or any(x["volgorde_onzeker"] for x in beurten[bron["n"]:i + 1])
         if vreemd:
             b["taal"] = "nl" if bron["taal"] == vreemd else vreemd
     return beurten
@@ -143,6 +175,8 @@ def maak_prompt(beurten: List[Dict[str, Any]]) -> str:
         kop = f"[beurt {b['n']}] {ROLNAAM.get(b['rol'], b['rol'])} ({TAALNAAM.get(b['taal'], b['taal'] or '?')})"
         if b["rol"] == "interpreter" and b["bron"]:
             kop += f", vertaalt beurt {b['bron']}"
+        if b.get("volgorde_onzeker"):
+            kop += ", volgorde t.o.v. de vorige beurt niet zeker"
         regels.append(f"{kop}: {b['text']}")
     return KOP.format(deelnemers=deelnemers) + "\n".join(regels) + "\n"
 
@@ -180,6 +214,10 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
         later = per_n.get(int(a.group())) if a else None
         alsnog = later if (soort == "weglating" and later and later["rol"] == "interpreter"
                            and later["n"] > n) else None
+        # "alsnog vertaald" steunt op 'later': alleen als dat met zekerheid zo is.
+        alsnog_onzeker = None
+        if alsnog is not None and tolk is not None and not _zeker_na(tolk, alsnog):
+            alsnog_onzeker, alsnog = alsnog, None
         meldingen.append({
             "melding_id": uuid.uuid4().hex[:12],
             "tolkbeurt": n, "soort": soort, "stuk": delen[2],
@@ -188,6 +226,9 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
             "tolk": _fragment(tolk) if tolk else None,
             "spreker": _fragment(bron) if bron else None,
             "alsnog": _fragment(alsnog) if alsnog else None,
+            # volgorde niet zeker (tijdlijn): de koppeling of 'alsnog' is dan geen vaststaand feit
+            "volgorde_onzeker": bool(tolk and tolk.get("bron_onzeker")),
+            "alsnog_onzeker": _fragment(alsnog_onzeker) if alsnog_onzeker else None,
         })
     if not meldingen:
         # "geen" als eerste regel (opmaak als **geen** of "Geen." mag), eventueel met uitleg erna.
@@ -200,7 +241,8 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
 
 def _fragment(b: Dict[str, Any]) -> Dict[str, Any]:
     return {"n": b["n"], "channel_id": b["channel_id"], "rol": b["rol"], "taal": b["taal"],
-            "start_ms": b["start_ms"], "end_ms": b["end_ms"], "text": b["text"]}
+            "start_ms": b["start_ms"], "end_ms": b["end_ms"], "text": b["text"],
+            "sessie_ms": b.get("sessie_ms"), "onz_ms": b.get("onz_ms")}
 
 
 # ---------- taalmodel ----------
@@ -321,6 +363,16 @@ def bron_hash(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> str:
     return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def volgorde_hash(beurten: List[Dict[str, Any]]) -> str:
+    """Hash van hoe de beurten op de tijdlijn liggen: volgorde, koppeling en welke volgordes
+    onzeker zijn. Verandert de tijdlijn zó dat dit anders uitvalt (bv. een herberekende
+    onderbreking), dan is een vergelijking verouderd -- ook als de tekst gelijk bleef. Kleine
+    verschuivingen die volgorde en koppeling niet raken, maken haar niet verouderd."""
+    rijen = [[b["channel_id"], b["start_ms"], b["end_ms"], b.get("bron"), bool(b.get("volgorde_onzeker")),
+              bool(b.get("bron_onzeker"))] for b in beurten]
+    return hashlib.sha256(json.dumps(rijen).encode("utf-8")).hexdigest()
+
+
 def _gehoordeel(prompt: Optional[str]) -> Optional[str]:
     """Alleen de beurten uit een opgeslagen vraag (zonder de opdracht ervoor)."""
     i = (prompt or "").find("[beurt 1] ")
@@ -330,9 +382,13 @@ def _gehoordeel(prompt: Optional[str]) -> Optional[str]:
 class Huidig:
     """De tekst van nu, om vergelijkingen tegen af te zetten."""
 
-    def __init__(self, segmenten: List[Dict[str, Any]], talen: Dict[str, str]):
+    def __init__(self, segmenten: List[Dict[str, Any]], talen: Dict[str, str],
+                 tijdlijn_sha256: Optional[str] = None):
         self.hash = bron_hash(segmenten, talen)
-        self.gehoor = _gehoordeel(maak_prompt(bouw_beurten(segmenten, talen))) or ""
+        beurten = bouw_beurten(segmenten, talen)
+        self.gehoor = _gehoordeel(maak_prompt(beurten)) or ""
+        self.volgorde = volgorde_hash(beurten)
+        self.tijdlijn_sha256 = tijdlijn_sha256
 
     def verouderd(self, gestart: Dict[str, Any]) -> Optional[str]:
         """None = geldt nog; anders "aangevuld" (er kwam alleen tekst bij), "gewijzigd" of
@@ -341,6 +397,9 @@ class Huidig:
         oud = _gehoordeel(gestart.get("prompt"))
         if gestart.get("bron_sha256"):
             if gestart["bron_sha256"] == self.hash:
+                # zelfde tekst; ligt hij nog net zo op de tijdlijn?
+                if gestart.get("volgorde_sha256") and gestart["volgorde_sha256"] != self.volgorde:
+                    return "tijdlijn"
                 return None
         elif oud is None:
             return "onbekend"
@@ -352,7 +411,8 @@ class Huidig:
 # ---------- uitvoeren en opvragen ----------
 
 def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, str], llm: TolkLLM,
-             user: Optional[str], run_id: Optional[str] = None) -> Dict[str, Any]:
+             user: Optional[str], run_id: Optional[str] = None,
+             tijdlijn_sha256: Optional[str] = None) -> Dict[str, Any]:
     """Eén controle-run, synchroon (de server draait dit in een thread). Schrijft gestart en
     klaar/mislukt; geeft de afsluitende gebeurtenis terug."""
     run_id = run_id or uuid.uuid4().hex[:12]
@@ -362,6 +422,12 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
                          "prompt_versie": PROMPT_VERSIE,
                          "transcript_sha256": hashlib.sha256(prompt.encode("utf-8")).hexdigest(),
                          "bron_sha256": bron_hash(segmenten, talen),
+                         # tijdlijn: waarop volgorde en koppeling berusten (F3)
+                         "tijdlijn_sha256": tijdlijn_sha256,
+                         "volgorde_sha256": volgorde_hash(beurten),
+                         "volgorde_onzeker": sum(1 for b in beurten if b.get("volgorde_onzeker")),
+                         "weggelaten_tijd_onbekend": sum(1 for sg in segmenten if sg.get("tijd_onbekend")
+                                                         and str(sg.get("text") or "").strip()),
                          "prompt": prompt})
     t0, antwoord = time.monotonic(), None
     try:
@@ -394,7 +460,8 @@ def vergelijkingen(session_id: str, lopend: bool = False, huidig: Optional[Huidi
     lijst = []
     for i, g in enumerate(gestart):
         uit = {k: g.get(k) for k in ("run_id", "ts", "user", "aanbieder", "model", "extern", "effort",
-                                     "prompt_versie", "transcript_sha256")}
+                                     "prompt_versie", "transcript_sha256", "tijdlijn_sha256",
+                                     "volgorde_onzeker", "weggelaten_tijd_onbekend")}
         if huidig is not None:
             uit["verouderd"] = huidig.verouderd(g)
         einde = eindes.get(g["run_id"])
