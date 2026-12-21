@@ -34,8 +34,10 @@ MS_PER_SAMPLE = 1000.0 / SR
 # Invoervertraging van de microfoon is in de browser meestal niet op te vragen. Is ze
 # onbekend, dan telt deze marge mee in de onzekerheid (constante fout per apparaat).
 LATENTIE_MARGE_MS = 20.0
-# Kleinste onzekerheid van één anker (getOutputTimestamp/hoofdthread-jitter).
-ANKER_JITTER_MS = 2.0
+# Kleinste onzekerheid van één anker. Gemeten 2026-12-21 (Chromium 156, Windows, 20 s,
+# 777 metingen): getOutputTimestamp() spreiding 0,6 ms, uitschieters tot 9,7 ms (audiobuffer
+# van 10 ms). Een lijn door meerdere ankers vangt dat in het residu; één anker krijgt dit.
+ANKER_JITTER_MS = 10.0
 # Koppeling van twee serverprocessen via alleen de systeemklok (NTP kan verspringen).
 SYSTEEMKLOK_MS = 2000.0
 # Minimale spanne om een helling (klokdrift) te schatten i.p.v. de nominale aan te nemen.

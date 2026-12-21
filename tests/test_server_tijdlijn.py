@@ -241,8 +241,12 @@ class NepBatch:
         self.delen = []
 
     def transcribe_full(self, audio, **_kw):
+        # Eén "zin" over het hele deel dat het model krijgt: als er over een naad heen
+        # gedecodeerd zou worden, zou deze zin die naad overspannen.
         self.delen.append(len(audio))
-        return []
+        return [{"text": f"zin {len(self.delen)}", "start": 0.0, "end": len(audio) / 16000,
+                 "avg_logprob": -0.2, "compression_ratio": 1.2, "no_speech_prob": 0.01,
+                 "coverage": True, "likely_noise": False}]
 
     def usable_pair(self, pair):
         return pair
@@ -260,8 +264,17 @@ def test_ververs_knipt_op_naden():
     """Ververs decodeert elk deel tussen twee naden apart: geen zin over een gat of pauze."""
     eng = NepEngine()
     wav = REC / f"session_{SID}_employee_20261221T100000Z.wav"
-    S.rebuild_channel_transcript(SID, "employee", wav, eng)
+    entries, _prov = S.rebuild_channel_transcript(SID, "employee", wav, eng)
     assert eng.batch.delen == [16000, 4000, 3200, 1600], eng.batch.delen
+    naden = S._tijdlijn_naden_ms(SID, "employee")
+    zinnen = [e for e in entries if not e["id"].startswith("gap_")]
+    for z in zinnen:   # geen enkele zin loopt over ontbrekende audio, een reekswissel of een pauze
+        assert not any(z["start_ms"] < n < z["end_ms"] for n in naden), (z, naden)
+    gaten = [e for e in entries if e["id"].startswith("gap_")]
+    assert [g["start_ms"] for g in gaten] == [1000, 1250], gaten    # beide onderbrekingen zichtbaar
+    assert "0.5 s audio ontbreekt" in gaten[0]["text_final"], gaten[0]  # exact verlies binnen de reeks
+    # nieuwe reeks zonder kloksynchronisatie van die pagina: duur niet te bepalen, en dat staat er
+    assert "duur onbekend" in gaten[1]["text_final"], gaten[1]
     print("OK   test_ververs_knipt_op_naden")
 
 

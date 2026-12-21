@@ -465,8 +465,11 @@ ALLE = [
 ]
 
 if __name__ == "__main__":
+    # Optioneel deel i/n (bv. "1/3"), om de scenario's verdeeld over processen tegelijk te draaien.
+    deel = sys.argv[1] if len(sys.argv) > 1 else "1/1"
+    i, n = (int(x) for x in deel.split("/"))
     fouten = 0
-    for f in ALLE:
+    for f in ALLE[i - 1::n]:
         try:
             f()
         except AssertionError as e:

@@ -9,29 +9,41 @@ WLK provides real-time speech transcription, speaker diarization, and translatio
 
 ## Incoming Audio (Client → Server)
 
-### Default contract (unchanged)
+### Default contract (generic WLK)
 
-Binary WebSocket messages are raw audio bytes, sent as-is to the server. With `--pcm-input`, this is raw s16le PCM (16kHz, mono, no framing, no headers) — see `docs/technical_integration.md`. This is the contract used by `/asr` and by any `/ws` client that does not opt in to the framing below. **This default is never affected by anything in this section.**
+Binary WebSocket messages are raw audio bytes, sent as-is to the server. With `--pcm-input`, this is raw s16le PCM (16kHz, mono, no framing, no headers) — see `docs/technical_integration.md`. This applies to the generic WLK server. **The Trivias server (`TriviasServer.py`) in PCM mode accepts only the framed protocol below** (since 2026-12-21, the timeline): an unframed connection is closed with **4400**.
 
-### Opt-in: `gate_framed=1` (cross-channel anti-leak, PCM input only)
+### Trivias: framed PCM with recording numbers (timeline)
 
-Pass `?gate_framed=1` as a query parameter on `/ws` (or `/asr`) to enable per-chunk gate framing. Each binary message becomes:
+Design: `docs/reviews/2026-12-21-voorstel-tijdlijn-v2.md`. PCM mode only; WebM is not supported.
+
+**Handshake.** `/asr` or `/ws` with `?gate_framed=1&reeks=<uuid>&pagina=<uuid>` (plus `session_id`, `channel_id`, `lang`, optionally `ctx_rate`). `reeks` identifies one *opnamereeks*: one continuous run of the microphone in one page, so a page refresh or a new microphone start is always a new reeks. `pagina` identifies the page (its `performance.now()` clock). Missing or malformed → close **4400**. The `config` reply carries `"reeks_nr"` (small number the server assigns per channel; the log maps it to the UUID) and `"volgend_nr"` (the next recording number the server expects for this reeks; 0 for a new reeks).
+
+**Audio frame** (binary, little-endian):
 
 ```
-[1 byte: 0x00 = ASR-closed | 0x01 = ASR-open][s16le PCM payload]
+[1 byte flag][uint16 reeks_nr][uint32 opnamenummer][s16le PCM payload]
 ```
 
-The flag indicates whether this fragment of audio should be fed into VAD/ASR. **It never affects what gets written to the session WAV file — the server always records 100% of the received audio, regardless of the flag**, per this project's audio-is-authoritative principle (see root `CLAUDE.md`). Gate-closed samples are zeroed out only in the copy used for VAD/live/batch transcription; the WAV recording and all timestamps are computed from the untouched, full-fidelity audio.
+- flag `0x00` = ASR-closed, `0x01` = ASR-open (anti-leak gate). **The flag never affects what gets written to the session WAV** — the server always records 100% of the received audio, per the audio-is-authoritative principle. Gate-closed samples are zeroed only in the copy used for VAD/live/batch transcription.
+- `opnamenummer` = index of the first 16 kHz sample of this frame within the reeks, assigned at capture. It does not change when the frame is buffered or resent. Max ~74 h per reeks.
+- The server (`whisperlivekit/opname_ontvangst.py`) writes each sample exactly once: contiguous → WAV; a jump forward → exact, recorded sample loss (no silence is inserted); already written and identical → counted as duplicate; already written but different → stored apart (`session_<id>_<ch>.apart.pcm`) and logged as conflict; frames of an older or unknown reeks, or late frames inside an earlier gap → stored apart. Nothing is ever silently dropped or written twice.
 
-This is used by the bundled Trivias frontend (`whisperlivekit/web_trivias/`) to suppress transcription on a channel when it detects (via cross-channel RMS comparison, done client-side since all channels of a session share one browser tab) that its microphone is likely picking up acoustic leakage from another channel's speaker rather than its own. It is not part of the general-purpose WLK protocol and is safe to ignore for any other integration — omitting `gate_framed` (the default) preserves the raw, unframed contract described above.
+**Control messages** (binary, 1 byte): `0x02` = pause-flush (close the current live segment and batch window without ending the session), `0x03` = WAV flush. Empty binary message = Stop.
 
-A third value, `0x02`, is reserved as a **pause-flush** control signal: a 1-byte message (flag byte only, no PCM payload). It tells the server to close out the current live segment and batch window immediately — the same finalization the stop sequence does — **without** closing the WAV file or ending the session. Used by the Trivias frontend when the user clicks Pause, so the last few seconds of speech before a pause get transcribed right away instead of waiting indefinitely for the next natural silence boundary. Resuming afterward continues the same session/WAV; no new `session_id` is created.
+**Text messages** (JSON), all recorded in `recordings/session_<id>.tijdlijn.jsonl`:
+
+- `{"type":"anker", reeks_nr, nr, pagina_id, ctx_frame, ctx_rate, ots_ctx, ots_perf, out_lat_ms, in_lat_ms, perf_ontvangst, blok_ms, breuk}` — time anchor: recording number `nr` was at AudioContext frame `ctx_frame`; `ots_*` is `AudioContext.getOutputTimestamp()`. `breuk: true` = the context frame jumped (pause). Sent at start, every 5 s and after a jump; resent after reconnecting (duplicates are ignored).
+- `{"type":"klok_ping","b":<perf ms>}` → server replies `{"type":"klok_pong","b","s_mono_ms","server_id"}`; the client then reports `{"type":"klok", pagina_id, b_verzonden, b_ontvangen, s_mono_ms_pong, server_id_pong}`. Three pings on connect and every 15 s; this also keeps the connection alive during a pause (no silence is written).
+- `{"type":"pauze","fase":"start"|"eind", perf_ms, pagina_id}`, `{"type":"kanaal_stop","reden", perf_ms, pagina_id}`.
+
+From this log `whisperlivekit/tijdlijn.py` computes per channel which WAV stretch belongs to which session time (`sessie_van_ms`/`sessie_tot_ms`), with an uncertainty and a source (`gemeten` / `systeemklok` / `onbekend`), and every interruption: `ontbreekt` (missing audio; `exact` within one reeks, `berekend` between reeksen, `onbekend` without reliable anchors), `pauze`, `nog_niet_gestart`, `gestopt`. Live and "Ververs" never decode across a seam (missing audio, new reeks, pause).
 
 ### Stop vs. connection loss, and resuming (Trivias)
 
 - **Stop** = an empty binary message. The server finalizes the session (last batch window, WAV closed), sends `{"type": "ready_to_stop"}` and then **closes the WebSocket itself**. Once every channel of the session has stopped this way, the server runs "Ververs" (full rebuild from the WAV) automatically; poll `GET /sessions/{id}/refresh_status` → `{"status": "idle|running|done|failed", "trigger": "manual|auto_after_stop", "started_at", "finished_at", "duration_s", "error"}`. A manual `POST /sessions/{id}/refresh_transcript` while one is running returns **409** `{"status": "running"}`. Disable the automatic run with `TRIVIAS_AUTO_REFRESH=0`.
-- **Connection loss** = the socket closes without the empty message. The server does **not** end the session: the channel's processor (WAV writer, batch bookkeeping) stays alive for `TRIVIAS_RECONNECT_GRACE_S` (default 300 s) and `meta.json` records `connection.<channel>.state = "onderbroken"` plus an entry in `interruptions`. After the grace period the channel is finalized as on Stop (no automatic "Ververs" unless the other channels stopped deliberately).
-- **Resume** = reconnect with the same `session_id` + `channel_id` and `?resume=1`. The `config` message then carries `"resumed": true` and `"received_bytes": N` — the number of PCM payload bytes (s16le, flag bytes excluded) the server already has for this channel. The client must resend everything from byte offset `N` (it keeps the last ~2 min of sent audio for this, because audio sent just before a drop may never have arrived), then continue live. The result is one gap-free WAV. If the server still considers the old socket alive, the resume takes it over. Nothing to resume → the server closes with code **4404**.
+- **Connection loss** = the socket closes without the empty message. The server does **not** end the session: the channel's processor (WAV writer, batch bookkeeping) stays alive for `TRIVIAS_RECONNECT_GRACE_S` (default 300 s) and `meta.json` records `connection.<channel>.state = "onderbroken"`; the connection change is logged in the timeline. After the grace period the channel is finalized as on Stop (no automatic "Ververs" unless the other channels stopped deliberately).
+- **Resume** = reconnect with the same `session_id` + `channel_id`, the same `reeks`/`pagina` and `?resume=1`. The `config` message carries `"resumed": true` and `"volgend_nr"`; the client resends every frame from that recording number (it keeps the last ~2 min of sent audio for this) plus its anchors, then continues live. A refreshed page resumes with a **new** reeks: the server records a seam and computes the interruption from the anchors. After a server restart the position is recovered from the timeline log plus the actual WAV length. Nothing to resume → close **4404**.
 - The incremental transcript (as it was before the first "Ververs") is kept in `recordings/incremental/`; read it with `GET /sessions/{id}/transcript?channel_id=<ch>&version=incremental`.
 - **Languages:** `/ws?lang=..&lang2=..` accepts only the officially supported languages in `whisperlivekit/supported_languages.py` (currently `nl en ar ar_ma ar_dz fa tr`; a language is added only after we have picked and tested a model for it ourselves). Any other value → the server refuses the WebSocket handshake (the client sees HTTP **403**; close code 4422 is not delivered because the connection was never accepted) before a session or WAV is created. The server log says `kanaal geweigerd: taal niet ondersteund`.
 

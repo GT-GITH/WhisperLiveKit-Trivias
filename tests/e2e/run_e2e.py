@@ -26,6 +26,7 @@ import argparse
 import asyncio
 import json
 import os
+import struct
 import sys
 import time
 import urllib.request
@@ -169,7 +170,14 @@ def read_pcm(path: Path) -> bytes:
         return w.readframes(w.getnframes())
 
 
-RESEND_RETAIN_BYTES = 120 * SR * 2  # = app.js: laatste 2 min verstuurde audio bewaren
+RESEND_RETAIN_SAMPLES = 120 * SR  # = app.js: laatste 2 min verstuurde audio bewaren
+ANKER_ELKE = 5 * SR                # = recorder_worker.js: elke 5 s een tijdanker
+KLOK_ELKE_S = 15.0                 # = app.js: elke 15 s kloksynchronisatie
+
+
+def _frame(vlag: int, reeks_nr: int, nr: int, payload: bytes) -> bytes:
+    """[vlag][uint16 reeks_nr][uint32 opnamenummer][s16le PCM] = app.js recorderWorker.onmessage."""
+    return struct.pack("<BHI", vlag, reeks_nr, nr) + payload
 
 
 async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: dict, pcm: bytes,
@@ -177,28 +185,42 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
                          stop_timeout: float, client_gate: float | None = None,
                          drop_at_s: float | None = None, drop_for_s: float = 0.0,
                          drop_restart: bool = False) -> dict:
-    """Streamt één kanaal zoals de browser (app.js) het doet, inclusief het gedrag bij
-    verbindingsverlies (2026-11-18): drop_at_s = audiotijd waarop de verbinding hard
-    wegvalt (geen close-handshake, zoals bij een netwerkstoring); drop_for_s later wordt
-    opnieuw verbonden met resume=1 en vanaf de door de server gemelde received_bytes
-    nagestuurd (tussentijdse audio gebufferd). Na Stop sluit -- net als de browser -- de
-    runner de verbinding NIET zelf; de server moet dat doen (anders: fout). Dat de runner
-    eerder zelf sloot, verborg op 2026-11-18 dat het automatische Ververs niet startte."""
+    """Streamt één kanaal zoals de browser (app.js) het doet, met het tijdlijnprotocol
+    (2026-12-21): elk frame draagt zijn opnamenummer (samples sinds de start van de
+    opnamereeks), tijdankers elke 5 s en kloksynchronisatie elke 15 s. drop_at_s = audiotijd
+    waarop de verbinding hard wegvalt (geen close-handshake, zoals bij een netwerkstoring);
+    drop_for_s later wordt opnieuw verbonden met resume=1 en vanaf het door de server
+    gemelde volgend_nr nagestuurd (tussentijdse audio gebufferd). drop_restart: de pagina
+    is ververst -- nieuwe pagina, nieuwe opnamereeks, de audio uit de storing is weg. Na
+    Stop sluit -- net als de browser -- de runner de verbinding NIET zelf; de server moet
+    dat doen (anders: fout)."""
     params = {"session_id": session_id, "channel_id": channel_id, "lang": cfg["lang"],
               "gate_framed": "1", "gate_threshold": str(client_gate or 0)}
     if cfg.get("lang2"):
         params["lang2"] = cfg["lang2"]
-    url = f"{ws_base}/asr?{urlencode(params)}"
+    base_url = f"{ws_base}/asr?{urlencode(params)}"
     messages, errors, events = [], [], []
     got_ready = asyncio.Event()
-    state = {"ws": None, "recv": None, "connected": False, "closed_by_server": asyncio.Event()}
-    frames_kept: list = []   # [(off, frame-bytes incl. vlag, payload-len)]
-    pos = {"offset": 0, "sent": 0}
+    state = {"ws": None, "recv": None, "connected": False, "closed_by_server": asyncio.Event(),
+             "reeks": str(uuid.uuid4()), "pagina": str(uuid.uuid4()), "reeks_nr": 0,
+             "nr": 0, "volgend_anker": 0, "laatste_klok": 0.0}
+    wachtrij: list = []   # [(nr, frame-bytes, samples, verstuurd) | ("tekst", json, verstuurd)]
+    perf0 = time.monotonic()
+
+    def perf_ms() -> float:   # 'performance.now()' van deze nep-pagina
+        return (time.monotonic() - perf0) * 1000.0
 
     async def receiver(ws):
         try:
             async for raw in ws:
                 msg = json.loads(raw) if isinstance(raw, str) else {"_binary": len(raw)}
+                if msg.get("type") == "klok_pong":
+                    if ws is state["ws"] and state["connected"]:
+                        await ws.send(json.dumps({
+                            "type": "klok", "pagina_id": state["pagina"], "b_verzonden": msg["b"],
+                            "b_ontvangen": perf_ms(), "s_mono_ms_pong": msg["s_mono_ms"],
+                            "server_id_pong": msg["server_id"]}))
+                    continue
                 messages.append({"t": round(time.monotonic() - t0_holder.get("t0", time.monotonic()), 3),
                                  "msg": msg})
                 if msg.get("type") == "ready_to_stop":
@@ -210,30 +232,63 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
         if ws is state["ws"]:
             state["closed_by_server"].set()
 
-    async def connect(resume: bool):
-        u = url + ("&resume=1" if resume else "") + ("&resume_restart=1" if resume and drop_restart else "")
+    async def klok_sync():
+        for _ in range(3):
+            if state["connected"]:
+                try:
+                    await state["ws"].send(json.dumps({"type": "klok_ping", "b": perf_ms()}))
+                except websockets.ConnectionClosed:
+                    state["connected"] = False
+            await asyncio.sleep(0.15)
+        state["laatste_klok"] = time.monotonic()
+
+    async def connect(resume: bool, live: bool = True):
+        u = (base_url + f"&reeks={state['reeks']}&pagina={state['pagina']}&ctx_rate={SR}"
+             + ("&resume=1" if resume else ""))
         ws = await websockets.connect(u, max_size=None, open_timeout=30, additional_headers=ws_headers())
         first = json.loads(await ws.recv())  # config-bericht
-        state["ws"], state["connected"] = ws, True
+        state["ws"], state["connected"] = ws, live
+        state["reeks_nr"] = int(first.get("reeks_nr") or 0)
         state["closed_by_server"] = asyncio.Event()
         state["recv"] = asyncio.create_task(receiver(ws))
+        if live:
+            asyncio.create_task(klok_sync())
         return first
 
-    async def send_frame(frame: bytes):
-        n = len(frame) - 1
+    async def send_raw(data, ook_offline: bool = False):
+        if not state["connected"] and not ook_offline:
+            return False
+        try:
+            await state["ws"].send(data)
+            return True
+        except websockets.ConnectionClosed:
+            state["connected"] = False
+            return False
+
+    async def send_frame(vlag: int, payload: bytes):
+        nr, n = state["nr"], len(payload) // 2
+        state["nr"] += n
+        if nr >= state["volgend_anker"]:
+            # Anker zoals de browser het maakt, met de contextklok = opnamenummer bij 16 kHz;
+            # de 'opnametijd' is het moment waarop dit frame wordt verstuurd.
+            nu = perf_ms()
+            anker = json.dumps({"type": "anker", "reeks_nr": state["reeks_nr"], "nr": float(nr),
+                                "pagina_id": state["pagina"], "ctx_frame": nr, "ctx_rate": SR,
+                                "ots_ctx": nr / SR, "ots_perf": nu, "out_lat_ms": 0.0, "base_lat_ms": 0.0,
+                                "in_lat_ms": 0.0, "perf_ontvangst": nu, "blok_ms": chunk_ms, "breuk": False})
+            state["volgend_anker"] = nr + ANKER_ELKE
+            if not (drop_restart and not state["connected"]):
+                wachtrij.append(("tekst", anker, await send_raw(anker)))
         if drop_restart and not state["connected"]:
             return  # pagina 'ververst' tijdens de storing: deze audio is weg
-        frames_kept.append((pos["offset"], frame, n))
-        pos["offset"] += n
-        if state["connected"]:
-            try:
-                await state["ws"].send(frame)
-                pos["sent"] = pos["offset"]
-            except websockets.ConnectionClosed:
-                state["connected"] = False
-        keep_from = pos["sent"] - RESEND_RETAIN_BYTES
-        while frames_kept and frames_kept[0][0] + frames_kept[0][2] < keep_from:
-            frames_kept.pop(0)
+        frame = _frame(vlag, state["reeks_nr"], nr, payload)
+        wachtrij.append((nr, frame, n, await send_raw(frame)))
+        grens = state["nr"] - RESEND_RETAIN_SAMPLES
+        while wachtrij and wachtrij[0][0] != "tekst" and wachtrij[0][3] and wachtrij[0][0] + wachtrij[0][2] < grens:
+            wachtrij.pop(0)
+        if state["connected"] and time.monotonic() - state["laatste_klok"] > KLOK_ELKE_S:
+            state["laatste_klok"] = time.monotonic()
+            asyncio.create_task(klok_sync())
 
     async def drop_and_reconnect():
         ws = state["ws"]
@@ -244,31 +299,45 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
         except Exception:
             await ws.close()
         await asyncio.sleep(drop_for_s)
-        cfg_msg = await connect(resume=True)
-        received = int(cfg_msg.get("received_bytes", 0))
         if drop_restart:
-            # Verse pagina ("Doorgaan met deze sessie"): geen buffer, posities beginnen
-            # waar de server is (= app.js startChannelConnection bij configData.resumed).
-            frames_kept.clear()
-            pos["offset"] = pos["sent"] = received
-            events.append({"reconnected": cfg_msg.get("resumed"), "received_bytes": received,
+            # Verse pagina ("Doorgaan met deze sessie"): nieuwe pagina, nieuwe opnamereeks,
+            # geen buffer. Hoe lang de onderbreking duurde, volgt uit de tijdlijn.
+            wachtrij.clear()
+            state.update(reeks=str(uuid.uuid4()), pagina=str(uuid.uuid4()), nr=0, volgend_anker=0)
+            perf0_nieuw = time.monotonic()
+            nonlocal perf0
+            perf0 = perf0_nieuw
+            cfg_msg = await connect(resume=True)
+            events.append({"reconnected": cfg_msg.get("resumed"), "reeks_nr": cfg_msg.get("reeks_nr"),
                            "restart": True})
             return
-        oldest = frames_kept[0][0] if frames_kept else pos["offset"]
-        if received < oldest:
-            errors.append(f"herverbinding: server mist {received}..{oldest} en dat zit niet meer in de buffer")
-        resent = 0
-        for off, frame, n in list(frames_kept):
-            if off + n <= received:
+        # Zoals app.js tryReconnect: eerst alles nasturen, pas daarna weer live (in de browser
+        # kan er niets tussendoor; hier blijven nieuwe frames tot dan in de wachtrij).
+        cfg_msg = await connect(resume=True, live=False)
+        volgend = int(cfg_msg.get("volgend_nr", 0))
+        oudste = next((m[0] for m in wachtrij if m[0] != "tekst"), state["nr"])
+        if volgend < oudste:
+            errors.append(f"herverbinding: server mist {volgend}..{oudste} en dat zit niet meer in de buffer")
+        resent, i = 0, 0
+        while i < len(wachtrij):               # lengte kan groeien terwijl we nasturen
+            m = wachtrij[i]
+            i += 1
+            if m[0] == "tekst":
+                await send_raw(m[1], ook_offline=True)   # ankers altijd opnieuw; de server negeert dubbele
                 continue
-            if off < received:
-                skip = (received - off) & ~1
-                frame = frame[:1] + frame[1 + skip:]
-            await state["ws"].send(frame)
-            resent += len(frame) - 1
-        pos["sent"] = pos["offset"]
-        events.append({"reconnected": cfg_msg.get("resumed"), "received_bytes": received,
-                       "resent_s": round(resent / (SR * 2), 2)})
+            nr, frame, n, _ = m
+            wachtrij[i - 1] = (nr, frame, n, True)
+            if nr + n <= volgend:
+                continue
+            if nr < volgend:
+                skip = volgend - nr
+                frame = _frame(frame[0], state["reeks_nr"], volgend, frame[7 + skip * 2:])
+            await send_raw(frame, ook_offline=True)
+            resent += (len(frame) - 7) // 2
+        state["connected"] = True
+        asyncio.create_task(klok_sync())
+        events.append({"reconnected": cfg_msg.get("resumed"), "volgend_nr": volgend,
+                       "resent_s": round(resent / SR, 2)})
         if not cfg_msg.get("resumed"):
             errors.append(f"herverbinding niet als hervatting bevestigd: {cfg_msg}")
 
@@ -276,12 +345,12 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
     await start_evt.wait()
     t0 = t0_holder["t0"]
     if client_gate:
-        frames = [bytes([flag]) + data for flag, data in client_gate_frames(pcm, client_gate)]
+        frames = list(client_gate_frames(pcm, client_gate))
         per_batch = max(1, int(SR * chunk_ms / 1000 / GATE_FRAME_SAMPLES))
         batch_dur = per_batch * GATE_FRAME_SAMPLES / SR
     else:
         step = int(SR * 2 * chunk_ms / 1000)
-        frames = [b"\x01" + pcm[off:off + step] for off in range(0, len(pcm), step)]  # vlag 1 = naar ASR
+        frames = [(1, pcm[off:off + step]) for off in range(0, len(pcm), step)]  # vlag 1 = naar ASR
         per_batch, batch_dur = 1, chunk_ms / 1000
     reconnect_task = None
     for b, i in enumerate(range(0, len(frames), per_batch)):
@@ -293,8 +362,8 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
         if drop_at_s is not None and reconnect_task is None and audio_t >= drop_at_s:
             reconnect_task = asyncio.create_task(drop_and_reconnect())
             await asyncio.sleep(0)
-        for frame in frames[i:i + per_batch]:
-            await send_frame(frame)
+        for vlag, data in frames[i:i + per_batch]:
+            await send_frame(vlag, data)
     if reconnect_task is not None:
         await reconnect_task
     await state["ws"].send(b"")  # leeg bericht = Stop (zie audio_processor.process_audio)
@@ -313,7 +382,7 @@ async def stream_channel(ws_base: str, session_id: str, channel_id: str, cfg: di
     except Exception:
         pass
     return {"messages": messages, "errors": errors, "events": events,
-            "sent_pcm_bytes": pos["offset"]}
+            "sent_pcm_bytes": state["nr"] * 2}
 
 
 async def wait_auto_refresh(server: str, session_id: str, start_timeout_s: float = 20.0,
@@ -565,7 +634,7 @@ def main() -> int:
     ap.add_argument("--drop-for", type=float, default=20.0,
                     help="duur van de storing (s); daarna opnieuw verbinden met resume=1 en nasturen")
     ap.add_argument("--drop-restart", action="store_true",
-                    help="na de storing als verse pagina hervatten (resume_restart=1): audio uit de "
+                    help="na de storing als verse pagina hervatten (nieuwe opnamereeks): audio uit de "
                          "storing is weg, server moet een zichtbare markering plaatsen")
     args = ap.parse_args()
 
