@@ -8,10 +8,21 @@ self.onmessage = function (e) {
       init(e.data.config);
       break;
     case 'record':
-      record(e.data.buffer, e.data.gateOpen);
+      record(e.data.buffer, e.data.gateOpen, e.data.frame);
       break;
   }
 };
+
+// Opnamenummer (tijdlijn, docs/reviews/2026-12-21-voorstel-tijdlijn-v2.md): index van een
+// 16 kHz-uitvoersample binnen deze opnamereeks, toegekend bij de OPNAME. Buffering en
+// nasturen veranderen het niet; de server ziet aan een sprong exact hoeveel audio ontbreekt.
+// Uitvoersample n hoort bij invoerpositie n * from / to (zie de resampler), dus het
+// opnamenummer van invoersample i is i * to / from.
+const ANKER_ELKE = 5 * 16000;   // elke 5 s een tijdanker
+let inCount = 0;                // aantal invoersamples in deze reeks
+let outCount = 0;               // volgende opnamenummer
+let verwachtFrame = null;       // contextpositie waar het volgende blok hoort te beginnen
+let volgendAnker = 0;
 
 function init(config) {
   sampleRate = config.sampleRate;
@@ -19,13 +30,32 @@ function init(config) {
   resampler = sampleRate === targetSampleRate ? null : createResampler(sampleRate, targetSampleRate);
 }
 
-function record(inputBuffer, gateOpen) {
+function record(inputBuffer, gateOpen, frame) {
   const buffer = new Float32Array(inputBuffer);
+  // Tijdanker: bij het eerste blok, na een sprong in de contextpositie (pauze of weggevallen
+  // blokken = breuk) en daarna elke 5 s. Het anker koppelt opnamenummer `nr` aan contextpositie
+  // `ctx_frame`; de pagina zet die om naar haar klok (app.js stuurAnker).
+  let anker = null;
+  if (frame !== undefined && frame !== null) {
+    const breuk = verwachtFrame !== null && frame !== verwachtFrame;
+    const nr = inCount * targetSampleRate / sampleRate;
+    if (verwachtFrame === null || breuk || nr >= volgendAnker) {
+      anker = { nr: nr, ctx_frame: frame, breuk: breuk };
+      volgendAnker = nr + ANKER_ELKE;
+    }
+    verwachtFrame = frame + buffer.length;
+  }
+  inCount += buffer.length;
   const resampledBuffer = resampler ? resampler(buffer) : buffer;
   // De eerste blokken vullen alleen het filter. Nooit een leeg frame versturen.
-  if (!resampledBuffer.length) return;
+  if (!resampledBuffer.length) {
+    if (anker) self.postMessage({ buffer: null, anker: anker });
+    return;
+  }
   const pcmBuffer = toPCM(resampledBuffer);
-  self.postMessage({ buffer: pcmBuffer, gateOpen }, [pcmBuffer]);
+  const nr = outCount;
+  outCount += resampledBuffer.length;
+  self.postMessage({ buffer: pcmBuffer, gateOpen, nr: nr, anker: anker }, [pcmBuffer]);
 }
 
 // Doorlopende resampler: houdt positie en filtergeschiedenis vast over de blokken heen.

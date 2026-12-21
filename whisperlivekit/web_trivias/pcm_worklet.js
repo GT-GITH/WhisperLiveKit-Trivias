@@ -33,7 +33,9 @@ class PCMForwarder extends AudioWorkletProcessor {
     // Altijd versturen: audio is leidend (WAV-opname).
     const copy = new Float32Array(channelData.length);
     copy.set(channelData);
-    this.port.postMessage({ buffer: copy, rms }, [copy.buffer]);
+    // currentFrame: positie van dit blok op de klok van de AudioContext. De recorder maakt
+    // daarmee tijdankers en ziet een onderbreking van de opname (pauze) aan een sprong.
+    this.port.postMessage({ buffer: copy, rms, frame: currentFrame }, [copy.buffer]);
     return true;
   }
 }

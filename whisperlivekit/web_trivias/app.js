@@ -465,7 +465,7 @@ const activeConnections = new Map();
 let currentSessionId  = null;
 let isRecording       = false;
 let isPaused          = false;
-let keepAliveTimer    = null;
+let klokTimer         = null;
 let serverUseAudioWorklet = true;
 let startTime         = null;
 let timerInterval     = null;
@@ -473,11 +473,13 @@ let lastBufferTranscription = "";
 let lastBufferTranslation   = "";
 let lastStatus              = "active_transcription";
 
-// Puur voor de keep-alive tijdens pauze: 100ms stilte @ 16kHz, 1-byte gate-vlag (dicht)
-// ervoor. Dit is geen echte microfoonaudio -- de mic staat dan al uit (audioContext
-// suspended) -- puur bedoeld om de WebSocket/proxy niet te laten timeouten.
-const KEEP_ALIVE_INTERVAL_MS = 15000;
-const KEEP_ALIVE_SILENT_PCM  = new Uint8Array(1600 * 2); // all-zero = digitale stilte
+// Tijdlijn (docs/reviews/2026-12-21-voorstel-tijdlijn-v2.md): deze pagina heeft één klok
+// (performance.now) voor alle kanalen; PAGINA_ID onderscheidt haar van een latere pagina
+// (verversen begint die klok opnieuw). Elke 15 s meet elk kanaal het klokverschil met de
+// server (ping-pong); dat houdt de verbinding ook levend tijdens een pauze, zonder
+// kunstmatige stilte in de opname.
+const PAGINA_ID = crypto.randomUUID();
+const KLOK_INTERVAL_MS = 15000;
 
 // === DOM refs ===
 
@@ -909,16 +911,21 @@ async function openAudioStream(link, cfg, useWorklet) {
     recorderWorker.postMessage({ command: "init", config: { sampleRate: audioContext.sampleRate } });
     console.log("[AUDIO]", link.channelId, "samplefrequentie browser:", audioContext.sampleRate);
     recorderWorker.onmessage = e => {
-      // Frame: [1 byte gate-vlag][s16le PCM]. Audio wordt altijd verstuurd —
-      // de vlag bepaalt alleen of de server dit fragment naar ASR doorlaat,
-      // nooit of het wordt opgenomen (WAV blijft altijd compleet).
-      // Verbinding weg? Dan NIET weggooien (voorheen: return), maar bufferen en na
-      // herstel nasturen -- zie sendAudioFrame() (plan fase 2, 2026-11-18).
-      const pcm = new Uint8Array(e.data.buffer);
-      const framed = new Uint8Array(pcm.length + 1);
-      framed[0] = e.data.gateOpen ? 1 : 0;
-      framed.set(pcm, 1);
-      sendAudioFrame(link, framed, pcm.length);
+      const d = e.data;
+      if (d.anker) stuurAnker(link, audioContext, stream, d.anker);
+      if (!d.buffer) return;
+      // Frame: [vlag][uint16 reeks_nr][uint32 opnamenummer][s16le PCM] (little-endian).
+      // De vlag bepaalt alleen of de server dit fragment naar ASR doorlaat, nooit of het
+      // wordt opgenomen (WAV blijft altijd compleet). Verbinding weg? Bufferen en na
+      // herstel nasturen vanaf het opnamenummer dat de server nog mist (sendAudioFrame).
+      const pcm = new Uint8Array(d.buffer);
+      const framed = new Uint8Array(pcm.length + 7);
+      const dv = new DataView(framed.buffer);
+      dv.setUint8(0, d.gateOpen ? 1 : 0);
+      dv.setUint16(1, link.reeksNr, true);
+      dv.setUint32(3, d.nr, true);
+      framed.set(pcm, 7);
+      sendAudioFrame(link, framed, d.nr, pcm.length / 2);
     };
 
     channelAudioState.set(cfg.uid, { rms: 0, combinedGateOpen: true });
@@ -937,7 +944,7 @@ async function openAudioStream(link, cfg, useWorklet) {
       }
 
       const ab = pcmData.buffer;
-      recorderWorker.postMessage({ command: "record", buffer: ab, gateOpen }, [ab.slice(0)]);
+      recorderWorker.postMessage({ command: "record", buffer: ab, gateOpen, frame: e.data.frame }, [ab.slice(0)]);
     };
 
     watchdog = setInterval(() => {
@@ -1023,6 +1030,7 @@ function attachLinkHandlers(link) {
   ws.onmessage = e => {
     let data;
     try { data = JSON.parse(e.data); } catch { return; }
+    if (data && data.type === "klok_pong") { klokPong(link, data); return; }
     handleChannelMessage(data, link.channelId);
   };
   ws.onclose = (event) => {
@@ -1043,10 +1051,11 @@ function attachLinkHandlers(link) {
 
 async function startChannelConnection(cfg, sessionId, opts = {}) {
   const channelId = getChannelId(cfg);
-  let wsUrl = buildWebSocketUrl(sessionId, channelId, cfg);
-  // Hervatten na een onderbreking met een verse pagina: audio uit de onderbreking is
-  // niet meer in deze browser -> server markeert het gat (resume_restart).
-  if (opts.resumeRestart) wsUrl += "&resume=1&resume_restart=1";
+  // Nieuwe opnamereeks (microfoon start): eigen UUID. "Doorgaan met deze sessie" (resume)
+  // gaat verder in de bestaande WAV; hoeveel tijd er tussen zat, volgt uit de tijdlijn.
+  const reeksId = crypto.randomUUID();
+  let wsUrl = linkUrl({ sessionId, channelId, cfg, reeksId });
+  if (opts.resume) wsUrl += "&resume=1";
   const ws = new WebSocket(wsUrl);
 
   // Wacht op config-bericht van server
@@ -1061,13 +1070,10 @@ async function startChannelConnection(cfg, sessionId, opts = {}) {
   // "link": de verbinding van dit kanaal, met vervangbare ws (opnieuw verbinden) en de
   // audiobuffer voor nasturen. Staat zelf in activeConnections, zodat bestaande code die
   // conn.ws gebruikt (Stop, Pauze, keep-alive, Ververs) altijd de actuele ws pakt.
-  const link = createLink(ws, cfg, channelId, sessionId);
-  // Hervat: posities beginnen waar de bestaande opname eindigt (wat de server al heeft),
-  // anders zouden nieuwe frames bij een latere herverbinding als 'al ontvangen' gelden.
-  if (configData.resumed) {
-    link.offset = link.sentOffset = Number(configData.received_bytes || 0);
-  }
+  const link = createLink(ws, cfg, channelId, sessionId, reeksId);
+  link.reeksNr = Number(configData.reeks_nr || 0);
   attachLinkHandlers(link);
+  klokSync(link);
 
   // Audio openen
   const audioResources = await openAudioStream(link, cfg, serverUseAudioWorklet);
@@ -1078,86 +1084,168 @@ async function startChannelConnection(cfg, sessionId, opts = {}) {
 }
 
 // ======================================================================
-// Verbindingsverlies (plan fase 2, 2026-11-18): melding, audio bufferen in het geheugen
-// en automatisch opnieuw verbinden op dezelfde sessie (resume=1). Doel: geen audio kwijt
-// bij een wifi-hapering -- de audio is het bewijs.
-//   - Elk audioframe krijgt een positie (bytes s16le sinds de start van dit kanaal).
-//   - Verbinding weg: frames gaan in de buffer (max BACKLOG_MAX_BYTES).
-//   - Na herverbinding meldt de server hoeveel audio hij echt ontving (received_bytes);
-//     de browser stuurt precies vanaf daar opnieuw. Daarom blijven ook de laatste
-//     RESEND_RETAIN_BYTES aan verstuurde audio bewaard: wat vlak voor de storing
-//     "verstuurd" was, kan onderweg verloren zijn gegaan.
+// Verbindingsverlies (plan fase 2, 2026-11-18; tijdlijn 2026-12-21): melding, audio
+// bufferen in het geheugen en automatisch opnieuw verbinden op dezelfde sessie (resume=1).
+// Doel: geen audio kwijt bij een wifi-hapering -- de audio is het bewijs.
+//   - Elk audioframe draagt zijn opnamenummer (16 kHz-samples sinds de start van de reeks).
+//   - Verbinding weg: frames en tekstberichten gaan in de buffer (max BACKLOG_MAX_SAMPLES).
+//     Buffer vol: het frame vervalt, het opnamenummer loopt door -> de server ziet zelf
+//     exact hoeveel audio ontbreekt.
+//   - Na herverbinding meldt de server tot welk opnamenummer hij heeft (volgend_nr); de
+//     browser stuurt vanaf daar opnieuw. Daarom blijven ook de laatste RESEND_RETAIN_SAMPLES
+//     aan verstuurde audio bewaard: wat vlak voor de storing verstuurd was, kan onderweg
+//     verloren zijn. Ankers gaan altijd opnieuw mee (de server negeert dubbele).
 // Alleen in PCM-modus (AudioWorklet); in WebM-modus kan een stroom niet hervat worden.
 // ======================================================================
-const BYTES_PER_SEC_PCM = 32000;                        // 16 kHz s16le mono
-const RESEND_RETAIN_BYTES = 120 * BYTES_PER_SEC_PCM;    // 2 min verstuurde audio bewaren
-const BACKLOG_MAX_BYTES = 30 * 60 * BYTES_PER_SEC_PCM;  // max 30 min onverstuurde audio
+const SAMPLES_PER_SEC = 16000;
+const RESEND_RETAIN_SAMPLES = 120 * SAMPLES_PER_SEC;     // 2 min verstuurde audio bewaren
+const BACKLOG_MAX_SAMPLES = 30 * 60 * SAMPLES_PER_SEC;   // max 30 min onverstuurde audio
 const drainingLinks = new Map(); // gestopt tijdens een storing: nog audio na te sturen
 
-function createLink(ws, cfg, channelId, sessionId) {
+function linkUrl({ sessionId, channelId, cfg, reeksId }) {
+  return buildWebSocketUrl(sessionId, channelId, cfg) +
+    `&reeks=${encodeURIComponent(reeksId)}&pagina=${encodeURIComponent(PAGINA_ID)}`;
+}
+
+function createLink(ws, cfg, channelId, sessionId, reeksId) {
   return {
-    ws, cfg, channelId, sessionId, uid: cfg.uid,
-    frames: [],        // [{off, data: Uint8Array (vlag+PCM), len: PCM-bytes}]
-    offset: 0,         // positie (PCM-bytes) na het laatst aangemaakte frame
-    sentOffset: 0,     // tot hier aan een open ws aangeboden
+    ws, cfg, channelId, sessionId, reeksId, uid: cfg.uid,
+    reeksNr: 0,
+    wachtrij: [],      // [{soort: "frame"|"tekst", nr, len, data, verstuurd, anker}]
+    laatsteNr: 0,      // opnamenummer na het laatst opgenomen frame
+    onverstuurd: 0,    // samples audio in de wachtrij die nog niet verstuurd zijn
+    verlorenSamples: 0,// audio die niet bewaard kon worden (buffer vol)
     reconnecting: false, attempt: 0, closedAt: null, timer: null,
-    droppedBytes: 0,   // audio die niet bewaard kon worden (buffer vol)
     failed: false,     // server kan de sessie niet meer hervatten
     stopRequested: false,
   };
 }
 
-function sendAudioFrame(link, framed, payloadLen) {
-  if (link.ws && link.ws.readyState === WebSocket.OPEN && !link.reconnecting) {
-    link.frames.push({ off: link.offset, data: framed, len: payloadLen });
-    link.offset += payloadLen;
-    try { link.ws.send(framed); link.sentOffset = link.offset; } catch (e) {}
+function linkOpen(link) {
+  return link.ws && link.ws.readyState === WebSocket.OPEN && !link.reconnecting;
+}
+
+function sendAudioFrame(link, framed, nr, samples) {
+  link.laatsteNr = nr + samples;
+  if (linkOpen(link)) {
+    try { link.ws.send(framed); } catch (e) {}
+    link.wachtrij.push({ soort: "frame", nr, len: samples, data: framed, verstuurd: true });
     trimSentFrames(link);
     return;
   }
-  if (link.failed) { link.droppedBytes += payloadLen; return; }
-  if (link.offset - link.sentOffset + payloadLen > BACKLOG_MAX_BYTES) {
-    // Buffer vol: dit stuk audio gaat verloren. Positie NIET ophogen, zodat de posities
-    // aansluitend blijven op wat de server krijgt; het gat wordt gemeld.
-    link.droppedBytes += payloadLen;
+  if (link.failed || link.onverstuurd + samples > BACKLOG_MAX_SAMPLES) {
+    // Buffer vol (of niet meer te hervatten): dit stuk audio gaat verloren. Het
+    // opnamenummer loopt door, dus de server legt het gat exact vast.
+    link.verlorenSamples += samples;
     return;
   }
-  link.frames.push({ off: link.offset, data: framed, len: payloadLen });
-  link.offset += payloadLen;
+  link.wachtrij.push({ soort: "frame", nr, len: samples, data: framed, verstuurd: false });
+  link.onverstuurd += samples;
+}
+
+// Tekstbericht voor de tijdlijn (anker, pauze, kanaal_stop): zelfde wachtrij als de
+// audio, zodat de volgorde bewaard blijft.
+function sendText(link, bericht) {
+  const data = JSON.stringify(bericht);
+  const anker = bericht.type === "anker";
+  if (linkOpen(link)) {
+    try { link.ws.send(data); } catch (e) {}
+    if (anker) link.wachtrij.push({ soort: "tekst", nr: bericht.nr, len: 0, data, verstuurd: true, anker });
+    return;
+  }
+  if (link.failed) return;
+  link.wachtrij.push({ soort: "tekst", nr: bericht.nr ?? link.laatsteNr, len: 0, data, verstuurd: false, anker });
+}
+
+function stuurAnker(link, ctx, stream, a) {
+  // Opnamemoment benaderen: contextpositie -> paginaklok via getOutputTimestamp() (koppelt de
+  // contexttijd aan performance.now() aan de uitvoerkant), min outputLatency, min de
+  // invoervertraging als de browser die geeft. Alle ruwe waarden gaan mee; de server
+  // rekent (whisperlivekit/tijdlijn.py) en kent er een onzekerheid aan toe.
+  let ts = null;
+  try { ts = ctx.getOutputTimestamp(); } catch (e) {}
+  let inLat = null;
+  try {
+    const track = stream.getAudioTracks()[0];
+    const lat = track && track.getSettings ? track.getSettings().latency : undefined;
+    if (typeof lat === "number") inLat = lat * 1000;
+  } catch (e) {}
+  sendText(link, {
+    type: "anker", reeks_nr: link.reeksNr, nr: a.nr, pagina_id: PAGINA_ID,
+    ctx_frame: a.ctx_frame, ctx_rate: ctx.sampleRate,
+    ots_ctx: ts ? ts.contextTime : null, ots_perf: ts ? ts.performanceTime : null,
+    out_lat_ms: (ctx.outputLatency || 0) * 1000, base_lat_ms: (ctx.baseLatency || 0) * 1000,
+    in_lat_ms: inLat, perf_ontvangst: performance.now(), blok_ms: 128 / ctx.sampleRate * 1000,
+    breuk: !!a.breuk,
+  });
 }
 
 function trimSentFrames(link) {
-  const keepFrom = link.sentOffset - RESEND_RETAIN_BYTES;
+  const grens = link.laatsteNr - RESEND_RETAIN_SAMPLES;
   let i = 0;
-  while (i < link.frames.length && link.frames[i].off + link.frames[i].len < keepFrom) i++;
-  if (i > 0) link.frames.splice(0, i);
+  while (i < link.wachtrij.length && link.wachtrij[i].verstuurd && link.wachtrij[i].nr + link.wachtrij[i].len < grens) i++;
+  if (i > 0) link.wachtrij.splice(0, i);
 }
 
-// Stuur alles vanaf receivedBytes (wat de server al heeft) opnieuw.
-function resendFrom(link, receivedBytes) {
+// Stuur alles wat de server nog mist: frames vanaf opnamenummer volgendNr (een frame dat
+// daar doorheen loopt alleen vanaf volgendNr), alle bewaarde ankers en de nog niet
+// verstuurde tekstberichten -- op volgorde.
+function resendFrom(link, volgendNr) {
   let resent = 0;
-  const oldest = link.frames.length ? link.frames[0].off : link.offset;
-  if (receivedBytes < oldest) {
-    // Server mist audio die niet meer in de buffer zit: echt verlies, melden.
-    link.droppedBytes += oldest - receivedBytes;
-  }
-  for (const f of link.frames) {
-    const end = f.off + f.len;
-    if (end <= receivedBytes) continue;
-    let data = f.data;
-    if (f.off < receivedBytes) {
-      const skip = (receivedBytes - f.off) & ~1; // hele samples
-      const payload = f.data.subarray(1 + skip);
-      data = new Uint8Array(payload.length + 1);
-      data[0] = f.data[0];
-      data.set(payload, 1);
+  for (const m of link.wachtrij) {
+    if (m.soort === "tekst") {
+      if (!m.verstuurd || m.anker) { try { link.ws.send(m.data); } catch (e) {} }
+      m.verstuurd = true;
+      continue;
+    }
+    if (m.nr + m.len <= volgendNr) { m.verstuurd = true; continue; }
+    let data = m.data;
+    if (m.nr < volgendNr) {
+      const skip = volgendNr - m.nr;
+      data = new Uint8Array(m.data.length - skip * 2);
+      data.set(m.data.subarray(0, 7), 0);
+      new DataView(data.buffer).setUint32(3, volgendNr, true);
+      data.set(m.data.subarray(7 + skip * 2), 7);
     }
     try { link.ws.send(data); } catch (e) {}
-    resent += data.length - 1;
+    resent += (data.length - 7) / 2;
+    m.verstuurd = true;
   }
-  link.sentOffset = link.offset;
+  link.onverstuurd = 0;
   trimSentFrames(link);
   return resent;
+}
+
+// --- Kloksynchronisatie: drie ping-pongs per ronde; de server legt elke meting vast.
+function klokSync(link) {
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      if (!linkOpen(link)) return;
+      try { link.ws.send(JSON.stringify({ type: "klok_ping", b: performance.now() })); } catch (e) {}
+    }, i * 150);
+  }
+}
+
+function klokPong(link, data) {
+  const b1 = performance.now();
+  if (!linkOpen(link) || typeof data.b !== "number") return;
+  try {
+    link.ws.send(JSON.stringify({
+      type: "klok", pagina_id: PAGINA_ID, b_verzonden: data.b, b_ontvangen: b1,
+      s_mono_ms_pong: data.s_mono_ms, server_id_pong: data.server_id,
+    }));
+  } catch (e) {}
+}
+
+function startKlok() {
+  stopKlok();
+  klokTimer = setInterval(() => {
+    for (const link of activeConnections.values()) if (link && link.wachtrij) klokSync(link);
+  }, KLOK_INTERVAL_MS);
+}
+
+function stopKlok() {
+  if (klokTimer) { clearInterval(klokTimer); klokTimer = null; }
 }
 
 function onLinkClosed(link, event) {
@@ -1186,11 +1274,8 @@ function scheduleReconnect(link) {
 async function tryReconnect(link) {
   const live = activeConnections.get(link.uid) === link || drainingLinks.has(link.uid);
   if (!live || link.failed) return;
-  let url = buildWebSocketUrl(link.sessionId, link.channelId, link.cfg) + "&resume=1";
-  // Kon een deel van de audio niet bewaard worden (buffer vol), dan meldt de server dat
-  // als zichtbare markering op deze plek in de opname.
-  const unreportedLost = (link.droppedBytes || 0) - (link.reportedDropBytes || 0);
-  if (unreportedLost > 0) url += "&resume_lost_ms=" + Math.round(unreportedLost / 32);
+  const url = linkUrl({ sessionId: link.sessionId, channelId: link.channelId, cfg: link.cfg,
+                        reeksId: link.reeksId }) + "&resume=1";
   let ws, cfgMsg;
   try {
     ws = new WebSocket(url);
@@ -1203,22 +1288,22 @@ async function tryReconnect(link) {
     return;
   }
   link.ws = ws;
-  link.reportedDropBytes = link.droppedBytes || 0;
-  attachLinkHandlers(link);
-  const received = Number(cfgMsg.received_bytes || 0);
-  const resent = resendFrom(link, received);
-  const outageS = Math.round((Date.now() - link.closedAt) / 1000);
   link.reconnecting = false;
+  attachLinkHandlers(link);
+  const volgend = Number(cfgMsg.volgend_nr || 0);
+  const resent = resendFrom(link, volgend);
+  klokSync(link);
+  const outageS = Math.round((Date.now() - link.closedAt) / 1000);
   link.attempt = 0;
   console.log("[RECONNECT]", link.channelId, "storing", outageS, "s, nagestuurd",
-              (resent / BYTES_PER_SEC_PCM).toFixed(1), "s, server had", received, "bytes");
+              (resent / SAMPLES_PER_SEC).toFixed(1), "s, server had tot opnamenummer", volgend);
   if (link.stopRequested) {
     // Tijdens de storing op Stop gedrukt: nu alsnog afronden.
     try { ws.send(new Blob([], { type: "audio/webm" })); } catch (_) {}
     link.stopDelivered = true;
     drainingLinks.delete(link.uid);
   }
-  updateConnectionBanner({ restoredS: resent / BYTES_PER_SEC_PCM, outageS });
+  updateConnectionBanner({ restoredS: resent / SAMPLES_PER_SEC, outageS });
 }
 
 function markLinkFailed(link) {
@@ -1231,7 +1316,7 @@ function markLinkFailed(link) {
 
 function anyLinkBuffering() {
   const all = [...activeConnections.values(), ...drainingLinks.values()];
-  return all.some(l => l && l.frames && l.offset > l.sentOffset);
+  return all.some(l => l && l.wachtrij && l.onverstuurd > 0);
 }
 
 // --- Melding bovenaan het scherm ---
@@ -1254,10 +1339,10 @@ function ensureConnectionBanner() {
 function updateConnectionBanner(restored) {
   const el = ensureConnectionBanner();
   updateConnectionStatus();
-  const links = [...activeConnections.values(), ...drainingLinks.values()].filter(l => l && l.frames);
+  const links = [...activeConnections.values(), ...drainingLinks.values()].filter(l => l && l.wachtrij);
   const failed = links.filter(l => l.failed);
   const down = links.filter(l => l.reconnecting);
-  const droppedS = links.reduce((s, l) => s + (l.droppedBytes || 0), 0) / BYTES_PER_SEC_PCM;
+  const droppedS = links.reduce((s, l) => s + (l.verlorenSamples || 0), 0) / SAMPLES_PER_SEC;
   const lossNote = droppedS >= 0.5
     ? ` LET OP: ${droppedS.toFixed(0)} s audio kon niet worden bewaard en ontbreekt in de opname.` : "";
   clearTimeout(connectionBannerHideTimer);
@@ -1270,7 +1355,7 @@ function updateConnectionBanner(restored) {
   } else if (down.length) {
     const since = Math.min(...down.map(l => l.closedAt));
     const secs = Math.round((Date.now() - since) / 1000);
-    const bufS = Math.max(...down.map(l => (l.offset - l.sentOffset) / BYTES_PER_SEC_PCM));
+    const bufS = Math.max(...down.map(l => l.onverstuurd / SAMPLES_PER_SEC));
     el.style.background = "#b00020"; el.style.color = "#fff";
     el.textContent = `Verbinding met de server verbroken (${secs} s). De audio wordt lokaal bewaard ` +
       `(${bufS.toFixed(0)} s) en de verbinding wordt hersteld… Duurt dit langer, pauzeer dan het gehoor. ` +
@@ -1354,7 +1439,7 @@ async function startRecording(opts = {}) {
       // Bij "Doorgaan met deze sessie": kanalen die al in de sessie zitten hervatten
       // (verder in hun bestaande WAV); een eventueel nieuw kanaal begint gewoon.
       await startChannelConnection(cfg, currentSessionId,
-                                   { resumeRestart: resumeChannels.has(getChannelId(cfg)) });
+                                   { resume: resumeChannels.has(getChannelId(cfg)) });
     } catch (e) {
       errors.push(e.message);
       console.error("Kanaal mislukt:", cfg.roleId, e);
@@ -1372,6 +1457,7 @@ async function startRecording(opts = {}) {
   }
 
   isRecording = true;
+  startKlok();
   updateLiveVsPlaybackUI();
   startTimer();
   startChannelMeterLoop();
@@ -1382,7 +1468,7 @@ async function stopRecording() {
   if (!isRecording) return;
   isRecording = false;
   isPaused = false;
-  stopKeepAlive();
+  stopKlok();
 
   resetTimer();
   updateLiveVsPlaybackUI();
@@ -1408,7 +1494,8 @@ async function stopRecording() {
 
   for (const [uid, conn] of activeConnections.entries()) {
     conn.stopRequested = true;
-    if (conn.reconnecting && conn.frames) {
+    if (conn.wachtrij) sendText(conn, { type: "kanaal_stop", reden: "stop", perf_ms: performance.now(), pagina_id: PAGINA_ID });
+    if (conn.reconnecting && conn.wachtrij) {
       // Stop tijdens een storing: microfoon stoppen, maar de link houden zodat de
       // gebufferde audio na herstel alsnog verstuurd wordt, gevolgd door het einde-signaal
       // (zie tryReconnect). Zonder herstel binnen 5 min sluit de server de sessie zelf af.
@@ -1454,32 +1541,6 @@ async function confirmAndStop() {
 // verbinding en de sessie op de server blijven gewoon leven; bij hervatten gaat dezelfde
 // sessie/WAV/transcript gewoon door, er wordt geen nieuwe sessie gestart.
 
-function sendKeepAliveFrames() {
-  for (const [, conn] of activeConnections.entries()) {
-    // Alleen relevant voor de PCM-worklet-modus; de WebM/MediaRecorder-fallback
-    // gebruikt mediaRecorder.pause()/resume(), die geen los keep-alive-signaal nodig heeft.
-    if (!serverUseAudioWorklet) continue;
-    const framed = new Uint8Array(KEEP_ALIVE_SILENT_PCM.length + 1);
-    framed[0] = 0; // gate dicht: puur keep-alive, nooit naar ASR
-    framed.set(KEEP_ALIVE_SILENT_PCM, 1);
-    // Ook keep-alive-stilte komt in de WAV: via dezelfde weg als audio, zodat de
-    // posities voor het nasturen na een storing blijven kloppen.
-    sendAudioFrame(conn, framed, KEEP_ALIVE_SILENT_PCM.length);
-  }
-}
-
-function startKeepAlive() {
-  stopKeepAlive();
-  keepAliveTimer = setInterval(sendKeepAliveFrames, KEEP_ALIVE_INTERVAL_MS);
-}
-
-function stopKeepAlive() {
-  if (keepAliveTimer) {
-    clearInterval(keepAliveTimer);
-    keepAliveTimer = null;
-  }
-}
-
 async function pauseAllConnections() {
   for (const [, conn] of activeConnections.entries()) {
     try {
@@ -1491,6 +1552,8 @@ async function pauseAllConnections() {
       if (conn.mediaRecorder && conn.mediaRecorder.state === "recording") {
         conn.mediaRecorder.pause();
       }
+      // Pauze als gebeurtenis in de tijdlijn (in de WAV komt niets: ook geen stilte).
+      if (conn.wachtrij) sendText(conn, { type: "pauze", fase: "start", perf_ms: performance.now(), pagina_id: PAGINA_ID });
       // Vraag de server om het huidige live-segment/batch-venster netjes af te
       // sluiten (zoals Stop dat doet), zonder de sessie/WAV te beëindigen.
       if (conn.ws?.readyState === WebSocket.OPEN && serverUseAudioWorklet) {
@@ -1503,6 +1566,7 @@ async function pauseAllConnections() {
 async function resumeAllConnections() {
   for (const [, conn] of activeConnections.entries()) {
     try {
+      if (conn.wachtrij) sendText(conn, { type: "pauze", fase: "eind", perf_ms: performance.now(), pagina_id: PAGINA_ID });
       if (conn.workletNode) {
         conn.workletNode.port.postMessage({ appPaused: false });
       }
@@ -1517,7 +1581,6 @@ async function pauseRecording() {
   if (!isRecording || isPaused) return;
   isPaused = true;
   await pauseAllConnections();
-  startKeepAlive();
   updateRecordButtonUI();
   updateHint();
   setAsrStatus("Gepauzeerd");
@@ -1526,7 +1589,6 @@ async function pauseRecording() {
 async function resumeRecording() {
   if (!isRecording || !isPaused) return;
   isPaused = false;
-  stopKeepAlive();
   // Als "Ververs Transcriptie" tijdens deze pauze de weergave in playback-mode
   // zette (een statische snapshot, zie loadSessionTranscript()), moet Hervatten
   // altijd terug naar de live-weergave -- anders blijft renderAllChannels() nieuwe
