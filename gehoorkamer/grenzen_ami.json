@@ -1,15 +1,42 @@
 {
- "versie": 1,
+ "versie": 2,
  "toelichting": "Acceptatiegrenzen simulatie t.o.v. echte AMI-dasspelden, per validatievergadering. De validatie (ami_meting validatie) draait pas als elk criterium status 'vastgesteld' heeft, dit bestand ongewijzigd in git staat en goedgekeurd is.",
  "criteria": {
-  "A7": {"omschrijving": "mediaan overspraak (dB): |simulatie - echt| per vergadering", "grens": 3.0, "eenheid": "dB",
-         "status": "vastgesteld", "vastgesteld_op": "2026-12-21"},
-  "A8": {"omschrijving": "mediaan vertraging overspraak (ms): |simulatie - echt| per vergadering", "grens": 2.0, "eenheid": "ms",
-         "status": "vastgesteld", "vastgesteld_op": "2026-12-21"},
-  "A9": {"omschrijving": "gedrag anti-lek per categorie (eigen spraak weg alleen/overlap/kort/zacht, lek weg 1/>=2 anderen): |simulatie - echt|",
-         "eenheid": "procentpunt", "streefwaarde": 5.0, "te_rapporteren": 10.0,
-         "status": "open", "toelichting": "vast te stellen na de verbeterronde (ronde 3), vóór gebruik van de validatieset"}
+  "A7": {
+   "omschrijving": "mediaan overspraak (dB): |simulatie - echt| per vergadering",
+   "grens": 3.0,
+   "eenheid": "dB",
+   "status": "vastgesteld",
+   "vastgesteld_op": "2026-12-21"
+  },
+  "A8": {
+   "omschrijving": "mediaan vertraging overspraak (ms): |simulatie - echt| per vergadering",
+   "grens": 2.0,
+   "eenheid": "ms",
+   "status": "vastgesteld",
+   "vastgesteld_op": "2026-12-21"
+  },
+  "A9": {
+   "omschrijving": "gedrag anti-lek per categorie (eigen spraak weg alleen/overlap/kort/zacht, lek weg 1/>=2 anderen): |simulatie - echt|, gemiddeld over de categorieën die in beide gemeten zijn, per vergadering",
+   "grens": 10.0,
+   "eenheid": "procentpunt",
+   "streefwaarde": 5.0,
+   "status": "vastgesteld",
+   "vastgesteld_op": "2026-12-21",
+   "rapporteren": "ook de afwijking per categorie"
+  }
  },
- "goedgekeurd_door": "opdrachtgever (akkoord A7/A8 in chat 21-12-2026)",
- "goedgekeurd_op": "2026-12-21"
+ "goedgekeurd_door": "opdrachtgever (akkoord A7/A8 en A9 + gebruiksregel in chat 21-12-2026)",
+ "goedgekeurd_op": "2026-12-21",
+ "gebruiksregel": "De simulator voorspelt alleen de richting van grote effecten (lekverwijdering, woordfouten, tekst bij een verkeerde spreker). Besluiten over korte reacties en gemiste uitingen worden altijd op echte spraak genomen.",
+ "bevroren_opstelling": {
+  "sleutel": "1.5|0.7|0.3|1",
+  "betekenis": "tafelbreedte 1,5 m, zitafstand 0,7 m, RT60 0,3 s, beweging aan",
+  "dasspeld_m": 0.25,
+  "dasspeld_sd_m": 0.05,
+  "versterking_sd_db": 1.7,
+  "mond_p": 0.7,
+  "gekozen_in": "ronde 3, docs/reviews/2026-12-21-ami-ronde3-asr-resultaten.md",
+  "antilek": "TriviasLekmodel dfa54cf8077b9172 (huidige instelling)"
+ }
 }

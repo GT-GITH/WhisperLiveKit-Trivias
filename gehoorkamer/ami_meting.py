@@ -383,6 +383,65 @@ def grenzen_vastgesteld() -> dict:
     return d
 
 
+def _val_los(a):
+    soort, m, sleutel, snr, uit = a
+    if soort == "echt":
+        return a, ijk_echt(m, Path(uit))
+    return a, ijk_sim(m, sleutel, snr)
+
+
+def toets(echt: dict, sim: dict, grenzen: dict) -> dict:
+    """Per vergadering A7, A8, A9 tegen de vastgestelde grenzen, plus de afwijking per categorie."""
+    c = grenzen["criteria"]
+    d7 = abs(sim["mediaan_db"] - echt["echt_mediaan_overspraak_db"])
+    d8 = abs(sim["vertraging_ms"] - echt["echt_vertraging_ms"])
+    per_cat = {}
+    for k in CATS:
+        e, s_ = echt["antilek_echt_samenvatting"]["trivias"][k], sim["antilek"][k]
+        per_cat[k] = None if e is None or s_ is None else {"echt": e, "sim": s_, "afwijking_pp": round(abs(s_ - e), 2)}
+    d9v = [x["afwijking_pp"] for x in per_cat.values() if x]
+    d9 = float(np.mean(d9v)) if d9v else None
+    return {"A7_db": round(d7, 2), "A7_gehaald": d7 <= c["A7"]["grens"],
+            "A8_ms": round(d8, 2), "A8_gehaald": d8 <= c["A8"]["grens"],
+            "A9_gem_pp": None if d9 is None else round(d9, 2),
+            "A9_gehaald": d9 is not None and d9 <= c["A9"]["grens"],
+            "A9_streefwaarde_gehaald": d9 is not None and d9 <= c["A9"]["streefwaarde"],
+            "A9_categorieen_gemeten": len(d9v), "per_categorie": per_cat}
+
+
+def validatie_draai(uit: Path, werkers: int = 4) -> dict:
+    """Eenmalig, met de bevroren opstelling en de vastgestelde grenzen uit grenzen_ami.json. Geen keuzes meer:
+    alleen meten en toetsen op de onafhankelijke vergaderingen."""
+    from concurrent.futures import ProcessPoolExecutor
+    grenzen = grenzen_vastgesteld()
+    bv = grenzen["bevroren_opstelling"]
+    vast = {"dasspeld_m": DASSPELD_M, "dasspeld_sd_m": DASSPELD_SD_M, "versterking_sd_db": VERSTERKING_SD_DB, "mond_p": MOND_P}
+    if any(abs(bv[k] - v) > 1e-9 for k, v in vast.items()):
+        raise SystemExit(f"code wijkt af van de bevroren opstelling: {bv} tegen {vast}")
+    overlap = set(ami.VALIDATIE) & set(ami.IJKING)
+    if overlap or not ami.deelnemers_gescheiden():
+        raise SystemExit(f"validatie niet onafhankelijk van de ijking: {overlap or 'zelfde deelnemers'}")
+    uit.mkdir(parents=True, exist_ok=True)
+    res = {"tijd": datetime.datetime.now(datetime.timezone.utc).isoformat(), "grenzen": grenzen,
+           "antilek": {k: {"naam": f().naam, "versie": f().versie} for k, f in VARIANTEN.items()},
+           "vergaderingen": list(ami.VALIDATIE), "audio_hashes": _hashes(ami.VALIDATIE), "echt": {}, "sim": {}}
+    with ProcessPoolExecutor(max_workers=werkers) as ex:
+        for (_, m, _, _, _), r in ex.map(_val_los, [("echt", m, None, None, str(uit)) for m in ami.VALIDATIE]):
+            res["echt"][m] = r
+            print("echt klaar", m, r["rekentijd_s"], flush=True)
+        taken = [("sim", m, bv["sleutel"], res["echt"][m]["echt_eigen_snr_db"], str(uit)) for m in ami.VALIDATIE]
+        for (_, m, _, _, _), r in ex.map(_val_los, taken):
+            res["sim"][m] = r
+            print("sim klaar", m, r["rekentijd_s"], flush=True)
+    res["toets"] = {m: toets(res["echt"][m], res["sim"][m], grenzen) for m in ami.VALIDATIE}
+    t = res["toets"].values()
+    res["oordeel"] = {k: all(x[f"{k}_gehaald"] for x in t) for k in ("A7", "A8", "A9")}
+    res["oordeel"]["A9_streefwaarde"] = all(x["A9_streefwaarde_gehaald"] for x in t)
+    print("oordeel", res["oordeel"], flush=True)
+    (uit / "validatie.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+    return res
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("stap", choices=["maskers", "ijking", "validatie"])
@@ -396,8 +455,7 @@ def main():
     elif a.stap == "ijking":
         ijking_draai(uit, a.werkers)
     else:
-        grenzen_vastgesteld()
-        raise SystemExit("validatie: nog te bouwen na vaststelling van de grenzen")
+        validatie_draai(uit, a.werkers)
     print("resultaten:", uit)
 
 
