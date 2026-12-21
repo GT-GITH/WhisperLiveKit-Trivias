@@ -148,9 +148,9 @@ def _zet(s: Scenario, pad: str, waarde) -> None:
 
 def standaardopstelling(id_: str, zaad: int = 20261221, rollen=("medewerker", "aanvrager", "tolk"),
                         afstand_m: float = 1.2, rt60_s: float = 0.5, snr_db: float = 30.0,
-                        modus: str = "fysiek") -> Scenario:
+                        modus: str = "fysiek", dasspeld_m: float = 0.2) -> Scenario:
     """Configureerbare standaard: drie personen rond een tafel midden in een kamer van 5 × 4 × 2,8 m, ieder een
-    dasspeld 20 cm onder de mond. Geen echte gehoorkamer; een aanname die in elk rapport staat."""
+    dasspeld `dasspeld_m` (standaard 20 cm) onder de mond. Geen echte gehoorkamer; een aanname die in elk rapport staat."""
     import math
     cx, cy = 2.5, 2.0
     r = afstand_m / (2 * math.sin(math.pi / len(rollen)))       # onderlinge afstand = afstand_m
@@ -161,7 +161,8 @@ def standaardopstelling(id_: str, zaad: int = 20261221, rollen=("medewerker", "a
         kijk = math.degrees(math.atan2(cy - y, cx - x))
         sprekers[rol] = Spreker([round(x, 3), round(y, 3), 1.2], 0.0, round(kijk, 1))
         mics[f"mic_{rol}"] = Microfoon(rol, [round(x + 0.05 * math.cos(math.radians(kijk)), 3),
-                                             round(y + 0.05 * math.sin(math.radians(kijk)), 3), 1.0], "dasspeld",
+                                             round(y + 0.05 * math.sin(math.radians(kijk)), 3),
+                                             round(1.2 - dasspeld_m, 3)], "dasspeld",
                                        round(kijk, 1))
     return Scenario(id_, zaad, modus, kamer={"afmetingen": [5.0, 4.0, 2.8], "rt60_s": rt60_s, "max_orde": 10},
                     sprekers=sprekers, microfoons=mics, ruis=[Ruis("roze", snr_db)])

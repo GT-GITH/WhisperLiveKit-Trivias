@@ -33,8 +33,9 @@ from .simuleer import render
 
 ROOT = Path(__file__).resolve().parent.parent
 GRENZEN = ROOT / "gehoorkamer" / "grenzen_ami.json"
-AFSTANDEN = (0.8, 1.0, 1.2, 1.5, 2.0)
-NAGALM = (0.3, 0.5, 0.8)
+AFSTANDEN = (0.6, 0.9, 1.2, 1.6)
+NAGALM = (0.3, 0.6)
+DASSPELD = (0.15, 0.3, 0.45)
 
 
 def _woorden(m) -> Dict[str, list]:
@@ -46,13 +47,29 @@ def _bijsnijden(woorden: Dict[str, list], duur_s: float) -> Dict[str, list]:
 
 
 def virtueel_gesprek(m: str, headsets: Dict[str, np.ndarray], woorden: Dict[str, list], duur_s: float):
+    """Intervallen per woord gezuiverd: een woord is 'vuil' als een ander binnen ±MARGE_S spreekt. Opeenvolgende
+    woorden met dezelfde status (gat < 0,5 s) vormen één interval; vuile intervallen verwijdert bron.selecteer
+    als verwijderde overlap. Zo valt alleen weg wat echt met een ander samenvalt, niet de hele beurt."""
+    marge = ijking.MARGE_S
+    alle = [(s, e, a) for a, ws in woorden.items() for s, e, _ in ws]
+    alle.sort()
+    starts = np.array([x[0] for x in alle])
     iv = []
     for a, ws in woorden.items():
-        for s, e, wl in ijking.woordstukken(ws):
+        runs = []
+        for s, e, w in sorted(ws):
+            lo = np.searchsorted(starts, s - marge - 5.0)
+            vuil = any(b != a and x < e + marge and s - marge < y for x, y, b in alle[lo:np.searchsorted(starts, e + marge)])
+            if runs and runs[-1][0] == vuil and s - runs[-1][2] < 0.5:
+                runs[-1][2] = e
+                runs[-1][3].append((s, e, w))
+            else:
+                runs.append([vuil, s, e, [(s, e, w)]])
+        for vuil, s, e, wl in runs:
             iv.append(Interval(a, s, e, " ".join(w for _, _, w in wl), [(x, y, w) for x, y, w in wl]))
     g = Gesprek(m, "en", "spontaan", "zuiver_volgens_annotatie", {a: f"{m}.Headset-{a}" for a in headsets}, iv,
                 duur_s, sprekers_extra=())
-    return selecteer(g, met_hash=False)
+    return selecteer(g, min_duur_s=0.1, met_hash=False)      # korte reacties ("yeah") horen erbij
 
 
 def _laad(headsets):
@@ -86,20 +103,21 @@ def ijk_vergadering(m: str, lek: TriviasLekmodel, rooster=True) -> dict:
     sim = {}
     if rooster:
         for afst in AFSTANDEN:
-            for rt in NAGALM:
-                sc = standaardopstelling(f"{m}_{afst}_{rt}", rollen=tuple(sorted(hs)), afstand_m=afst, rt60_s=rt,
-                                         snr_db=float(snr))
+          for rt in NAGALM:
+            for ds in DASSPELD:
+                sc = standaardopstelling(f"{m}_{afst}_{rt}_{ds}", rollen=tuple(sorted(hs)), afstand_m=afst, rt60_s=rt,
+                                         snr_db=float(snr), dasspeld_m=ds)
                 r = render(sel, sc, _laad(hs))
                 wv = {a: [x for f in r.fragmenten if f.spreker == a for x in (f.woorden or [])] for a in hs}
                 ov = ijking.overspraak({a: r.mengsel[f"mic_{a}"] for a in hs}, wv, met_vertraging=False)
-                sim[f"{afst}|{rt}"] = {"mediaan_db": round(float(np.median(_gepoold(ov))), 2),
+                sim[f"{afst}|{rt}|{ds}"] = {"mediaan_db": round(float(np.median(_gepoold(ov))), 2),
                                        "paren": {k: v.get("mediaan") for k, v in ov["paren"].items()}}
     uit["simulatie_rooster"] = sim
     uit["rekentijd_s"] = round(time.time() - t0, 1)
     return uit
 
 
-def simuleer_gekozen(m: str, afst: float, rt: float, lek: TriviasLekmodel) -> dict:
+def simuleer_gekozen(m: str, afst: float, rt: float, lek: TriviasLekmodel, ds: float = 0.2) -> dict:
     lap, hs = ami.audio(m, "Lapel"), ami.audio(m, "Headset")
     n = min(min(len(x) for x in lap.values()), min(len(x) for x in hs.values()))
     hs = {a: x[:n] for a, x in hs.items()}
@@ -108,7 +126,8 @@ def simuleer_gekozen(m: str, afst: float, rt: float, lek: TriviasLekmodel) -> di
     sel = virtueel_gesprek(m, hs, w, duur)
     snr = np.median([s["mediaan"] for s in ijking.overspraak({a: x[:n] for a, x in lap.items()}, w,
                                                               met_vertraging=False)["eigen_snr_db"].values() if s.get("n")])
-    sc = standaardopstelling(f"{m}_gekozen", rollen=tuple(sorted(hs)), afstand_m=afst, rt60_s=rt, snr_db=float(snr))
+    sc = standaardopstelling(f"{m}_gekozen", rollen=tuple(sorted(hs)), afstand_m=afst, rt60_s=rt, snr_db=float(snr),
+                             dasspeld_m=ds)
     r = render(sel, sc, _laad(hs))
     wv = {a: [x for f in r.fragmenten if f.spreker == a for x in (f.woorden or [])] for a in hs}
     mics = {a: r.mengsel[f"mic_{a}"] for a in hs}
@@ -117,7 +136,7 @@ def simuleer_gekozen(m: str, afst: float, rt: float, lek: TriviasLekmodel) -> di
     mk_mic = {f"mic_{a}": mk[a] for a in hs}
     o = r.conditie("O")
     mk_o = lek.maskers({a: o[f"mic_{a}"] for a in hs}, ami.SR)
-    return {"vergadering": m, "afstand_m": afst, "rt60_s": rt, "snr_db": round(float(snr), 1),
+    return {"vergadering": m, "afstand_m": afst, "rt60_s": rt, "dasspeld_m": ds, "snr_db": round(float(snr), 1),
             "scenario_sha256": sc.sha256(), "render_sha256": r.sha256,
             "overspraak": ov,
             "antilek_schatter": ijking.antilek_echt(mics, wv, mk),            # zelfde meetlat als op echt
@@ -126,27 +145,45 @@ def simuleer_gekozen(m: str, afst: float, rt: float, lek: TriviasLekmodel) -> di
             "bruikbaarheid": sel.bruikbaarheid}
 
 
+def _ijk_los(m):
+    return ijk_vergadering(m, TriviasLekmodel())
+
+
+def _sim_los(a):
+    m, afst, rt, ds = a
+    return simuleer_gekozen(m, afst, rt, TriviasLekmodel(), ds)
+
+
+def _hashes(vergaderingen) -> dict:
+    import hashlib
+    return {f"{p.parent.name}/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+            for m in vergaderingen for p in sorted((ami.bronmap() / "audio" / m).glob("*.wav"))}
+
+
 def ijking_draai(uit: Path) -> dict:
     lek = TriviasLekmodel()
     res = {"tijd": datetime.datetime.now(datetime.timezone.utc).isoformat(), "antilek": {"naam": lek.naam, "versie": lek.versie},
            "vergaderingen": list(ami.IJKING), "deelnemers_gescheiden": ami.deelnemers_gescheiden(),
-           "audio_hashes": json.loads((ami.bronmap() / "audio_hashes.json").read_text()), "per_vergadering": {}}
-    for m in ami.IJKING:
-        print("ijking", m, flush=True)
-        res["per_vergadering"][m] = ijk_vergadering(m, lek)
+           "audio_hashes": _hashes(ami.IJKING), "per_vergadering": {}}
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=len(ami.IJKING)) as ex:
+        for m, r in zip(ami.IJKING, ex.map(_ijk_los, ami.IJKING)):
+            print("ijking klaar", m, r["rekentijd_s"], flush=True)
+            res["per_vergadering"][m] = r
     # keuze: kleinste gemiddelde absolute afwijking van de gepoolde mediaan over de ijkvergaderingen
     fout = {}
     for k in next(iter(res["per_vergadering"].values()))["simulatie_rooster"]:
         fout[k] = float(np.mean([abs(v["simulatie_rooster"][k]["mediaan_db"] - v["echt_mediaan_overspraak_db"])
                                  for v in res["per_vergadering"].values()]))
     beste = min(fout, key=fout.get)
-    afst, rt = (float(x) for x in beste.split("|"))
+    afst, rt, ds = (float(x) for x in beste.split("|"))
     res["rooster_afwijking_db"] = {k: round(v, 2) for k, v in fout.items()}
-    res["gekozen"] = {"afstand_m": afst, "rt60_s": rt, "afwijking_db": round(fout[beste], 2)}
+    res["gekozen"] = {"afstand_m": afst, "rt60_s": rt, "dasspeld_m": ds, "afwijking_db": round(fout[beste], 2)}
     res["simulatie_gekozen"] = {}
-    for m in ami.IJKING:
-        print("simulatie", m, afst, rt, flush=True)
-        res["simulatie_gekozen"][m] = simuleer_gekozen(m, afst, rt, lek)
+    with ProcessPoolExecutor(max_workers=len(ami.IJKING)) as ex:
+        for m, r in zip(ami.IJKING, ex.map(_sim_los, [(m, afst, rt, ds) for m in ami.IJKING])):
+            print("simulatie klaar", m, flush=True)
+            res["simulatie_gekozen"][m] = r
     uit.mkdir(parents=True, exist_ok=True)
     (uit / "resultaten.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     return res
