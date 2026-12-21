@@ -5,12 +5,14 @@ Akkoord van de opdrachtgever op 21-12-2026. Er draait geen GPU en er komt geen A
 ## Data
 
 - **Bron:** AMI Meeting Corpus, licentie CC BY 4.0. Gebruikt worden de handmatige annotaties 1.6.2 (sha256 `b56e5bab…f9d`), plus per vergadering 4 headsets en 4 dasspelden.
-- **Omvang:** van elk kanaal de eerste 10 minuten, opgehaald via een HTTP-bereikverzoek. Totaal ±0,9 GB, opgeslagen in `~/trivias_bench_data/ami_bron/`. De hashes staan in `audio_hashes.json`.
+- **Omvang:** de ijkset ±1,1 GB (volledige vergaderingen), de validatieset ±0,6 GB (de eerste 10 minuten per kanaal, opgehaald via een HTTP-bereikverzoek). Alles staat in `~/trivias_bench_data/ami_bron/`. De hashes staan in `audio_hashes.json`.
 
-| | Edinburgh | IDIAP |
-|---|---|---|
-| **IJking** | ES2011a (4 v), ES2006a (3 v, 1 m) | IS1006a (1 v, 3 m; de meeste overlap: 24 % van de spreektijd) |
-| **Validatie** | ES2007a (2 v, 2 m) | IS1009a (4 v), IS1007a (4 m) |
+Herzien op 21-12-2026 op verzoek van de opdrachtgever. De vergaderingen die al op het RunPod-netwerkvolume staan, worden de ijkset. De nog op te halen vergaderingen worden de onafhankelijke validatieset.
+
+| | Edinburgh | IDIAP | Herkomst |
+|---|---|---|---|
+| **IJking** | ES2004a (2 v, 2 m; 17 % overlap), ES2011a (4 v; 15 %) | IS1008a (2 v, 2 m; 5 %), IS1009a (4 v; 15 %) | netwerkvolume, volledige vergaderingen, via de S3-API |
+| **Validatie** | ES2006a (3 v, 1 m; 10 %), ES2007a (2 v, 2 m; 11 %) | IS1006a (1 v, 3 m; 24 %), IS1007a (4 m; 16 %) | officiële AMI-server, eerste 10 minuten |
 
 - **Gescheiden op deelnemer:** ijking en validatie hebben geen deelnemer gemeen. Dat is gecontroleerd met `ami.deelnemers_gescheiden()`.
 - **TNO (TS) valt af:** die vergaderingen hebben geen dasspelden.

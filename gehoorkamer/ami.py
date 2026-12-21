@@ -1,8 +1,12 @@
 """AMI (CC BY 4.0) voor ijking en validatie van de virtuele gehoorkamer.
 
-Keuze (2026-12-21), strikt gescheiden; elke AMI-reeks heeft eigen deelnemers, dus ook gescheiden op deelnemer:
-- ijking:    ES2011a (Edinburgh, 4 v), ES2006a (Edinburgh, 3 v 1 m), IS1006a (IDIAP, 1 v 3 m, veel door elkaar)
-- validatie: ES2007a (Edinburgh, 2 v 2 m), IS1009a (IDIAP, 4 v), IS1007a (IDIAP, 4 m)
+Keuze (2026-12-21, herzien op verzoek opdrachtgever), strikt gescheiden; elke AMI-reeks heeft eigen deelnemers,
+dus ook gescheiden op deelnemer:
+- ijking (staan al op het RunPod-netwerkvolume, /workspace/ami, volledige vergaderingen):
+    ES2004a (Edinburgh, 2 v 2 m), ES2011a (Edinburgh, 4 v), IS1008a (IDIAP, 2 v 2 m), IS1009a (IDIAP, 4 v)
+- validatie (nog op te halen van de officiële AMI-server, eerste `MINUTEN` minuten):
+    ES2006a (Edinburgh, 3 v 1 m), ES2007a (Edinburgh, 2 v 2 m), IS1006a (IDIAP, 1 v 3 m, veel door elkaar),
+    IS1007a (IDIAP, 4 m)
 TNO (TS) heeft geen dasspelden en valt af; ES2002a (headset slecht gedragen) en ES2005a (begin ontbreekt)
 volgens de AMI-lijst met opnameproblemen ook.
 
@@ -25,8 +29,8 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
-IJKING = ("ES2011a", "ES2006a", "IS1006a")
-VALIDATIE = ("ES2007a", "IS1009a", "IS1007a")
+IJKING = ("ES2004a", "ES2011a", "IS1008a", "IS1009a")
+VALIDATIE = ("ES2006a", "ES2007a", "IS1006a", "IS1007a")
 MINUTEN = 10
 SPIEGEL = "https://groups.inf.ed.ac.uk/ami/AMICorpusMirror/amicorpus"
 SR = 16000
@@ -55,7 +59,7 @@ def _herstel_kop(pad: Path) -> None:
     pad.write_bytes(bytes(b))
 
 
-def ophalen(vergaderingen=IJKING + VALIDATIE, minuten: int = MINUTEN, data=None, pogingen: int = 1,
+def ophalen(vergaderingen=VALIDATIE, minuten: int = MINUTEN, data=None, pogingen: int = 1,
             wacht_s: int = 600) -> Dict[str, str]:
     """Haalt per kanaal de eerste `minuten` op. Herhaalt bij 503 (server tijdelijk dicht). Geeft {bestand: sha256}."""
     import hashlib
