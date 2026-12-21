@@ -94,8 +94,13 @@ De echte meting gebeurt pas met spraak: eerst de AMI-ijking (G3), daarna het CGN
   verzinsels; telkens voor alle tekst en voor alleen bevestigde tekst; richting simulatie ↔ echt.
 - `grafieken.py`: figuren voor de rapporten.
 
-Resultaten: `docs/reviews/2026-12-21-ami-ijking-resultaten.md` en
-`docs/reviews/2026-12-21-ami-ronde3-asr-resultaten.md`.
+Resultaten: `docs/reviews/2026-12-21-ami-ijking-resultaten.md`,
+`docs/reviews/2026-12-21-ami-ronde3-asr-resultaten.md` en `docs/reviews/2026-12-21-ami-validatie.md`.
+
+**Status (21-12-2026): afgerond, niet gevalideerd als kwaliteitsmeting.** De onafhankelijke validatie haalde A8,
+maar A7 (3 van 4 vergaderingen) en A9 (2 van 4) niet. Gebruik: functionele toetsen en verkennend vergelijken van
+varianten op grote effecten. Nooit als bewijs voor productbesluiten, en niet voor korte reacties (de simulator
+onderschat het wegdempen daarvan). Geen verdere optimalisatierondes (besluit opdrachtgever).
 
 ## Nog niet in G1
 
