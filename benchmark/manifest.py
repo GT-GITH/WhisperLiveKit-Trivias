@@ -98,6 +98,7 @@ class Selectie:
     def opslaan(self, pad: Path) -> None:
         self.controleer()
         d = asdict(self)
+        Path(pad).parent.mkdir(parents=True, exist_ok=True)
         Path(pad).write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     @staticmethod

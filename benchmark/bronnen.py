@@ -75,14 +75,20 @@ def splits(opname_sprekers: Dict[str, Iterable[str]], blind_fractie: float, zaad
 
 
 def _bouw(naam_basis, bron_info, soort_split, opnames, uitingen, refs, data, sets_map) -> List[Path]:
-    """Schrijf een selectie per split (dev, blind) + lokale referenties."""
+    """Schrijf een selectie per split (dev, blind) + lokale referenties. Bevat de bron meer soorten spraak
+    (voorgelezen, spontaan, ...), dan komt elke soort in een eigen selectie: ze worden nooit samen gerapporteerd."""
+    soort_van = {}
+    for u in uitingen:
+        soort_van.setdefault(u.opname, u.soort)
+    soorten = sorted(set(soort_van.values()))
     paden = []
-    for split in ("dev", "blind"):
-        ops = [o for o in opnames if soort_split[o.id] == split]
+    for soort, split in [(st, sp) for st in soorten for sp in ("dev", "blind")]:
+        ops = [o for o in opnames if soort_split[o.id] == split and soort_van.get(o.id) == soort]
         if not ops:
             continue
         ids = {o.id for o in ops}
-        sel = Selectie(naam=f"{naam_basis}_{split}", versie="1", split=split, bron=bron_info,
+        naam = f"{naam_basis}_{soort}_{split}" if len(soorten) > 1 else f"{naam_basis}_{split}"
+        sel = Selectie(naam=naam, versie="1", split=split, bron=bron_info,
                        normalisatie=normaliseer.VERSIE, opnames=ops,
                        uitingen=[u for u in uitingen if u.opname in ids])
         # audio staat al in de datamap van de basisnaam; verplaats naar de map van deze selectie
@@ -123,28 +129,45 @@ def fleurs(tsv: Path, audiomap: Path, taal: str, naam: str, data: Optional[str],
 
 
 # ---------------------------------------------------------------- Common Voice
+CV_TAG = re.compile(r"\[[a-z_ ]+\]")   # spontaan: [disfluency], [noise], ... = annotatie, geen woord
+
+
 def commonvoice(tsv: Path, clipsmap: Path, taal: str, naam: str, data: Optional[str], sets_map: Path,
                 versie: str, blind_fractie: float = 0.3, max_n: Optional[int] = None) -> List[Path]:
-    """Common Voice (scripted of spontaneous): tsv met kop; kolommen client_id, path, sentence (of transcription)."""
+    """Common Voice, voorgelezen (Scripted Speech) of spontaan (Spontaneous Speech).
+    Voorgelezen: validated.tsv/test.tsv met client_id, path, sentence.
+    Spontaan: ss-corpus-<taal>.tsv met client_id, audio_file, transcription, split; alleen rijen met een split
+    (train/dev/test) hebben een gevalideerde transcriptie, 'unassigned' wordt overgeslagen. Annotaties tussen
+    rechte haken ([disfluency], [noise]) zijn geen woorden en gaan uit de referentie; het aantal staat in de selectie."""
     opnames, uitingen, refs, sprekers = [], [], {}, {}
     m = lokale_map(Selectie(naam, "", "dev", {}, ""), data)
-    soort = "spontaan" if "spontan" in versie.lower() else "voorgelezen"
+    spontaan = "spontan" in versie.lower()
+    soort = "spontaan" if spontaan else "voorgelezen"
+    tags = overgeslagen = 0
     with open(tsv, encoding="utf-8") as f:
         for i, rij in enumerate(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)):
-            if max_n and i >= max_n:
+            if max_n and len(opnames) >= max_n:
                 break
-            tekst = rij.get("sentence") or rij.get("transcription") or ""
-            if not tekst.strip():
+            if spontaan and (rij.get("split") or "").strip() not in ("train", "dev", "test"):
+                overgeslagen += 1
                 continue
-            oid = Path(rij["path"]).stem
-            duur = naar_wav16k(clipsmap / rij["path"], m / "audio" / f"{oid}.wav")
+            tekst = rij.get("sentence") or rij.get("transcription") or ""
+            tags += len(CV_TAG.findall(tekst))
+            tekst = re.sub(r"\s+", " ", CV_TAG.sub(" ", tekst)).strip()
+            if not tekst:
+                overgeslagen += 1
+                continue
+            pad = rij.get("path") or rij.get("audio_file")
+            oid = Path(pad).stem
+            duur = naar_wav16k(clipsmap / pad, m / "audio" / f"{oid}.wav")
             opnames.append(Opname(oid, f"audio/{oid}.wav", sha256_bestand(m / "audio" / f"{oid}.wav"), round(duur, 3)))
             sp = pseudoniem("commonvoice", rij["client_id"])
             uitingen.append(Uiting(oid, oid, 0.0, round(duur, 3), sp, taal, soort, sha256_tekst(tekst)))
             refs[oid] = Referentie(tekst)
             sprekers[oid] = [sp]
-    info = {"naam": "Common Voice", "versie": versie, "licentie": "CC0 (niet opnieuw publiceren)",
-            "url": "https://datacollective.mozillafoundation.org"}
+    info = {"naam": "Common Voice", "versie": versie, "licentie": "CC0 (voorwaarden MDC: niet opnieuw publiceren, "
+            "sprekers niet identificeren)", "url": "https://mozilladatacollective.com",
+            "annotaties_verwijderd": str(tags), "rijen_overgeslagen": str(overgeslagen)}
     return _bouw(naam, info, splits(sprekers, blind_fractie, naam), opnames, uitingen, refs, data, sets_map)
 
 
@@ -224,4 +247,63 @@ def cgn(ort_bestanden: List[Path], wavmap: Path, naam: str, data: Optional[str],
         sprekers[stam] = sp_set
     info = {"naam": "CGN", "versie": "2.0.3 (commercieel)", "licentie": "INT-licentie commercieel (getekend)",
             "url": "https://taalmaterialen.ivdnt.org/download/tstc-corpus-gesproken-nederlands-c/"}
+    return _bouw(naam, info, splits(sprekers, blind_fractie, naam), opnames, uitingen, refs, data, sets_map)
+
+
+# ---------------------------------------------------------------- eigen opnames
+def _markeringen(veld: str) -> List[Dict[str, str]]:
+    """'naam:Ahmet|plaats:Kayseri|getal:1983' -> [{'soort': 'naam', 'tekst': 'Ahmet'}, ...]"""
+    uit = []
+    for deel in (veld or "").split("|"):
+        if ":" in deel:
+            soort, tekst = deel.split(":", 1)
+            uit.append({"soort": soort.strip(), "tekst": tekst.strip()})
+    return uit
+
+
+def eigen(map_: Path, naam: str, data: Optional[str], sets_map: Path, bron_info: Optional[Dict[str, str]] = None,
+          blind_fractie: float = 0.3) -> List[Path]:
+    """Eigen opnames (bijv. fictieve gehoren met echte sprekers). In map_ staat opnames.tsv (met kop):
+        bestand  referentie  taal  soort  groep  kanaal
+    - bestand: audio (WAV/mp3/...; wordt 16 kHz mono);
+    - referentie: .tsv (kop: begin_s eind_s spreker tekst [markeringen]) of Praat .TextGrid (laag = spreker);
+    - soort: spontaan | voorgelezen | synthetisch; groep/kanaal: optioneel, opnames van hetzelfde gesprek
+      (één microfoon per kanaal) -> het lekmodel kan meedoen.
+    Lege tekst of 'xxx' in een interval -> niet scoren (negeer-zone). Overlap tussen sprekers op hetzelfde kanaal
+    -> niet scoren; op verschillende kanalen wel (daar hoort elk kanaal zijn eigen spreker)."""
+    opnames, uitingen, refs, sprekers = [], [], {}, {}
+    m = lokale_map(Selectie(naam, "", "dev", {}, ""), data)
+    with open(map_ / "opnames.tsv", encoding="utf-8") as f:
+        lijst = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
+    for rij in lijst:
+        stam = Path(rij["bestand"]).stem
+        duur = naar_wav16k(map_ / rij["bestand"], m / "audio" / f"{stam}.wav")
+        ref = map_ / rij["referentie"]
+        if ref.suffix.lower() in (".textgrid", ".ort", ".gz"):
+            ivs = [(a, b, sp, t, []) for sp, r in lees_textgrid(ref).items() for a, b, t in r]
+        else:
+            with open(ref, encoding="utf-8") as f:
+                ivs = [(float(r["begin_s"]), float(r["eind_s"]), r["spreker"], r["tekst"] or "",
+                        _markeringen(r.get("markeringen") or "")) for r in csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)]
+        negeer, sp_set = [], set()
+        goed = []
+        for a, b, sp, t, mk in ivs:
+            t = t.strip()
+            if not t:
+                continue
+            overlap = any(x < b and a < y for x, y, s2, t2, _ in ivs if s2 != sp and t2.strip())
+            if overlap or "xxx" in t.lower().split():
+                negeer.append([a, b])
+            else:
+                goed.append((a, b, sp, t, mk))
+        opnames.append(Opname(stam, f"audio/{stam}.wav", sha256_bestand(m / "audio" / f"{stam}.wav"), round(duur, 3),
+                              groep=rij.get("groep") or None, kanaal=rij.get("kanaal") or None, negeer=negeer))
+        for k, (a, b, sp, t, mk) in enumerate(sorted(goed)):
+            ps = pseudoniem(naam, sp)
+            sp_set.add(ps)
+            uid = f"{stam}_{k:05d}"
+            uitingen.append(Uiting(uid, stam, round(a, 3), round(b, 3), ps, rij["taal"], rij["soort"], sha256_tekst(t)))
+            refs[uid] = Referentie(t, mk)
+        sprekers[stam] = sp_set | ({f"groep:{rij['groep']}"} if rij.get("groep") else set())
+    info = bron_info or {"naam": "eigen opnames", "versie": "1", "licentie": "eigen, met toestemming deelnemers", "url": ""}
     return _bouw(naam, info, splits(sprekers, blind_fractie, naam), opnames, uitingen, refs, data, sets_map)

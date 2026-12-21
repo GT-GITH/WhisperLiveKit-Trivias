@@ -209,6 +209,23 @@ def test_adapters():
                                      encoding="utf-8")
         p = BR.commonvoice(bron / "cv.tsv", bron / "cv", "tr", "cv_tr", data, sets, "Scripted 25.0")
         assert sum(len(M.Selectie.laden(x).uitingen) for x in p) == 3
+        (bron / "sps" / "audios").mkdir(parents=True)
+        for i in range(4):
+            schrijf_wav(bron / "sps" / "audios" / f"spontaneous-speech-tr-{i}.wav", toon([(0.1, 2.0, 0.1)], 2.2))
+        kop = "client_id\taudio_id\taudio_file\tduration_ms\tprompt_id\tprompt\ttranscription\tvotes\tsplit\n"
+        rijen = [("a", "Ben [disfluency] Kayseri'de doğdum.", "test"), ("b", "Evet.", "dev"),
+                 ("a", "Nog niet gevalideerd.", "unassigned"), ("c", "[noise]", "train")]
+        (bron / "sps" / "ss-corpus-tr.tsv").write_text(kop + "".join(
+            f"{c}\t{i}\tspontaneous-speech-tr-{i}.wav\t2200\tp\tNereden?\t{t}\t2\t{sp}\n"
+            for i, (c, t, sp) in enumerate(rijen)), encoding="utf-8")
+        p = BR.commonvoice(bron / "sps" / "ss-corpus-tr.tsv", bron / "sps" / "audios", "tr", "sps_tr", data, sets,
+                           "Spontaneous Speech 3.0")
+        sels = [M.Selectie.laden(x) for x in p]
+        alle = [u for s in sels for u in s.uitingen]
+        assert len(alle) == 2 and {u.soort for u in alle} == {"spontaan"}
+        teksten = sorted(r.tekst for s in sels for r in M.laad_referenties(s, data).values())
+        assert teksten == ["Ben Kayseri'de doğdum.", "Evet."], teksten
+        assert sels[0].bron["annotaties_verwijderd"] == "2" and sels[0].bron["rijen_overgeslagen"] == "2"
         tg = '''File type = "ooTextFile"
 Object class = "TextGrid"
 xmin = 0
@@ -260,7 +277,27 @@ item []:
         assert teksten == ["ja dat is goed"], teksten   # *a weg, ggg weg; xxx en overlap -> negeer
         assert s.opnames[0].negeer == [[1.5, 3.0], [3.0, 6.0], [5.5, 6.0]], s.opnames[0].negeer
         assert s.uitingen[0].soort == "spontaan" and s.uitingen[0].dialect == "nl"
-        print("OK   adapters: FLEURS, Common Voice, CGN-TextGrid (codes, onverstaanbaar en door elkaar -> niet scoren)")
+        ei = bron / "eigen"
+        schrijf_wav(ei / "g1_medewerker.wav", toon([(0, 4, 0.1)], 5))
+        schrijf_wav(ei / "g1_aanvrager.wav", toon([(1, 5, 0.1)], 5))
+        (ei / "opnames.tsv").write_text("bestand\treferentie\ttaal\tsoort\tgroep\tkanaal\n"
+                                        "g1_medewerker.wav\tg1_medewerker.tsv\tnl\tspontaan\tg1\temployee\n"
+                                        "g1_aanvrager.wav\tg1_aanvrager.tsv\ttr\tspontaan\tg1\tforeign\n", encoding="utf-8")
+        (ei / "g1_medewerker.tsv").write_text("begin_s\teind_s\tspreker\ttekst\tmarkeringen\n"
+                                              "0.0\t2.0\tM\tWaar woont u?\t\n2.5\t4.0\tM\tIn welke stad xxx\t\n", encoding="utf-8")
+        (ei / "g1_aanvrager.tsv").write_text("begin_s\teind_s\tspreker\ttekst\tmarkeringen\n"
+                                             "1.0\t5.0\tA\tKayseri'de 1983'ten beri.\tplaats:Kayseri|getal:1983\n", encoding="utf-8")
+        p = BR.eigen(ei, "eigen_test", data, sets, blind_fractie=0.5)
+        sels = [M.Selectie.laden(x) for x in p]
+        assert len(sels) == 1, "opnames van één gesprek (groep) horen bij elkaar in dev óf blind"
+        s = sels[0]
+        assert {o.kanaal for o in s.opnames} == {"employee", "foreign"} and {o.groep for o in s.opnames} == {"g1"}
+        r = M.laad_referenties(s, data)
+        assert sorted(x.tekst for x in r.values()) == ["Kayseri'de 1983'ten beri.", "Waar woont u?"]
+        assert [m["soort"] for x in r.values() for m in x.markeringen] == ["plaats", "getal"]
+        assert [o.negeer for o in s.opnames if o.kanaal == "employee"] == [[[2.5, 4.0]]]
+        print("OK   adapters: FLEURS, Common Voice voorgelezen + spontaan (alleen gevalideerd, [tags] eruit), CGN-TextGrid, eigen opnames (twee kanalen, markeringen, xxx en "
+              "door elkaar -> niet scoren)")
     finally:
         shutil.rmtree(d)
 
@@ -385,16 +422,22 @@ def test_scoring():
 
 
 # ------------------------------------------------------------------ 8 complete run
-def _maak_set(d: Path, naam="mini_dev"):
-    x = toon([(0.5, 2.0, 0.2), (3.0, 4.2, 0.2), (6.0, 6.4, 0.2)], 8)
+def _maak_set(d: Path, naam="mini_dev", zacht=False):
+    lengte = 11 if zacht else 8
+    x = toon([(0.5, 2.0, 0.2), (3.0, 4.2, 0.2), (6.0, 6.4, 0.2)], lengte)
+    if zacht:
+        x = x + toon([(8.6, 9.4, 0.005)], lengte)   # zachte uiting: alleen de dekkingscontrole hoort die
     schrijf_wav(d / "data" / naam / "audio" / "o1.wav", x)
     us = [M.Uiting("u1", "o1", 0.5, 2.0, "s1", "nl", "spontaan", ""),
           M.Uiting("u2", "o1", 3.0, 4.2, "s2", "nl", "spontaan", "")]
     refs = {"u1": M.Referentie("w0 w1 w2 w3"), "u2": M.Referentie("w0 w1 w2")}
+    if zacht:
+        us.append(M.Uiting("u3", "o1", 8.6, 9.4, "s3", "nl", "spontaan", ""))
+        refs["u3"] = M.Referentie("w0 w1")
     for u in us:
         u.ref_sha256 = M.sha256_tekst(refs[u.id].tekst)
     sel = M.Selectie(naam, "1", "dev", {"naam": "test"}, "v1",
-                     [M.Opname("o1", "audio/o1.wav", M.sha256_bestand(d / "data" / naam / "audio" / "o1.wav"), 8.0)], us)
+                     [M.Opname("o1", "audio/o1.wav", M.sha256_bestand(d / "data" / naam / "audio" / "o1.wav"), float(lengte))], us)
     M.schrijf_lokaal(sel, refs, str(d / "data"))
     sel.opslaan(d / f"{naam}.json")
     return d / f"{naam}.json"
@@ -406,7 +449,7 @@ def test_complete_run():
     B.frame_probs = energie_vad()
     d = Path(tempfile.mkdtemp())
     try:
-        pad = _maak_set(d)
+        pad = _maak_set(d, zacht=True)
         uit = R.draai(pad, "nep", "alles", d / "res", str(d / "data"), asr=nep_asr())
         sam = json.loads((uit / "samenvatting.json").read_text(encoding="utf-8"))
         run = json.loads((uit / "run.json").read_text(encoding="utf-8"))
@@ -415,7 +458,22 @@ def test_complete_run():
         assert {"L3-zonder-dekking", "trap0:niets"} <= set(sam)
         assert run["decodeeropties"]["beam_size"] == 7 and run["normalisatie"]["versie"] == "v1"
         md = (uit / "samenvatting.md").read_text(encoding="utf-8")
-        assert "Toerekening" in md and "Bijdrage per stap" in md
+        assert "Toerekening" in md and "Per stap" in md and "soort spraak" in md
+        st = run["stappen"]
+        assert set(st) == set(L.STAPPEN) - {"lek"}, st.keys()          # geen lek zonder meer kanalen
+        for stap, m in st.items():
+            assert "zonder" in m and "trap" in m and m["oordeel_wer"] and m["oordeel_gemist"], (stap, m)
+        # de dekkingsstap haalt de zachte spraak terug: zonder dekking mist L3 meer, in beide metingen
+        assert st["dekking"]["zonder"]["gemist_verschil"] > 0 and st["dekking"]["trap"]["gemist_verschil"] > 0, st["dekking"]
+        assert st["dekking"]["oordeel_gemist"] == "stap voorkomt gemiste uitingen"
+        gemengd = M.Selectie.laden(pad)
+        gemengd.uitingen[0].soort = "voorgelezen"
+        gemengd.opslaan(d / "gemengd.json")
+        try:
+            R.draai(d / "gemengd.json", "nep", "basis", d / "res", str(d / "data"), asr=nep_asr())
+            raise AssertionError("voorgelezen en spontaan samen gedraaid")
+        except ValueError as e:
+            assert "soort spraak" in str(e)
         assert (uit / "L3" / "beoordelen.jsonl").exists()
         assert not any("geaccepteerd" in json.loads(r) for r in (uit / "L3" / "beoordelen.jsonl").read_text(encoding="utf-8").splitlines())
         sel = M.Selectie.laden(pad)
@@ -427,8 +485,9 @@ def test_complete_run():
             raise AssertionError("blinde set gedraaid")
         except M.BlindeSetGeweigerd:
             pass
-        print(f"OK   complete run: {len(sam)} varianten, samenvatting met toerekening, beoordelingsbestand zonder vinkje, "
-              f"blinde set geweigerd")
+        print(f"OK   complete run: {len(sam)} varianten, toerekening, oordeel per stap uit 'zonder' + 'trap' "
+              f"(dekking: {st['dekking']['oordeel_gemist']}), voorgelezen+spontaan samen geweigerd, "
+              f"beoordelingsbestand zonder vinkje, blinde set geweigerd")
     finally:
         B.frame_probs = oud_vad
         shutil.rmtree(d)
@@ -476,6 +535,81 @@ def test_echt_tiny():
         shutil.rmtree(d)
 
 
+
+def test_haal_open_sets():
+    """Ophalen zonder netwerk: _haal kopieert lokale bestanden. Toetst grootte-grens, veilig uitpakken,
+    herkomst en dat de selectie gemaakt wordt; plus de vaste deelverzameling."""
+    import io
+    import tarfile
+    from benchmark import haal_open_sets as H
+    d = Path(tempfile.mkdtemp())
+    oud = (os.environ.get("TRIVIAS_BENCH_DATA"), H.SETS, H._haal)
+    try:
+        os.environ["TRIVIAS_BENCH_DATA"] = str(d / "data")
+        H.SETS = d / "sets"
+        bron = d / "bron"
+        bron.mkdir()
+        (bron / "test.tsv").write_text("".join(f"{i}\t{i}.wav\tZin {i}.\tzin {i}\tz\t16000\tMALE\n" for i in range(4)),
+                                       encoding="utf-8")
+        with tarfile.open(bron / "test.tar.gz", "w:gz") as t:
+            for i in range(4):
+                schrijf_wav(bron / f"{i}.wav", toon([(0.1, 0.8, 0.1)], 1))
+                t.add(bron / f"{i}.wav", arcname=f"test/{i}.wav")
+            kwaad = tarfile.TarInfo("../buiten.txt")
+            kwaad.size = 3
+            t.addfile(kwaad, io.BytesIO(b"xyz"))
+
+        def nep_haal(url, doel, max_bytes, headers=None):
+            src = bron / Path(url).name
+            if src.stat().st_size > max_bytes:
+                raise SystemExit("groter dan de grens")
+            shutil.copy(src, doel)
+            return {"url": url, "bytes": src.stat().st_size, "sha256": M.sha256_bestand(doel)}
+        H._haal = nep_haal
+        try:
+            H.fleurs("nl", 1.0)
+            raise AssertionError("archief met '..' uitgepakt")
+        except tarfile.TarError:
+            pass
+        shutil.rmtree(d / "data" / "_bron")
+        with tarfile.open(bron / "test.tar.gz", "w:gz") as t:
+            for i in range(4):
+                t.add(bron / f"{i}.wav", arcname=f"test/{i}.wav")
+        try:
+            H.fleurs("nl", 1e-9)
+            raise AssertionError("grens genegeerd")
+        except SystemExit:
+            pass
+        shutil.rmtree(d / "data" / "_bron")
+        H.fleurs("nl", 1.0)
+        sels = [M.Selectie.laden(p) for p in (d / "sets").glob("*.json")]
+        assert sum(len(s.uitingen) for s in sels) == 4
+        assert json.loads((d / "data" / "_bron" / "fleurs_nl" / "herkomst.json").read_text())["licentie"] == "CC BY 4.0"
+        assert not (d / "data" / "_bron" / "fleurs_nl" / "test.tar.gz").exists()
+        from benchmark import controleer_set as C
+        import contextlib
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = C.controleer(next((d / "sets").glob("*.json")))
+        assert r["fouten"] == [] and r["soort"] == ["voorgelezen"], r
+        try:
+            H.fleurs("nl", 1.0)
+            raise AssertionError("niet-lege bronmap overschreven")
+        except SystemExit:
+            pass
+        tsv = d / "ss.tsv"
+        tsv.write_text("client_id\taudio_file\ttranscription\tsplit\n" + "".join(
+            f"c{i}\ta{i}.mp3\tt {i}\t{'test' if i % 2 else 'train'}\n" for i in range(20)), encoding="utf-8")
+        a, b = H._deel(tsv, 5, "audio_file", "test"), H._deel(tsv, 5, "audio_file", "test")
+        assert a.read_text() == b.read_text() and a.read_text().count("\ttest") == 5
+        print("OK   ophalen (zonder netwerk): grootte-grens, '..' in archief geweigerd, herkomst, controle op de echte bestanden, niet-lege map "
+              "niet overschreven, vaste deelverzameling uit de test-split")
+    finally:
+        if oud[0] is None:
+            os.environ.pop("TRIVIAS_BENCH_DATA", None)
+        else:
+            os.environ["TRIVIAS_BENCH_DATA"] = oud[0]
+        H.SETS, H._haal = oud[1], oud[2]
+
 if __name__ == "__main__":
     ECHT = "echt" in sys.argv[1:]
     del sys.argv[1:]          # TriviasServer leest bij import de opdrachtregel
@@ -487,5 +621,6 @@ if __name__ == "__main__":
     test_scoring()
     test_complete_run()
     test_trouw_aan_server()
+    test_haal_open_sets()
     if ECHT:
         test_echt_tiny()

@@ -115,6 +115,10 @@ def draai(sel_pad: Path, model: str, soort: str, uit_map: Path, data: str = None
     if len(talen) != 1:
         raise ValueError(f"één taal per selectie verwacht, gevonden: {talen}")
     taal = talen.pop()
+    soorten_spraak = {u.soort for u in sel.uitingen}
+    if len(soorten_spraak) != 1:
+        raise ValueError(f"één soort spraak per selectie verwacht (voorgelezen en spontaan nooit samen), "
+                         f"gevonden: {soorten_spraak}")
     groepen: Dict[str, Dict[str, str]] = {}
     for o in sel.opnames:
         if o.groep:
@@ -132,7 +136,7 @@ def draai(sel_pad: Path, model: str, soort: str, uit_map: Path, data: str = None
     lijst = L.varianten(soort, met_lek=bool(groepen))
     if varianten_filter:
         lijst = [v for v in lijst if v[0] in varianten_filter]
-    samenvatting = {}
+    samenvatting, per_uiting = {}, {}
     with GpuMeter() as gpu:
         for naam, laag, uit in lijst:
             vmap = doel / naam.replace(":", "_").replace("+", "-")
@@ -153,8 +157,8 @@ def draai(sel_pad: Path, model: str, soort: str, uit_map: Path, data: str = None
                 for oid, segs in hyps.items():
                     for s in segs:
                         f.write(json.dumps({"opname": oid, **s}, ensure_ascii=False) + "\n")
-            (vmap / "per_uiting.json").write_text(json.dumps(
-                {k: v for sc in scores.values() for k, v in sc["per_uiting"].items()}), encoding="utf-8")
+            per_uiting[naam] = {k: v for sc in scores.values() for k, v in sc["per_uiting"].items()}
+            (vmap / "per_uiting.json").write_text(json.dumps(per_uiting[naam]), encoding="utf-8")
             with open(vmap / "beoordelen.jsonl", "w", encoding="utf-8") as f:
                 for sc in scores.values():
                     for a in sc["afwijkingen"] + [{**v, "soort": "verzonnen"} for v in sc["verzonnen"]]:
@@ -176,11 +180,19 @@ def draai(sel_pad: Path, model: str, soort: str, uit_map: Path, data: str = None
            "apparaat": {"device": getattr(asr, "device", None), "compute_type": getattr(asr, "compute_type", None),
                         "gpu": gpu.naam, "piek_gpu_mib": gpu.piek_mib, "platform": platform.platform(),
                         "cpu": platform.processor(), "threads": os.cpu_count()},
-           "versies": _versies(), "audio_s": duur_s, "varianten": [v[0] for v in lijst], "tijd": stempel}
+           "soort_spraak": soorten_spraak.pop(), "versies": _versies(), "pakketten": _pakketten(),
+           "python": platform.python_version(), "audio_s": duur_s, "varianten": [v[0] for v in lijst], "tijd": stempel}
+    run["stappen"] = analyseer_stappen(samenvatting, per_uiting, sel.uitingen)
     (doel / "run.json").write_text(json.dumps(run, indent=1, ensure_ascii=False), encoding="utf-8")
     (doel / "samenvatting.json").write_text(json.dumps(samenvatting, indent=1, ensure_ascii=False), encoding="utf-8")
     (doel / "samenvatting.md").write_text(verslag(run, samenvatting), encoding="utf-8")
     return doel
+
+
+def _pakketten() -> list:
+    """Volledige lijst geïnstalleerde pakketten (zoals pip freeze): een meting is alleen te herhalen met dezelfde set."""
+    from importlib import metadata
+    return sorted(f"{d.metadata['Name']}=={d.version}" for d in metadata.distributions() if d.metadata["Name"])
 
 
 def _versies() -> dict:
@@ -193,6 +205,59 @@ def _versies() -> dict:
     return uit
 
 
+def _oordeel(ivs: list) -> str:
+    """ivs: 95 %-intervallen van 'WER zonder de stap − WER met de stap' (positief = de stap helpt)."""
+    ivs = [iv for iv in ivs if iv]
+    if not ivs:
+        return "niet te bepalen (te weinig sprekers voor een interval)"
+    if all(iv[0] > 0 for iv in ivs):
+        return "winst"
+    if all(iv[1] < 0 for iv in ivs):
+        return "verlies"
+    if all(iv[0] <= 0 <= iv[1] for iv in ivs):
+        return "geen meetbaar effect"
+    return "niet eenduidig: het effect hangt af van welke andere stappen aan staan (interactie)"
+
+
+def analyseer_stappen(sam: dict, per_uiting: dict, uitingen) -> dict:
+    """Per stap twee metingen van hetzelfde effect, gepaard over dezelfde uitingen:
+    - 'zonder': L3 met alles aan, alleen deze stap uit;
+    - 'trap': de stap erbij, met alleen de eerdere stappen aan.
+    Wijzen beide dezelfde kant op (intervallen), dan is het oordeel eenduidig; anders hangt het effect af van
+    andere stappen en zegt deze meting niet welke stap 'het' doet."""
+    from .vergelijk import gepaard
+    trap = sorted((n for n in sam if n.startswith("trap")), key=lambda n: int(n[4:].split(":")[0]))
+    trap_volgorde = trap + (["L3"] if "L3" in sam else [])
+    uit = {}
+    for stap in L.STAPPEN:
+        r = {"onderdeel": L.ONDERDEEL[stap]}
+        zn = f"L3-zonder-{stap}"
+        if zn in sam and "L3" in sam:
+            g = gepaard(per_uiting["L3"], per_uiting[zn], uitingen, bootstrap=1000)
+            r["zonder"] = {"wer_verschil": g["verschil"], "wer_95": g["verschil_95"],
+                           "gemist_verschil": g["gemist_b"] - g["gemist_a"],
+                           "verzonnen_woorden_verschil": sam[zn]["totaal"]["verzonnen_woorden"]
+                           - sam["L3"]["totaal"]["verzonnen_woorden"],
+                           "rekentijd_verschil_s": sam[zn]["totaal"]["rekentijd_s"] - sam["L3"]["totaal"]["rekentijd_s"]}
+        for i, n in enumerate(trap_volgorde[:-1]):
+            volgende = trap_volgorde[i + 1]
+            erbij = sam[n]["uit"][0] if sam[n]["uit"] else None
+            if erbij == stap:
+                g = gepaard(per_uiting[volgende], per_uiting[n], uitingen, bootstrap=1000)
+                r["trap"] = {"van": n, "naar": volgende, "wer_verschil": g["verschil"], "wer_95": g["verschil_95"],
+                             "gemist_verschil": g["gemist_b"] - g["gemist_a"],
+                             "verzonnen_woorden_verschil": sam[n]["totaal"]["verzonnen_woorden"]
+                             - sam[volgende]["totaal"]["verzonnen_woorden"]}
+        if "zonder" in r or "trap" in r:
+            r["oordeel_wer"] = _oordeel([r.get(k, {}).get("wer_95") for k in ("zonder", "trap") if k in r])
+            gm = [r[k]["gemist_verschil"] for k in ("zonder", "trap") if k in r]
+            r["oordeel_gemist"] = ("stap voorkomt gemiste uitingen" if all(x > 0 for x in gm) else
+                                   "stap veroorzaakt gemiste uitingen" if all(x < 0 for x in gm) else
+                                   "geen verschil" if all(x == 0 for x in gm) else "niet eenduidig (interactie)")
+            uit[stap] = r
+    return uit
+
+
 def _p(x):
     return "–" if x is None else f"{100 * x:.1f}%"
 
@@ -201,7 +266,8 @@ def verslag(run: dict, sam: dict) -> str:
     r = [f"# Benchmark {run['set']} ({run['tijd']})", "",
          f"Model `{run['model'].get('model')}` (sha256 {str(run['model'].get('sha256'))[:12]}…), commit "
          f"`{(run['git']['commit'] or '?')[:10]}`{' (gewijzigd!)' if run['git']['gewijzigd'] else ''}, "
-         f"normalisatie {run['normalisatie']['versie']}, {run['audio_s'] / 3600:.2f} u audio, "
+         f"normalisatie {run['normalisatie']['versie']}, soort spraak **{run.get('soort_spraak', '?')}**, "
+         f"{run['audio_s'] / 3600:.2f} u audio, "
          f"GPU {run['apparaat']['gpu'] or 'geen'} (piek {run['apparaat']['piek_gpu_mib'] or '–'} MiB).", "",
          "| Variant | WER | 95 %-interval | CER | gemiste uitingen | verzonnen (woorden) | met vinkje | zonder vinkje/u | ×realtime |",
          "|---|---|---|---|---|---|---|---|---|"]
@@ -217,10 +283,21 @@ def verslag(run: dict, sam: dict) -> str:
     if all(k in w and w[k] is not None for k in ("L1", "L2", "L3")):
         r += ["", "**Toerekening (WER-punten):** knippen door het model (L2 − L1) "
               f"{100 * (w['L2'] - w['L1']):+.1f}; onze implementatie (L3 − L2) {100 * (w['L3'] - w['L2']):+.1f}."]
-    zonder = [(n, w[n] - w["L3"]) for n in w if n.startswith("L3-zonder-") and w.get("L3") is not None and w[n] is not None]
-    if zonder:
-        r += ["", "Bijdrage per stap (WER zonder de stap − WER met; negatief = stap kost kwaliteit):", ""]
-        r += [f"- {n[len('L3-zonder-'):]} ({L.ONDERDEEL[n[len('L3-zonder-'):]]}): {100 * d:+.1f}" for n, d in zonder]
+    st = run.get("stappen") or {}
+    if st:
+        def iv(m):
+            return "–" if not m else (f"{100 * m['wer_verschil']:+.1f} ({_p(m['wer_95'][0])}…{_p(m['wer_95'][1])})"
+                                      if m.get("wer_95") else f"{100 * m['wer_verschil']:+.1f}")
+        r += ["", "**Per stap** (WER zonder de stap − WER met, in punten, met 95 %-interval over sprekers; "
+              "positief = de stap helpt). 'Zonder' = alleen die stap uit; 'trap' = de stap erbij op de eerdere.", "",
+              "| Stap | Onderdeel | zonder | trap | gemiste uitingen (zonder/trap) | verzonnen woorden (zonder/trap) | oordeel WER | oordeel gemist |",
+              "|---|---|---|---|---|---|---|---|"]
+        for stap, m in st.items():
+            z, t = m.get("zonder"), m.get("trap")
+            r.append(f"| {stap} | {m['onderdeel']} | {iv(z)} | {iv(t)} | "
+                     f"{z['gemist_verschil'] if z else '–'}/{t['gemist_verschil'] if t else '–'} | "
+                     f"{z['verzonnen_woorden_verschil'] if z else '–'}/{t['verzonnen_woorden_verschil'] if t else '–'} | "
+                     f"{m['oordeel_wer']} | {m['oordeel_gemist']} |")
     r += ["", "Betekenisfouten en onterecht geaccepteerd: na menselijk oordeel over `beoordelen.jsonl` "
           "(sleutels worden hergebruikt). Kandidaten ontkenning/persoon zijn tellingen, geen oordeel.", ""]
     return "\n".join(r)

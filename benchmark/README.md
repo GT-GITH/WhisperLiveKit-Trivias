@@ -14,8 +14,11 @@ implementatie. Staat los van de applicatie: leest alleen, verandert niets. Rappo
 | `trap<i>` | van alles uit (= L2) stap voor stap naar alles aan |
 
 ```
-# selectie maken uit een gedownloade bron (voorbeeld FLEURS)
-python -c "from benchmark.bronnen import fleurs; from pathlib import Path; fleurs(Path('test.tsv'), Path('audio/test'), 'tr', 'fleurs_tr', None, Path('benchmark/sets'))"
+# open sets ophalen + selecties maken (op de pod; zie docstring voor Common Voice met MDC_API_KEY)
+python -m benchmark.haal_open_sets fleurs tr
+# controle op de echte bestanden + steekproef om na te luisteren, vóór de meting
+python -m benchmark.controleer_set benchmark/sets/fleurs_tr_dev.json
+# eigen opnames: bronnen.eigen(<map met opnames.tsv>, ...) — formaat in de docstring
 # meten (op de pod)
 python -m benchmark.run --set benchmark/sets/fleurs_tr_dev.json --model large-v3 --varianten alles --uit /workspace/bench_results
 # twee varianten of runs gepaard vergelijken
@@ -26,4 +29,7 @@ python tests/test_benchmark.py [echt]
 
 Regels: model en decodeerinstellingen zijn in elke laag identiek (`lagen.opties`, overgenomen uit
 `simul_whisper/config.py`); blinde sets worden geweigerd; een afwijkende hash van audio of tekst breekt de run af;
-elke run legt commit, modelhash, versies, hardware, rekentijd en piek-GPU-geheugen vast.
+elke run legt commit, modelhash, de volledige pakketlijst, hardware, rekentijd en piek-GPU-geheugen vast;
+één taal en één soort spraak per selectie (voorgelezen en spontaan nooit samen); per stap een oordeel uit
+'zonder' + 'trap' (winst / verlies / geen meetbaar effect / niet eenduidig door interactie).
+Meetplan eerste GPU-meting: `docs/reviews/2026-12-21-meetplan-eerste-gpu-meting.md`.
