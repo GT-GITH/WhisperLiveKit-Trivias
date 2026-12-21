@@ -1,0 +1,4 @@
+# Alleen voor de simulator; staat los van de app-installatie (pyproject.toml / init.sh).
+numpy>=1.26
+scipy>=1.11
+pyroomacoustics==0.11.1   # MIT; alleen nodig voor de fysieke kamermodus, de parametrische modus werkt zonder
