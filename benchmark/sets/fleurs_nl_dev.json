@@ -1,0 +1,5016 @@
+{
+ "naam": "fleurs_nl_dev",
+ "versie": "1",
+ "split": "dev",
+ "bron": {
+  "naam": "FLEURS",
+  "versie": "google/fleurs",
+  "licentie": "CC BY 4.0",
+  "url": "https://huggingface.co/datasets/google/fleurs"
+ },
+ "normalisatie": "v1",
+ "opnames": [
+  {
+   "id": "2340070707261390810",
+   "bestand": "audio/2340070707261390810.wav",
+   "audio_sha256": "8a59e3e7b9babab1d4db840de21860b61f659175a68c4a815b398eff0125f389",
+   "duur_s": 8.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14852096866252752596",
+   "bestand": "audio/14852096866252752596.wav",
+   "audio_sha256": "be79a05c16ad7dc2a2bc203b56e4ddba698a618df8d9919913a29d9350a9e6f8",
+   "duur_s": 7.14,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "545680782736363633",
+   "bestand": "audio/545680782736363633.wav",
+   "audio_sha256": "f22f1771af5906013a10ad9aa5778233052102d2961dc86473f5ba970aeea21f",
+   "duur_s": 7.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15226839226600564220",
+   "bestand": "audio/15226839226600564220.wav",
+   "audio_sha256": "7990c1bdb23b4775d41fdca65d87d1cae1cf2d4f14702dcb6d0cb4128844b018",
+   "duur_s": 7.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15397106559724186122",
+   "bestand": "audio/15397106559724186122.wav",
+   "audio_sha256": "80b2ce301d3fffd03d05a4e2dee545646b0b72048a1d60d4c7994b2c891e1d69",
+   "duur_s": 6.66,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11398947130799676754",
+   "bestand": "audio/11398947130799676754.wav",
+   "audio_sha256": "6dbc792972074fed00a3648813c4d6b6c96d332393c03ba9cd455b425aa12328",
+   "duur_s": 7.44,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4810983421243953571",
+   "bestand": "audio/4810983421243953571.wav",
+   "audio_sha256": "4e15491a3351274b566f0a1f1351b5823dbba6fdcc547f19e2a7e3f5eee4f1e4",
+   "duur_s": 7.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8443123972606700409",
+   "bestand": "audio/8443123972606700409.wav",
+   "audio_sha256": "206790f460609d90725e34674e6e0dc944511f4030819434a5aefd693d189dc0",
+   "duur_s": 16.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17363567642868837172",
+   "bestand": "audio/17363567642868837172.wav",
+   "audio_sha256": "5934c0c4d782c072857ffc97a268c5cf547bd45aa21ef3b37d7e6f87a75aa5e9",
+   "duur_s": 10.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7636249396805668388",
+   "bestand": "audio/7636249396805668388.wav",
+   "audio_sha256": "57683a8a5db2689538dc14515ec21c6229c7830fa07fc7bf5925c284dd0da1b8",
+   "duur_s": 11.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7916290996508300172",
+   "bestand": "audio/7916290996508300172.wav",
+   "audio_sha256": "f7cf09e5fc761b9ea7c08db76f688385315aa2cbf3345cfa7403170b78ec3e54",
+   "duur_s": 10.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11925742001839621408",
+   "bestand": "audio/11925742001839621408.wav",
+   "audio_sha256": "ae49870fe8441e01b5d816daff84451866ffde9efc396372943455f150276f9e",
+   "duur_s": 16.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8496631902850055591",
+   "bestand": "audio/8496631902850055591.wav",
+   "audio_sha256": "15da227ede541ee76402cd97700924fdbb0b9826f0cd3b6e8ba1dc68cde107a3",
+   "duur_s": 6.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "220806433097737046",
+   "bestand": "audio/220806433097737046.wav",
+   "audio_sha256": "6bdcd257a508ff8b31908b465da65174c9824330bfbc9f2e5c6e9b7eef951b22",
+   "duur_s": 6.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14574805722469946570",
+   "bestand": "audio/14574805722469946570.wav",
+   "audio_sha256": "e167900b9d7f7f36f25ca38b8b879c3b1176c0e6ec78c8be3c44d556b8d580e0",
+   "duur_s": 9.66,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "12304848435574061461",
+   "bestand": "audio/12304848435574061461.wav",
+   "audio_sha256": "f9bf73dbb3d9246c92bf95f0af073517cbddba2c305ab6764cd1d07faab3bff4",
+   "duur_s": 9.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17091606714557343292",
+   "bestand": "audio/17091606714557343292.wav",
+   "audio_sha256": "60704ee64d8ceaf520dff8d5af2a85665be9570b18dd8bf86c57f775567928aa",
+   "duur_s": 10.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7336542253066611031",
+   "bestand": "audio/7336542253066611031.wav",
+   "audio_sha256": "7f74cc1a70f07630534964ccb359629fc1a1daa23cfa378fc0728dbc19903e3a",
+   "duur_s": 6.36,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16606061200467730665",
+   "bestand": "audio/16606061200467730665.wav",
+   "audio_sha256": "65d15420381fb91181369a6214e994ee1fb64e2defa2712afa5cb933648cabd4",
+   "duur_s": 11.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "152991862662457871",
+   "bestand": "audio/152991862662457871.wav",
+   "audio_sha256": "673d6c5b31ee291bab1f27be80396560b5ea8aaab5fcbc5d71b6e1231503a79a",
+   "duur_s": 6.78,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15728586515495995880",
+   "bestand": "audio/15728586515495995880.wav",
+   "audio_sha256": "9d463b2020f8fdfd5a64549f2cb7f49eeee45d93508cd277093e87d151250ccb",
+   "duur_s": 5.88,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10042455874761876908",
+   "bestand": "audio/10042455874761876908.wav",
+   "audio_sha256": "7bd074c55a6723567f54b59d5a32570f0f7e0b7d4e3c7cab24ef09f05284e071",
+   "duur_s": 6.48,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8198328702662061949",
+   "bestand": "audio/8198328702662061949.wav",
+   "audio_sha256": "4039936629b1482ff4c0d8ca6a87823d90597b8c27164b4c89fc7a8eb9f939ab",
+   "duur_s": 7.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9908558258933148629",
+   "bestand": "audio/9908558258933148629.wav",
+   "audio_sha256": "935c62e071ca3d30b87c47c807924a953e2bd9352932a28a722190dc5d9672a0",
+   "duur_s": 7.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5063499627173641000",
+   "bestand": "audio/5063499627173641000.wav",
+   "audio_sha256": "b32f590b933c0e1a046c5c34c582e6c147c8033f65a2d682067741a55c49b168",
+   "duur_s": 8.7,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5842578238851572372",
+   "bestand": "audio/5842578238851572372.wav",
+   "audio_sha256": "c00bcd3ce2a7a29555cf0198c0336e98b46a7eb63b16718e841985c0734da48b",
+   "duur_s": 8.82,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3948033985390123492",
+   "bestand": "audio/3948033985390123492.wav",
+   "audio_sha256": "9b4f0ddbfb14c5ca7c1bd71cd3959e2ce228bee5937f3cc61fd637eff2787228",
+   "duur_s": 7.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "12404468410618403506",
+   "bestand": "audio/12404468410618403506.wav",
+   "audio_sha256": "10260c2e8da8064976771f8e232078be7bc8ade81fa6b49338e4f2dc93dcec21",
+   "duur_s": 13.5,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14109327743910442035",
+   "bestand": "audio/14109327743910442035.wav",
+   "audio_sha256": "ac70ef2d78678fb98f93b154b922a11d9bf94cdcc498f8f93957964c156f32a7",
+   "duur_s": 19.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13703316818889608670",
+   "bestand": "audio/13703316818889608670.wav",
+   "audio_sha256": "2d97ac0d79a55cd7f699f63f7e5940d4eef3db7d3f53d4aa5957eee100e29c96",
+   "duur_s": 9.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6777056821012872556",
+   "bestand": "audio/6777056821012872556.wav",
+   "audio_sha256": "9c44f72b399b3d4f0b51170a36fb6ca2aa207c58a0fa18ef24a2e1f547823b5d",
+   "duur_s": 6.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10950234578707540002",
+   "bestand": "audio/10950234578707540002.wav",
+   "audio_sha256": "c402aeec713fcfe549d4164312a860e25946364b355108c0f86774b74b5b027e",
+   "duur_s": 5.58,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14898849571457377906",
+   "bestand": "audio/14898849571457377906.wav",
+   "audio_sha256": "d8a1aad4989fa3261874f5f5b268ba9f6bb081a4a7c7755ac161e40a0f327a28",
+   "duur_s": 11.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4788033987063526477",
+   "bestand": "audio/4788033987063526477.wav",
+   "audio_sha256": "cc77e20645b19834ec8a03a5872215011caaabb6b10347d1183cd9356dbf2c8b",
+   "duur_s": 10.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9437844570009592569",
+   "bestand": "audio/9437844570009592569.wav",
+   "audio_sha256": "503bec2b5e5af0284d9f9e7f54f14c48b84ab9c0ebe680fa98841c8b24323250",
+   "duur_s": 23.7,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5589017871197588881",
+   "bestand": "audio/5589017871197588881.wav",
+   "audio_sha256": "58dac275a65a29f3e6fb7125398db50f4eb77c27d3cb7732c13a93042dc540c8",
+   "duur_s": 4.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3881761045738190090",
+   "bestand": "audio/3881761045738190090.wav",
+   "audio_sha256": "795d2de5adb1e012de214b80efc810ca782850cc94150cb03bbd23b40e49f99c",
+   "duur_s": 4.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3663490637790085876",
+   "bestand": "audio/3663490637790085876.wav",
+   "audio_sha256": "b5fa092f9499632898e81e046c09e796d9a11e9d1147f08c3745b17548e48844",
+   "duur_s": 7.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11834321706443402781",
+   "bestand": "audio/11834321706443402781.wav",
+   "audio_sha256": "55ae51c6aebe3adb21435a62e5c2da6f62a4e8843d36433edc7bf993552b3f5f",
+   "duur_s": 14.4,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8514480268606020783",
+   "bestand": "audio/8514480268606020783.wav",
+   "audio_sha256": "a3deb52f60a21e29bba2f374aa4f86fc1463d4f107748be3428b05a31295c7d4",
+   "duur_s": 11.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "21165249173298542",
+   "bestand": "audio/21165249173298542.wav",
+   "audio_sha256": "fa967c5b278e91a383147b8d44d84a07900078bc2b2bd3f1ab5daf22fb731788",
+   "duur_s": 8.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3054333036762384832",
+   "bestand": "audio/3054333036762384832.wav",
+   "audio_sha256": "488ede4a8e85dbee6cd69fad9866e720deb5c79fa6eaed520c6a3ec8111fbed7",
+   "duur_s": 6.42,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8199873752183920136",
+   "bestand": "audio/8199873752183920136.wav",
+   "audio_sha256": "6cd1fd8192a195dc8331260369d8c507c4f7c4b5bc6584671a5e7393b0dd4ea4",
+   "duur_s": 11.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10361960096461262383",
+   "bestand": "audio/10361960096461262383.wav",
+   "audio_sha256": "aa2f7fe09c5a9122f59ee840fcb6558f4e3b84af9ac1ac727eaa5c7add296562",
+   "duur_s": 13.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13149662331722170504",
+   "bestand": "audio/13149662331722170504.wav",
+   "audio_sha256": "b3655740c19a2fe7b0d911efb1705d0f07858efa143ab74f891b392bad5f0135",
+   "duur_s": 12.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9961763024086152632",
+   "bestand": "audio/9961763024086152632.wav",
+   "audio_sha256": "d060306742234a4246acb9998fd2449386ad1628420dbe4f618c8ddc5a63b701",
+   "duur_s": 23.58,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11769460902134089781",
+   "bestand": "audio/11769460902134089781.wav",
+   "audio_sha256": "01e9368b3bfc853c61f2dfd093953032479e3cce619ebae6a78cef2b71de1e33",
+   "duur_s": 13.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9800276996341234870",
+   "bestand": "audio/9800276996341234870.wav",
+   "audio_sha256": "009904c95c18886bcba5ed2d78ff313466d8f68090ea4623e850bdd64fbbc242",
+   "duur_s": 11.22,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10835134312111561932",
+   "bestand": "audio/10835134312111561932.wav",
+   "audio_sha256": "1249b96ef89c5d3aec8448a0eea90f54c7c86c2bf66e66f7b4d1ccc31617ff36",
+   "duur_s": 9.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7437142189752863501",
+   "bestand": "audio/7437142189752863501.wav",
+   "audio_sha256": "9e4ffdf708c9cc4dea296b031284cc4ffb14e03fa0b1cee9ca0e298c317b1e0a",
+   "duur_s": 12.06,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8562042699672991817",
+   "bestand": "audio/8562042699672991817.wav",
+   "audio_sha256": "fc3d16ddff353d41572660b6ea560e8e20b3e1b1c667de24224eb4622cddf15c",
+   "duur_s": 9.18,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10766895672322781807",
+   "bestand": "audio/10766895672322781807.wav",
+   "audio_sha256": "005366d28b9045203da553bcf487c64746c03b9daff2d9d2727288e957b26556",
+   "duur_s": 10.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4635812385260157203",
+   "bestand": "audio/4635812385260157203.wav",
+   "audio_sha256": "df82ab0faaa076015a0bfcc981a08690afdb2014cd6f4b3d8ca32ffe9ad50031",
+   "duur_s": 10.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5092306937002907471",
+   "bestand": "audio/5092306937002907471.wav",
+   "audio_sha256": "62febac19c596c3be142fd7c7992359f221aa8fb8e6f980e4f648bcb37672687",
+   "duur_s": 9.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "989579562080173429",
+   "bestand": "audio/989579562080173429.wav",
+   "audio_sha256": "bafeb95a3aabb11033102aae87b1d42a495260934571496ab5a5f22ae3bc39da",
+   "duur_s": 10.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15499400826919950933",
+   "bestand": "audio/15499400826919950933.wav",
+   "audio_sha256": "3e1632b4881572eda0f5525bd2fab0bf4361833e42418fcef59e70e99162cb69",
+   "duur_s": 9.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5757098460748899305",
+   "bestand": "audio/5757098460748899305.wav",
+   "audio_sha256": "63e0012fe092c57641f32f1a887862908ef1cb8984904d943ece7531191d5f8b",
+   "duur_s": 5.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1524695406475704885",
+   "bestand": "audio/1524695406475704885.wav",
+   "audio_sha256": "dce0ce1829122c7dba294c9b3f0ca517b8ca57b57e5d7d9a04828042a9972da9",
+   "duur_s": 7.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4994633983281569289",
+   "bestand": "audio/4994633983281569289.wav",
+   "audio_sha256": "873b1fdb1d98bcbc351a8dde9b6146eae64c008316371245bd1e59e00f354ec4",
+   "duur_s": 7.14,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6862873414133337179",
+   "bestand": "audio/6862873414133337179.wav",
+   "audio_sha256": "ba929f7a6167c22296f42e97ea851c2328f0a43e07a921eaf82518d451546968",
+   "duur_s": 12.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11183719307370607096",
+   "bestand": "audio/11183719307370607096.wav",
+   "audio_sha256": "31db79138903efd7387b375140e40a4b13776e8674ee811b831a4e896b72d1d6",
+   "duur_s": 18.18,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17795729532383749085",
+   "bestand": "audio/17795729532383749085.wav",
+   "audio_sha256": "c96a0de14852ce590a4d9f0d5db4ef6b570ae0c9323f08101406daffc7e6994d",
+   "duur_s": 17.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16115434818820689935",
+   "bestand": "audio/16115434818820689935.wav",
+   "audio_sha256": "c88b505ee7528a55e2f425df5e726c81f38c3fd2931a7c9424d119e8daaad74f",
+   "duur_s": 7.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13028984440892267366",
+   "bestand": "audio/13028984440892267366.wav",
+   "audio_sha256": "b78dffe812f2af420b28cf5ae674d9b5953c540b6bc4a8781fba702c49fe5d19",
+   "duur_s": 8.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8267525183410939076",
+   "bestand": "audio/8267525183410939076.wav",
+   "audio_sha256": "093eb2615bd68dc243ae9ea07348af74de00126b19e7a1b33cc4e100b875193e",
+   "duur_s": 10.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15532488247065614654",
+   "bestand": "audio/15532488247065614654.wav",
+   "audio_sha256": "ac2a4a12549cd26c016ff7df849c77785ea40479cbd47ff7e361e391c605a38f",
+   "duur_s": 12.42,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "439145034050344512",
+   "bestand": "audio/439145034050344512.wav",
+   "audio_sha256": "1f5e8a62a7eab27909b9b8a4156c80fc9532e5be19361bc37faa05870da5c5eb",
+   "duur_s": 12.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4149696847761145499",
+   "bestand": "audio/4149696847761145499.wav",
+   "audio_sha256": "653b7b108805fcdc4939aec489cd1e278e59a488a400eea6f8f779ce68b5f539",
+   "duur_s": 7.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3310075413896596123",
+   "bestand": "audio/3310075413896596123.wav",
+   "audio_sha256": "ae2f9c9ea36b5fbd915072dab66dcd5154ab859f8ea3e48fd56224fe0b6d6caa",
+   "duur_s": 6.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15206577989567962772",
+   "bestand": "audio/15206577989567962772.wav",
+   "audio_sha256": "16930bd56facedf2b1acedb36b1ef6663045447e8bcaab2dfd69819bda971b22",
+   "duur_s": 10.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7075174363238386497",
+   "bestand": "audio/7075174363238386497.wav",
+   "audio_sha256": "748618f52a75337d6e33f33da169060882575f3e5bda9712b8e86130b05d7869",
+   "duur_s": 12.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17558970776194647982",
+   "bestand": "audio/17558970776194647982.wav",
+   "audio_sha256": "97068ae7610962739d9073c7f8e30fa753b756d9a6620b200de587bba18aafd3",
+   "duur_s": 10.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6210180628587596497",
+   "bestand": "audio/6210180628587596497.wav",
+   "audio_sha256": "a8c41440b9132f258a56c30e462ea3bd74b08aa9dccddfe4003582518d1346fd",
+   "duur_s": 13.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13904817993179102423",
+   "bestand": "audio/13904817993179102423.wav",
+   "audio_sha256": "477a62ecd6aef845e9dbaf07a0d3a5ad674b2eb3d833cacd565c99d296c610bb",
+   "duur_s": 3.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1554803772811523791",
+   "bestand": "audio/1554803772811523791.wav",
+   "audio_sha256": "f3f2ddaec2d54fab4de0692eb4a2d8e30766c5d49a0a742658fb897bb7cec8ca",
+   "duur_s": 6.06,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10496387467912730230",
+   "bestand": "audio/10496387467912730230.wav",
+   "audio_sha256": "7bf8fbdcddd7735a7a35cf8ce5fd8606ada0c6b70ffb4d8c6734528665158ce0",
+   "duur_s": 8.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16620309570208317617",
+   "bestand": "audio/16620309570208317617.wav",
+   "audio_sha256": "ea3a6da18e513747fb734cd769a27958b0177c3558198d8dc7c80a914f7f9f3a",
+   "duur_s": 8.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9630257426508216530",
+   "bestand": "audio/9630257426508216530.wav",
+   "audio_sha256": "a68ef2604266f1214c22d5c3e7cedf95cbb0aa1bd48aaed2ce13df6636b2579f",
+   "duur_s": 6.06,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10930858424682374979",
+   "bestand": "audio/10930858424682374979.wav",
+   "audio_sha256": "e8c86b136289ccfb81d6b0ab999fef59377fb0527590432d3eab5c34b0f66f2f",
+   "duur_s": 7.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1997175091179693066",
+   "bestand": "audio/1997175091179693066.wav",
+   "audio_sha256": "81559fcd6dc619e6647a5c250bdb498b80289fa73981c879a784b629cff8eb71",
+   "duur_s": 20.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15906038220340529914",
+   "bestand": "audio/15906038220340529914.wav",
+   "audio_sha256": "b14e32ff726a8ee136d4c898f9027c82e3e0467b685b98d5c33b47db625c8921",
+   "duur_s": 5.88,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "242115073146251256",
+   "bestand": "audio/242115073146251256.wav",
+   "audio_sha256": "e7768dabf77a7d23bf1efa566013472f681634283a109442f180bfbebef593cb",
+   "duur_s": 5.4,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17364865899113371532",
+   "bestand": "audio/17364865899113371532.wav",
+   "audio_sha256": "67d11299fe7cf816314ca7eac95dd7610ac4edae4c259b5af7f8964a30d25aa9",
+   "duur_s": 10.86,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6738748031064690498",
+   "bestand": "audio/6738748031064690498.wav",
+   "audio_sha256": "c99afba326bab21d1fee2b544b79676a7ffd7accba09e353b6914cc7b621f4ea",
+   "duur_s": 10.44,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16739585275050177579",
+   "bestand": "audio/16739585275050177579.wav",
+   "audio_sha256": "2201db6273c3950b2c7e6494555e78551dbdcc197b7a161f55db797867b069f6",
+   "duur_s": 12.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14771096401565669188",
+   "bestand": "audio/14771096401565669188.wav",
+   "audio_sha256": "7ca90869f70f9d02830f1a47f48415d745ccf7432fa763d72d041937a851c330",
+   "duur_s": 9.18,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17221640966830556073",
+   "bestand": "audio/17221640966830556073.wav",
+   "audio_sha256": "d4ed372cd4208460724a164e00a753641f74c6bb5bc3a84ed9b64efe89c303d3",
+   "duur_s": 7.68,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7244568005989317373",
+   "bestand": "audio/7244568005989317373.wav",
+   "audio_sha256": "e6a962d2a04d3621440115a381772a73b73150bc6d60833f0fcbd219cb40d1e3",
+   "duur_s": 13.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10704092226988509877",
+   "bestand": "audio/10704092226988509877.wav",
+   "audio_sha256": "d8120bf0ac9dd1e17f73f1ce3d208cc9843f7c249e687f95ad7324ce56f2069b",
+   "duur_s": 8.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "586525260171333343",
+   "bestand": "audio/586525260171333343.wav",
+   "audio_sha256": "f26dff6f8cb7d90ded5f1beb007ac3dc758d972db4e49b8acc85dd4c103c6ecf",
+   "duur_s": 10.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15053475032875009372",
+   "bestand": "audio/15053475032875009372.wav",
+   "audio_sha256": "ab3a2cf4abf202da634b94076eea71e32d25498371ca26e00acda84feeddf64e",
+   "duur_s": 9.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16829411698948326858",
+   "bestand": "audio/16829411698948326858.wav",
+   "audio_sha256": "b3b217d3166d54f24c83c319e5a0a964bf668dfa81eb68606a1ef36bea55d3fa",
+   "duur_s": 9.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9739222055366588680",
+   "bestand": "audio/9739222055366588680.wav",
+   "audio_sha256": "471d4572be51e3c6947b5b4ab057544246a74ae50666a9806c85a793dd1634f2",
+   "duur_s": 8.82,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8420857352599600583",
+   "bestand": "audio/8420857352599600583.wav",
+   "audio_sha256": "46b2572a3e49c6f19c73238e6e6aa4e55558f9259087042ee24b9da1d05b3872",
+   "duur_s": 5.34,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14945643168429152399",
+   "bestand": "audio/14945643168429152399.wav",
+   "audio_sha256": "085cd5ecf47875569cc659a673b6e4df42b96691c31c6ace17a4ce5ac135c151",
+   "duur_s": 9.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11550797089453761530",
+   "bestand": "audio/11550797089453761530.wav",
+   "audio_sha256": "fb7798bc8c0f0c84e2ddd8d377a77c5e362b41905c13cb3037d23a39acee712e",
+   "duur_s": 6.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5004710667426487575",
+   "bestand": "audio/5004710667426487575.wav",
+   "audio_sha256": "925172b5b8269b34fa613e6662f52cb445c06c109ebb6e6f49a24b58e98e2e76",
+   "duur_s": 12.48,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15837351986995457778",
+   "bestand": "audio/15837351986995457778.wav",
+   "audio_sha256": "43695907403c4be9a5900ad70bd8dadc2ae84c8303ba63494512b3147df6f47f",
+   "duur_s": 12.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7742197441064248352",
+   "bestand": "audio/7742197441064248352.wav",
+   "audio_sha256": "5d804a90f8cb7f8e8d243a68e7ade276a29eada0e2ca96719d0e4a99932bb58e",
+   "duur_s": 10.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7396516500392315151",
+   "bestand": "audio/7396516500392315151.wav",
+   "audio_sha256": "1e12eab62eab1506ac4ef9b9e5b0b82f9d19646dd14408e770cb8db5782b8fc8",
+   "duur_s": 9.36,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10811754204846869974",
+   "bestand": "audio/10811754204846869974.wav",
+   "audio_sha256": "c7e51946cbeceaf6ebb064812d738ae7374a677e114101e9cced642b888530c1",
+   "duur_s": 10.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "222499615315781474",
+   "bestand": "audio/222499615315781474.wav",
+   "audio_sha256": "1f630d6842d9ab7693b06bef7487c242584d0520dbdd931bc611c979adc043a8",
+   "duur_s": 13.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17495505607567718377",
+   "bestand": "audio/17495505607567718377.wav",
+   "audio_sha256": "b91a5f7bd666b925cfe019a4c5684df70f72a28536e8b311f9e8bbd60ebfc225",
+   "duur_s": 5.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16417831008818789617",
+   "bestand": "audio/16417831008818789617.wav",
+   "audio_sha256": "38b08a179d2f4ba971c10160c95f0facfeb9175d98ee723b5a3427d23fa4ffd5",
+   "duur_s": 4.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9706370681059037515",
+   "bestand": "audio/9706370681059037515.wav",
+   "audio_sha256": "01a5b7cb353462e98da2ce43efa82f89156a51c38bf894ece4cc282dfbcab925",
+   "duur_s": 10.5,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5424555050921986111",
+   "bestand": "audio/5424555050921986111.wav",
+   "audio_sha256": "4af94b0986556e4bd464b11d596c5efcc4888abc4ba3a454fca44552ef98dd72",
+   "duur_s": 3.9,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6971841175813331552",
+   "bestand": "audio/6971841175813331552.wav",
+   "audio_sha256": "e366000059c514f2901826541b6c419c4bd5a363669fbcb6c691694721d505e2",
+   "duur_s": 12.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15510690721040272416",
+   "bestand": "audio/15510690721040272416.wav",
+   "audio_sha256": "8dedd508bc497c25771a98cf35df699d1cf143ceac6a525c99568d7d52a0faf1",
+   "duur_s": 5.94,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13967245296354024813",
+   "bestand": "audio/13967245296354024813.wav",
+   "audio_sha256": "042e777e66fcd2b8ed1c3ac2f33383b543361b9187182c194676b0fb971bb6c5",
+   "duur_s": 9.18,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8380499648611415684",
+   "bestand": "audio/8380499648611415684.wav",
+   "audio_sha256": "f64380075f16f00a1eeed465708514a30e3a12ae61787a59d349d8147f255e86",
+   "duur_s": 5.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6119815926290590568",
+   "bestand": "audio/6119815926290590568.wav",
+   "audio_sha256": "abaa04ff4e964413c824b417a4999919bb7d9cb677032721ed21cc216695fd17",
+   "duur_s": 5.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17311438198707715895",
+   "bestand": "audio/17311438198707715895.wav",
+   "audio_sha256": "82744f4d859ad028c78608311ff3074cc3e04f958194e1049100198734e98f88",
+   "duur_s": 8.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5309937588630166997",
+   "bestand": "audio/5309937588630166997.wav",
+   "audio_sha256": "6085736c5396f37e3385c180381cce79669c55b31cdc4ad45b4ae155e889922a",
+   "duur_s": 16.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16970155999879440181",
+   "bestand": "audio/16970155999879440181.wav",
+   "audio_sha256": "38669ec8b09c4aa0389ffe90bf5b019fdb6c0e45bf1e78eeddd6f6f6636e1936",
+   "duur_s": 11.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11736473426808771971",
+   "bestand": "audio/11736473426808771971.wav",
+   "audio_sha256": "95a128d8ee5852d3818816c0ff138946a7a2ef2da61990aaa9d3a0c1ac5bd7f5",
+   "duur_s": 4.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "284589253539561022",
+   "bestand": "audio/284589253539561022.wav",
+   "audio_sha256": "050a600bd32c82fc5b8fcdf5ed836b786ec04d661f69515a469e1ccdce89dcc0",
+   "duur_s": 8.4,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14193704700384173823",
+   "bestand": "audio/14193704700384173823.wav",
+   "audio_sha256": "653d34f98a4cc72c9eee573b80b686982302e9ce586a38ac54622b5d410b3f3b",
+   "duur_s": 4.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16696991088570247601",
+   "bestand": "audio/16696991088570247601.wav",
+   "audio_sha256": "c14dddccbe55479d20ca3f95d12e4ccef784f78a6ce070b09b2f0c5d7836786f",
+   "duur_s": 3.96,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9943108334666615422",
+   "bestand": "audio/9943108334666615422.wav",
+   "audio_sha256": "120d33fb29cd31317f2f96e43613af1a0f394a5b5d520fd6a68e060cc3970912",
+   "duur_s": 11.88,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11755452916312893449",
+   "bestand": "audio/11755452916312893449.wav",
+   "audio_sha256": "121d0dc15e35004ee1d85f41ce6eff5471b67b65430a209fcb843b2ec6b7cf97",
+   "duur_s": 4.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4640239514260014769",
+   "bestand": "audio/4640239514260014769.wav",
+   "audio_sha256": "d8bd0c63940981fe5e1a12011aa25c0e1007566a84c1dff5b4b997ace8cdb98f",
+   "duur_s": 4.14,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7022540962262721071",
+   "bestand": "audio/7022540962262721071.wav",
+   "audio_sha256": "96f4f45d9546cd3d05b3a7fb4f225400ca9e1a5d4b4bb48ba2808b7862968e68",
+   "duur_s": 6.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3680504285220182398",
+   "bestand": "audio/3680504285220182398.wav",
+   "audio_sha256": "af0f11c6ba33296970fda978100f06d9d6c2efe72a38b8ec3708a6606076df3d",
+   "duur_s": 10.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14910358898856338259",
+   "bestand": "audio/14910358898856338259.wav",
+   "audio_sha256": "c847a740b8e20fb50646f2ad656de895f2bac7cc18ecd9005a9f29eb72ec0ee5",
+   "duur_s": 8.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8675928002997422253",
+   "bestand": "audio/8675928002997422253.wav",
+   "audio_sha256": "5bd6ea30bbd6f0e36048ceefa3f6af1ec2a32737fe8efc4e87c017db0e0d4b61",
+   "duur_s": 8.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15607541160160646305",
+   "bestand": "audio/15607541160160646305.wav",
+   "audio_sha256": "2ef525386b5055cf4d3d928c2d0519dbc13a8dd48867eb452e02ffad7d422e09",
+   "duur_s": 7.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6045262244350445574",
+   "bestand": "audio/6045262244350445574.wav",
+   "audio_sha256": "8004935a15d2fd4ffed8f494f5f0a0f028570528a3b8aa5efcdea304fcf3e143",
+   "duur_s": 11.7,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9769958500862782830",
+   "bestand": "audio/9769958500862782830.wav",
+   "audio_sha256": "c4ae856535f52bc34ba1741d071ac550efad702c242fd62e93ee10ff7592006b",
+   "duur_s": 5.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14720583792985064928",
+   "bestand": "audio/14720583792985064928.wav",
+   "audio_sha256": "86f0fa364524d13c0b6fdf4f9c6403c3b9da2e34263e926d244e95fd5058b9af",
+   "duur_s": 10.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16588074435769071115",
+   "bestand": "audio/16588074435769071115.wav",
+   "audio_sha256": "df1aca014b5eea18d116cd0d2d9e554bf73e4e0ff347b6ea0c4cad13711e851a",
+   "duur_s": 6.06,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11955675721249648885",
+   "bestand": "audio/11955675721249648885.wav",
+   "audio_sha256": "d211c9d20475555fe61330a4ae9d7efad86ee109ec1970d27d972b020a187636",
+   "duur_s": 10.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5904331710409630970",
+   "bestand": "audio/5904331710409630970.wav",
+   "audio_sha256": "87417e98ec0e53c09180871c12a050889cb89c746a1bc900b9b3383b3617f4ad",
+   "duur_s": 8.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11682520183368813101",
+   "bestand": "audio/11682520183368813101.wav",
+   "audio_sha256": "34c069fff4f45140f621582a4ee6bf94fdb783e117186d22c175898cc76b5ed3",
+   "duur_s": 19.08,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1917224771192638908",
+   "bestand": "audio/1917224771192638908.wav",
+   "audio_sha256": "19e9d291db5ec5bf6da74ee2a029d0ff40505e1e8322d4dde94ec263740473e2",
+   "duur_s": 11.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8509589107859064364",
+   "bestand": "audio/8509589107859064364.wav",
+   "audio_sha256": "d1258d4e5fa7b8f156287045d22f76691fa9fdd90e4e20b5fb21ee1e49396551",
+   "duur_s": 10.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9416615429367934359",
+   "bestand": "audio/9416615429367934359.wav",
+   "audio_sha256": "576e02c35ba5822744af512e7142555e85da3ea6b85c1c82206ef6235a595e4d",
+   "duur_s": 4.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15562041542393279892",
+   "bestand": "audio/15562041542393279892.wav",
+   "audio_sha256": "ab580faa8ebd1c4ce649cccaf70d8f7988f60e72f4a4b71e89a0ebb9f0d2db0d",
+   "duur_s": 3.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3036137681684111126",
+   "bestand": "audio/3036137681684111126.wav",
+   "audio_sha256": "749caa33dbe39dbb8e3f0ca32a20504a6d3527916063251c261e0dd53a8d8269",
+   "duur_s": 8.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9323309016708837721",
+   "bestand": "audio/9323309016708837721.wav",
+   "audio_sha256": "886f4c26bc1b8c18f410fda188e476ea442684839f37a8d4d473a5feddb33e26",
+   "duur_s": 12.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "18424206633406115277",
+   "bestand": "audio/18424206633406115277.wav",
+   "audio_sha256": "04690bb62c42269cfac72092d181d17528b245058bc8f7774b0074991dbb2f42",
+   "duur_s": 11.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3596869261711149675",
+   "bestand": "audio/3596869261711149675.wav",
+   "audio_sha256": "ff361e08b5430c4e07361ec23ca47463a70b7c5d01fb37c16d01f10007f85841",
+   "duur_s": 10.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3729704225762730271",
+   "bestand": "audio/3729704225762730271.wav",
+   "audio_sha256": "ca5d504615994d8abbb92d46bb445ade778f1a27875d1734be129e01aeaa99b0",
+   "duur_s": 9.66,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4206521500007859591",
+   "bestand": "audio/4206521500007859591.wav",
+   "audio_sha256": "2a438f8104b5f9ecaf8df54ec3d7392da92a1a173bd9eb94cdd37ea22ef23b69",
+   "duur_s": 17.22,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11117704854903142151",
+   "bestand": "audio/11117704854903142151.wav",
+   "audio_sha256": "2575a2881c23857b40b320c2e097f486eda93108ff222e6444c5955aa56ba10c",
+   "duur_s": 11.94,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7544556940345268522",
+   "bestand": "audio/7544556940345268522.wav",
+   "audio_sha256": "cacd31f06d0fb458b8d737f21b8d4064b20c5da8858d9e06d0319d5d20faddbc",
+   "duur_s": 5.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7353683555804450588",
+   "bestand": "audio/7353683555804450588.wav",
+   "audio_sha256": "8c1ee7b641e3c55790c3154af0c7c234a113a1de5c6a68f6315eae2f014968a6",
+   "duur_s": 14.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13666610638270337609",
+   "bestand": "audio/13666610638270337609.wav",
+   "audio_sha256": "5da12530e8dc724223d7ee184a07fbd67a85817f5db44b2f3c58c0ca4a85bca8",
+   "duur_s": 7.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15015096157020320122",
+   "bestand": "audio/15015096157020320122.wav",
+   "audio_sha256": "b4169fa738229571fb2a06d631a34bf0ed662e292f9979db64b26fc3bfd04f99",
+   "duur_s": 4.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17851732892731488308",
+   "bestand": "audio/17851732892731488308.wav",
+   "audio_sha256": "688c0c589b01561dbde9637b7dc0b99a30812202a52c4c03de7a11666105481d",
+   "duur_s": 11.94,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16903805302050882269",
+   "bestand": "audio/16903805302050882269.wav",
+   "audio_sha256": "0bb4d9432d466ea07ffb03ccdc95499f41ba99bf223311c15cdcddc97e4e6955",
+   "duur_s": 9.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15654126505107803660",
+   "bestand": "audio/15654126505107803660.wav",
+   "audio_sha256": "fbd03f93d174b9bd86de4dcab36c75dcb1b6040c7c9c3da3f9200e732e8135c4",
+   "duur_s": 8.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5032457622531806346",
+   "bestand": "audio/5032457622531806346.wav",
+   "audio_sha256": "872e35a76d8be0e009e5085563a524c0073865977a4ab2a9294faceae6ec1694",
+   "duur_s": 4.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16195112723977077348",
+   "bestand": "audio/16195112723977077348.wav",
+   "audio_sha256": "ea509ff3d7e746e3388e28fbcde6a000c38dd1b39fa02f156ed51500d4e6340d",
+   "duur_s": 10.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3067070836266561977",
+   "bestand": "audio/3067070836266561977.wav",
+   "audio_sha256": "aa3eda5ac4cea25c08430542de563d20477fb71e8e7e47776297f38dd5073f4d",
+   "duur_s": 10.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "12112467495527044303",
+   "bestand": "audio/12112467495527044303.wav",
+   "audio_sha256": "678af11d2d770d328d9452bb3a88640a8b92ee669255b1d3292ed83bfc3b60c3",
+   "duur_s": 9.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5001233593363724260",
+   "bestand": "audio/5001233593363724260.wav",
+   "audio_sha256": "b7241ae21abf2d1f9c312ae3ef1e8063a7a0aec4b817d5df8a5e281a1e11e731",
+   "duur_s": 13.5,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6039963944285629901",
+   "bestand": "audio/6039963944285629901.wav",
+   "audio_sha256": "45921ad317fcae5399d71edc9efcabf6e3f95ee49c1f2c7cc4da9e53d4e0e012",
+   "duur_s": 11.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9936373841716258722",
+   "bestand": "audio/9936373841716258722.wav",
+   "audio_sha256": "4b329b677ea507beaa780ba6494192b3d7e400c525be472cc5fc70e9d1a2bbb4",
+   "duur_s": 10.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16517052489935899865",
+   "bestand": "audio/16517052489935899865.wav",
+   "audio_sha256": "6aa6cfd4a336ce31634e9d0b1977c8ee1d323af2ebcb6a105c17cd6ec807150e",
+   "duur_s": 7.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "394925972595135233",
+   "bestand": "audio/394925972595135233.wav",
+   "audio_sha256": "ddab707fce78a8929802ddf9b666ac6cb2317b0f9954a109f4747f2a6ed9c8c2",
+   "duur_s": 14.64,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9286742033841576907",
+   "bestand": "audio/9286742033841576907.wav",
+   "audio_sha256": "d6298cdb52b4b569664109e64aef4ef5ed492bba2c29566d89a27c63d64ab26a",
+   "duur_s": 7.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15524878804423416413",
+   "bestand": "audio/15524878804423416413.wav",
+   "audio_sha256": "c8c3d0cf829aab14fe8fede20becd88b7ba40a721d1134b32f74f0de6b38f68b",
+   "duur_s": 6.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "2142579632558422669",
+   "bestand": "audio/2142579632558422669.wav",
+   "audio_sha256": "c2c2a676c1ef7cad8ce3105ee4348e79be553b234910798deb9892546be391e9",
+   "duur_s": 7.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10999321545906420250",
+   "bestand": "audio/10999321545906420250.wav",
+   "audio_sha256": "1a63fba7c5338a4469d48f5bb423323e8f6753654c411ca956a6e56c4126618d",
+   "duur_s": 10.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6397548873135279876",
+   "bestand": "audio/6397548873135279876.wav",
+   "audio_sha256": "e919e1ff95cfe6f8be6f391ff6ea020b7cef49c20374009b9a8a91f13af573a8",
+   "duur_s": 10.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14035366509476003403",
+   "bestand": "audio/14035366509476003403.wav",
+   "audio_sha256": "54e0f2ab1bda002327b7e830076a79be3292c4c08372211bfa3ffc8b856b29b8",
+   "duur_s": 9.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16597624351261981205",
+   "bestand": "audio/16597624351261981205.wav",
+   "audio_sha256": "0aea28d98bf3d3d0a9147c3de645a6795f8b9404036bf77af7be3adc62c559aa",
+   "duur_s": 6.72,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16356734372775180113",
+   "bestand": "audio/16356734372775180113.wav",
+   "audio_sha256": "b77ac9bd16666bf58abef5f9a6c80ca0a21bdf5bb996ccfbae73ed77ea919d3f",
+   "duur_s": 6.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11971277877285104283",
+   "bestand": "audio/11971277877285104283.wav",
+   "audio_sha256": "3114b7d9488f35fd25f13b5ffb7f68942be971c654d92d51ae568014a4191fdd",
+   "duur_s": 7.98,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14342779337081853325",
+   "bestand": "audio/14342779337081853325.wav",
+   "audio_sha256": "681133f7cfad9bb1ee8a38a6414d540dffb09a297f2ab76773f373cfa75aa981",
+   "duur_s": 8.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9130041344583286730",
+   "bestand": "audio/9130041344583286730.wav",
+   "audio_sha256": "be212ab761d14924a35f9b4d15afb92154f40ad09887a219560d7c59b47c7c04",
+   "duur_s": 7.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1004717084892689357",
+   "bestand": "audio/1004717084892689357.wav",
+   "audio_sha256": "d3fe496efbdc40ca668cfcb5ba4a1d1c15998ed09d81fdf5210fc45579e542b5",
+   "duur_s": 4.38,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11749698059262246901",
+   "bestand": "audio/11749698059262246901.wav",
+   "audio_sha256": "08a6a8dce51af14129096fcf070445018de8bd0fc2851d2437d53c77f0dd17c0",
+   "duur_s": 11.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "12242059496002777770",
+   "bestand": "audio/12242059496002777770.wav",
+   "audio_sha256": "f105114cbb3f28d4f6b0ce5542ff7dcc3136c8417494da28871aea313a49c7b7",
+   "duur_s": 6.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "12663930789808181028",
+   "bestand": "audio/12663930789808181028.wav",
+   "audio_sha256": "df92ef7b7c6f0406175d953f3a988d93adef57059d27e453cd32f2ee4561d181",
+   "duur_s": 6.42,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15102242482799459187",
+   "bestand": "audio/15102242482799459187.wav",
+   "audio_sha256": "647a9154675a16b8abedb1b57956f1876115cfe7d28857aefb1bbccb8497862e",
+   "duur_s": 5.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8247568128852439600",
+   "bestand": "audio/8247568128852439600.wav",
+   "audio_sha256": "86efe19f37d360da0800c9ceb281d3e032c5ba2275a0d0cc8da54b36491c2c36",
+   "duur_s": 6.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8169408559370392793",
+   "bestand": "audio/8169408559370392793.wav",
+   "audio_sha256": "bf41e2b0a293406fbed91982b16add0e01bd51bbc223a126bda482e17e423d04",
+   "duur_s": 13.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16725306184451068593",
+   "bestand": "audio/16725306184451068593.wav",
+   "audio_sha256": "16a751fb4d5e5737f9763849b9aa105d3a5165a6a994fd2c3e678daa6f4e4085",
+   "duur_s": 12.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13625990473412880136",
+   "bestand": "audio/13625990473412880136.wav",
+   "audio_sha256": "3fdb0d7369baa20ab8aa4574bbddd18edd409b878de84abe184975234053f3f0",
+   "duur_s": 8.7,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "207720479764724941",
+   "bestand": "audio/207720479764724941.wav",
+   "audio_sha256": "c1b5082252c102960a4dacc847c4329906300848dcc303f47f8469788e2742e6",
+   "duur_s": 10.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15971529684250526974",
+   "bestand": "audio/15971529684250526974.wav",
+   "audio_sha256": "429180a82335e47b2e8ab1fd389e9dac03981297404f43ac85a1edb21555ae3a",
+   "duur_s": 11.4,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15401991240238601642",
+   "bestand": "audio/15401991240238601642.wav",
+   "audio_sha256": "c03eba16324fe77e9cbea2fe692de6500d25e6e14c40f90c55b0105d6bde585d",
+   "duur_s": 10.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9052587956720606341",
+   "bestand": "audio/9052587956720606341.wav",
+   "audio_sha256": "feb0de0ac1d67f1848c8f47f9c0818c662c2440e342f83c9e609debef7d12489",
+   "duur_s": 10.02,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5524161674952734491",
+   "bestand": "audio/5524161674952734491.wav",
+   "audio_sha256": "cf0d662f3dd6f9209f275c8b2e418fc230e835c084abdac1297c3e4040c67258",
+   "duur_s": 8.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16837983916753361536",
+   "bestand": "audio/16837983916753361536.wav",
+   "audio_sha256": "89a884320228eb6f621bb668482acabbc02e259fd654d0a2413ad5b05b62c266",
+   "duur_s": 11.82,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8496413138572989347",
+   "bestand": "audio/8496413138572989347.wav",
+   "audio_sha256": "48e9c9067124b16b6c4a7bd55856104677c1e858037d2869dd2d3e2936e2cc63",
+   "duur_s": 5.46,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10583244184799490474",
+   "bestand": "audio/10583244184799490474.wav",
+   "audio_sha256": "f9ffb4bf760781443c58423cc3dffef2d71e26815078ab39ee54e146e1f46ad0",
+   "duur_s": 15.96,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1731858084451169689",
+   "bestand": "audio/1731858084451169689.wav",
+   "audio_sha256": "9b2193178ede949e17733b211544022c3e6979be3d59a8dcfd409edc1e4568b4",
+   "duur_s": 8.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "6953039183079624969",
+   "bestand": "audio/6953039183079624969.wav",
+   "audio_sha256": "3d43ce261a241f9f2b4fc1ffc6c55a256e17da08a9246d41a23707e1d5907312",
+   "duur_s": 10.98,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17485346982883997417",
+   "bestand": "audio/17485346982883997417.wav",
+   "audio_sha256": "aadb2b49a0422010984de109f49480ae0689db12669f98754cd63675dff8006a",
+   "duur_s": 4.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8552657877361559042",
+   "bestand": "audio/8552657877361559042.wav",
+   "audio_sha256": "ae0b3c1ca52799d11be127d9fec5d7f2135d9b40822aab3940a9f5b89b0ce5b7",
+   "duur_s": 5.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13782688905462308587",
+   "bestand": "audio/13782688905462308587.wav",
+   "audio_sha256": "933aec82b06be52ea20ee83eb5fe39b8bf38129caccad31c978ab8da2cb57108",
+   "duur_s": 8.58,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11873182594324060031",
+   "bestand": "audio/11873182594324060031.wav",
+   "audio_sha256": "8f292f6228ac977d6ee2fa2735858f9bc4554dccef58ddd21cbd3aa8cfde5032",
+   "duur_s": 9.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7558723709389518096",
+   "bestand": "audio/7558723709389518096.wav",
+   "audio_sha256": "0ed293be9a4f2883eaff5b072419366a9ebd932ca8b21bd34da0462f1824d3d3",
+   "duur_s": 10.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8716864713498779704",
+   "bestand": "audio/8716864713498779704.wav",
+   "audio_sha256": "809db6ef91e3ea1f383edde9fde7957d7308a0ccbe89df7be89edc3a0a8dd9b8",
+   "duur_s": 4.5,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1154004054091685514",
+   "bestand": "audio/1154004054091685514.wav",
+   "audio_sha256": "40d81ad31c3c84c78681fe38a167714db050a5c610c73df7de808f4134f0122f",
+   "duur_s": 8.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "18308649279776703661",
+   "bestand": "audio/18308649279776703661.wav",
+   "audio_sha256": "1b438fcee51b60e6208241429c8be2a8d267bb0e30aa2f710ead9e9023049bd7",
+   "duur_s": 9.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4683320890833877465",
+   "bestand": "audio/4683320890833877465.wav",
+   "audio_sha256": "ce2c0389bf3222944b8aa5e44d35fee50bd15d7ac29951d713f8213b8cce7e35",
+   "duur_s": 14.88,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14557611254885672839",
+   "bestand": "audio/14557611254885672839.wav",
+   "audio_sha256": "6771800419c33dd85ab88a3e184e3f2e4c21ab6710b9f5c671e59baa41c935d2",
+   "duur_s": 13.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1026022596464059538",
+   "bestand": "audio/1026022596464059538.wav",
+   "audio_sha256": "d3d7fdd5c07474a60670babaa7dc209478481e05d07574ae03d3f6c95c47cdd0",
+   "duur_s": 10.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3996760668153320889",
+   "bestand": "audio/3996760668153320889.wav",
+   "audio_sha256": "56c2baeafa67d0cc71911432d4903de1cab0d9d75fbd202772a607fef78b87d1",
+   "duur_s": 9.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8514029221191704734",
+   "bestand": "audio/8514029221191704734.wav",
+   "audio_sha256": "5bc158ca16e9299e83c218c8ebb4b6f8db1ab3279e3f2f394c317f7532a5eb7b",
+   "duur_s": 5.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10875684499820620842",
+   "bestand": "audio/10875684499820620842.wav",
+   "audio_sha256": "cb6f81c59d71731c085cb8b4bc9b47ff16da17d41501b8e80c59f57e00c3f497",
+   "duur_s": 7.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "16454616992386025103",
+   "bestand": "audio/16454616992386025103.wav",
+   "audio_sha256": "91393dc5c3a887b8f9c28e75df4e8dcc5aaf904d7499f59180dd3c8f5cff5f34",
+   "duur_s": 7.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10993291004356673523",
+   "bestand": "audio/10993291004356673523.wav",
+   "audio_sha256": "bd9d4708d3f66e3c9107316037388b644687421783341e26a15e372c80002137",
+   "duur_s": 6.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "9193381403697943308",
+   "bestand": "audio/9193381403697943308.wav",
+   "audio_sha256": "cd08648d126987d854c3e2c807ceb4d99c0a769c19e3546b8030b7436d25ce64",
+   "duur_s": 6.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11246852713505131235",
+   "bestand": "audio/11246852713505131235.wav",
+   "audio_sha256": "47af91fde97d53042b7936ae01f06959690d2bfb90505a6a00196d60717cc642",
+   "duur_s": 9.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3866957954927015371",
+   "bestand": "audio/3866957954927015371.wav",
+   "audio_sha256": "cb2da48a25cee4f191c108a2ee0f165c3669860f60789ff91567e3e7effe0cde",
+   "duur_s": 6.6,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11294514903104288467",
+   "bestand": "audio/11294514903104288467.wav",
+   "audio_sha256": "ab395acd8f644e16c377ac908ea6965fd9951c9447c11557929bbd5d6bd20b13",
+   "duur_s": 7.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5633312914877567301",
+   "bestand": "audio/5633312914877567301.wav",
+   "audio_sha256": "eff73d070947b010459ef7ec6a3edb8d6184331a81518a654b992b57d58cde6e",
+   "duur_s": 18.96,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4724343919803299916",
+   "bestand": "audio/4724343919803299916.wav",
+   "audio_sha256": "88a6fbd119ea6ee81c195c1ea67511658cf716d0a1a242303b33e98d276ad8c3",
+   "duur_s": 13.2,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11658526421579639152",
+   "bestand": "audio/11658526421579639152.wav",
+   "audio_sha256": "15485a2a2c2638b121e23c57aff8accd475940b5b171c01e7f47740def166620",
+   "duur_s": 9.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "44134774449025155",
+   "bestand": "audio/44134774449025155.wav",
+   "audio_sha256": "fe7717814ab0623580bd06f6dd194e04cd192436f1e3d6a06a784cdfe26be907",
+   "duur_s": 6.3,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "3891630104120519175",
+   "bestand": "audio/3891630104120519175.wav",
+   "audio_sha256": "53b5bc3e9fe18c19ad5b066e5702e8117e1484e3ddff23219881aae93ccbc414",
+   "duur_s": 11.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13567914381517681344",
+   "bestand": "audio/13567914381517681344.wav",
+   "audio_sha256": "e96262bfe5af530016fb1b5bd4052d2a078af4e3fe187a191576b72a04f34fa4",
+   "duur_s": 9.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13593915429724280498",
+   "bestand": "audio/13593915429724280498.wav",
+   "audio_sha256": "724482a711001f58668bd22ff9425be55c9ac9b944440d7ff3b56f2196113587",
+   "duur_s": 15.24,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7871871229466970057",
+   "bestand": "audio/7871871229466970057.wav",
+   "audio_sha256": "ea57dcba55af9d8c8508d8ad58b411ac3143d629ea94348e5d33d24564b1bec6",
+   "duur_s": 7.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17723284224625001337",
+   "bestand": "audio/17723284224625001337.wav",
+   "audio_sha256": "bec70ed6810ff92048a2476aa16ae25718214d09424d6bda4a60dc067b61daea",
+   "duur_s": 5.94,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15428168034421365573",
+   "bestand": "audio/15428168034421365573.wav",
+   "audio_sha256": "5e91fed2312e6587adf8558203ee083e8acd184bf8ecd272e40592676030d322",
+   "duur_s": 11.1,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8261904447786905780",
+   "bestand": "audio/8261904447786905780.wav",
+   "audio_sha256": "ebe88fe9a74cf1b4bdcb07cfe14176d02bcf355f1a2a0560b335343b4972befc",
+   "duur_s": 6.3,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8969315867323165934",
+   "bestand": "audio/8969315867323165934.wav",
+   "audio_sha256": "8c8f10145c62f4451deabe356abcae42dfc41483da94e095b672e855372e83c6",
+   "duur_s": 6.36,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17804890463879454325",
+   "bestand": "audio/17804890463879454325.wav",
+   "audio_sha256": "9b467149de0fa84fd97a906160124e8e24a6b5f99cc9fd6dab4de0c79acf61bc",
+   "duur_s": 8.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "2817373296804623915",
+   "bestand": "audio/2817373296804623915.wav",
+   "audio_sha256": "684285c7d3379c008c61e575c505bee68dd118af584be5c629c467d189beb938",
+   "duur_s": 10.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11375166682540927742",
+   "bestand": "audio/11375166682540927742.wav",
+   "audio_sha256": "d91a3fe35aac94829700c2cebeabf8f3300212ad835a3d4f98e1eef56ad0b76a",
+   "duur_s": 10.56,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5345393605289966980",
+   "bestand": "audio/5345393605289966980.wav",
+   "audio_sha256": "73e095481e078411a8d76468d0d94c7d214b7ee63d09e0ddea305d4cbfb4a831",
+   "duur_s": 11.04,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7774055466214708656",
+   "bestand": "audio/7774055466214708656.wav",
+   "audio_sha256": "28033d0ca4848838575397099b712ed030e9d1ba633795e3dc6bc4504703f3e3",
+   "duur_s": 5.34,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1199449003729031877",
+   "bestand": "audio/1199449003729031877.wav",
+   "audio_sha256": "fc85044aa12d66204bb823dfdbceb2adfe2b4f5d82cc35f1afbb98cf240ba306",
+   "duur_s": 5.52,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8487803282484802522",
+   "bestand": "audio/8487803282484802522.wav",
+   "audio_sha256": "7959e4eef2136e4c313921bf5d42859e4b73cd9770abb221467aa34c948792b3",
+   "duur_s": 9.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15659173651971136995",
+   "bestand": "audio/15659173651971136995.wav",
+   "audio_sha256": "1470e4b645ed0b0aa8c6d0deb1ceb4ffd038a95e780bbf5a480ba85003905cd3",
+   "duur_s": 7.92,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11967206527326763368",
+   "bestand": "audio/11967206527326763368.wav",
+   "audio_sha256": "27347e56fcc9b51c1ce19b3bb465ddb9c0ee72bdaf60f137d5c6c21bb03f4695",
+   "duur_s": 13.32,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "7958709484548021484",
+   "bestand": "audio/7958709484548021484.wav",
+   "audio_sha256": "530ab62487a9fc91d43ebef359894fb7a006d9a6d7569c285a399fb64a643daa",
+   "duur_s": 7.74,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1474498958031148588",
+   "bestand": "audio/1474498958031148588.wav",
+   "audio_sha256": "e95a698f9112c598fd6d7f7382c6e69bdd9c05cc637d147acd91425fe33a8848",
+   "duur_s": 5.16,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "1247412926335648882",
+   "bestand": "audio/1247412926335648882.wav",
+   "audio_sha256": "11c1e4c2e5c87bf7ec205e953eb3233c1c385002660180d28988bf341f901d8b",
+   "duur_s": 15.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4886969071233768069",
+   "bestand": "audio/4886969071233768069.wav",
+   "audio_sha256": "e2d7cf7b17d76e7ac271b0b8d11c29bce2d48a79789ccd7f71ea5e06429ae78b",
+   "duur_s": 9.0,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "18111439842887980011",
+   "bestand": "audio/18111439842887980011.wav",
+   "audio_sha256": "4a1e99895e4c7fb6629dc489eef6fdb6d28020cc3db1c111ab198ce8deace17a",
+   "duur_s": 7.62,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "4579250102302684173",
+   "bestand": "audio/4579250102302684173.wav",
+   "audio_sha256": "f1b758ee82f234b069cc51818b9ea50830f019a47ccc58b1d91b5d79e60a888a",
+   "duur_s": 9.36,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17180053517558083965",
+   "bestand": "audio/17180053517558083965.wav",
+   "audio_sha256": "e67c194b72277e65a4f041df5d0adc547d09e17197024955fe7fb5e134a14f89",
+   "duur_s": 10.86,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "13357937363194775756",
+   "bestand": "audio/13357937363194775756.wav",
+   "audio_sha256": "5daa342a69aa05da8a23e2ace4de6e7867e21fb8784fe3f97c48f0d2f03ce901",
+   "duur_s": 9.12,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5497966180237309035",
+   "bestand": "audio/5497966180237309035.wav",
+   "audio_sha256": "3947514b3786a1670e3e7e1747f19a8d46681d94f95fe74fd0e421e720161048",
+   "duur_s": 7.86,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11925551217630119275",
+   "bestand": "audio/11925551217630119275.wav",
+   "audio_sha256": "2e58bc13878532776b682d40bf7f0125ac83e8ca5c62d1efb6ce3037704f2f71",
+   "duur_s": 4.26,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "11550638276781058680",
+   "bestand": "audio/11550638276781058680.wav",
+   "audio_sha256": "8d25d03f6f5ffc16ce08ba75bab4f74ebb89d164b74b018a16768dd62a91a988",
+   "duur_s": 8.76,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "8528635038458738169",
+   "bestand": "audio/8528635038458738169.wav",
+   "audio_sha256": "c4082c1b28629e0e33e0f5b60bdf92d37680cbef3fe2af8ac588a91ab72ab339",
+   "duur_s": 7.8,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "17730951436365668953",
+   "bestand": "audio/17730951436365668953.wav",
+   "audio_sha256": "27cb55c66d418b65e1cc1e2e325e6fa561bdcf78698ea171ed35fd3c04563b56",
+   "duur_s": 8.28,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "2354887771280791237",
+   "bestand": "audio/2354887771280791237.wav",
+   "audio_sha256": "0081557a7bc007454a35fa311a7c0a838ce221147b2caba6a2d35adb40197e07",
+   "duur_s": 6.54,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "15018017250274518880",
+   "bestand": "audio/15018017250274518880.wav",
+   "audio_sha256": "5ff35320be26b7e228854744cd129ca7d60c30459e860226abdbde9b4a1326a0",
+   "duur_s": 13.86,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "5202058513361160563",
+   "bestand": "audio/5202058513361160563.wav",
+   "audio_sha256": "bf16fd8379901b87be140dedc074caf5f7ca131bfb6840e1fe0b70ba8c1d6f98",
+   "duur_s": 6.66,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "2846258934317863207",
+   "bestand": "audio/2846258934317863207.wav",
+   "audio_sha256": "289399a765186fbe4020f56cf9840ea09cf56ad1df68caa1aa9b9430f87ccee7",
+   "duur_s": 8.82,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "10714560278124907390",
+   "bestand": "audio/10714560278124907390.wav",
+   "audio_sha256": "9dc18a9488b1f4cf3d0246588c67868f9bdd654eeb70ec8c728af12479981693",
+   "duur_s": 7.5,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  },
+  {
+   "id": "14825858282273055701",
+   "bestand": "audio/14825858282273055701.wav",
+   "audio_sha256": "55df9413eaa72ffcb312098afad7bd8427336d4c05ef77d8517877d71b70e358",
+   "duur_s": 16.98,
+   "groep": null,
+   "kanaal": null,
+   "negeer": []
+  }
+ ],
+ "uitingen": [
+  {
+   "id": "2340070707261390810",
+   "opname": "2340070707261390810",
+   "begin_s": 0.0,
+   "eind_s": 8.46,
+   "spreker": "ea36f6764ff1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8be39f3903e6adb6db760067052ac8a0fcbe37f4d600c0157a0d3775546e4a38",
+   "dialect": null
+  },
+  {
+   "id": "14852096866252752596",
+   "opname": "14852096866252752596",
+   "begin_s": 0.0,
+   "eind_s": 7.14,
+   "spreker": "23cd278e7aff",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a4a3d6a9c8708829898416ec6c626589d5059ad63e31a5f0597e807cf034a872",
+   "dialect": null
+  },
+  {
+   "id": "545680782736363633",
+   "opname": "545680782736363633",
+   "begin_s": 0.0,
+   "eind_s": 7.8,
+   "spreker": "23cd278e7aff",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a4a3d6a9c8708829898416ec6c626589d5059ad63e31a5f0597e807cf034a872",
+   "dialect": null
+  },
+  {
+   "id": "15226839226600564220",
+   "opname": "15226839226600564220",
+   "begin_s": 0.0,
+   "eind_s": 7.74,
+   "spreker": "f61307eaad5b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8ce75e5615b23b1ec7119c67f4336b04928f4c6bae82995cd87cc3f3f1cac617",
+   "dialect": null
+  },
+  {
+   "id": "15397106559724186122",
+   "opname": "15397106559724186122",
+   "begin_s": 0.0,
+   "eind_s": 6.66,
+   "spreker": "f61307eaad5b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8ce75e5615b23b1ec7119c67f4336b04928f4c6bae82995cd87cc3f3f1cac617",
+   "dialect": null
+  },
+  {
+   "id": "11398947130799676754",
+   "opname": "11398947130799676754",
+   "begin_s": 0.0,
+   "eind_s": 7.44,
+   "spreker": "ec160ec73a08",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2cb91697ee3495b2558ffd3fc4410846fe2d75e21b65fa3b5e88ca0f7d91e6eb",
+   "dialect": null
+  },
+  {
+   "id": "4810983421243953571",
+   "opname": "4810983421243953571",
+   "begin_s": 0.0,
+   "eind_s": 7.32,
+   "spreker": "ec160ec73a08",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2cb91697ee3495b2558ffd3fc4410846fe2d75e21b65fa3b5e88ca0f7d91e6eb",
+   "dialect": null
+  },
+  {
+   "id": "8443123972606700409",
+   "opname": "8443123972606700409",
+   "begin_s": 0.0,
+   "eind_s": 16.32,
+   "spreker": "a1d4887f5ebf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "cc5d3f93c47772615830abcfe3f4f06dfab0029fed03683591ed084f87f59010",
+   "dialect": null
+  },
+  {
+   "id": "17363567642868837172",
+   "opname": "17363567642868837172",
+   "begin_s": 0.0,
+   "eind_s": 10.68,
+   "spreker": "a1d4887f5ebf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "cc5d3f93c47772615830abcfe3f4f06dfab0029fed03683591ed084f87f59010",
+   "dialect": null
+  },
+  {
+   "id": "7636249396805668388",
+   "opname": "7636249396805668388",
+   "begin_s": 0.0,
+   "eind_s": 11.28,
+   "spreker": "a1d4887f5ebf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "cc5d3f93c47772615830abcfe3f4f06dfab0029fed03683591ed084f87f59010",
+   "dialect": null
+  },
+  {
+   "id": "7916290996508300172",
+   "opname": "7916290996508300172",
+   "begin_s": 0.0,
+   "eind_s": 10.74,
+   "spreker": "10f04516f7ef",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "91b76564ee1df813adcd1ae4b018b4d782a5ef4167384a425d6ac169ef1b514b",
+   "dialect": null
+  },
+  {
+   "id": "11925742001839621408",
+   "opname": "11925742001839621408",
+   "begin_s": 0.0,
+   "eind_s": 16.02,
+   "spreker": "2f4885359743",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "58c2313027a65fb9b9ad9140c6045dba6cffb976754a2a3a5f9c5ffb84c88537",
+   "dialect": null
+  },
+  {
+   "id": "8496631902850055591",
+   "opname": "8496631902850055591",
+   "begin_s": 0.0,
+   "eind_s": 6.6,
+   "spreker": "3400c7e691d7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "fc1413a93ab9c560363d5718f90c6d5615f971b8eede679dc13d5d2197800cef",
+   "dialect": null
+  },
+  {
+   "id": "220806433097737046",
+   "opname": "220806433097737046",
+   "begin_s": 0.0,
+   "eind_s": 6.54,
+   "spreker": "3400c7e691d7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "fc1413a93ab9c560363d5718f90c6d5615f971b8eede679dc13d5d2197800cef",
+   "dialect": null
+  },
+  {
+   "id": "14574805722469946570",
+   "opname": "14574805722469946570",
+   "begin_s": 0.0,
+   "eind_s": 9.66,
+   "spreker": "3897b686158c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0106798ad20236b52d7e116b841f58e45ad487a7f97c851fce8ff3d609947457",
+   "dialect": null
+  },
+  {
+   "id": "12304848435574061461",
+   "opname": "12304848435574061461",
+   "begin_s": 0.0,
+   "eind_s": 9.0,
+   "spreker": "b206f7d175a9",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "43c7a96eb632d49457e798e6cd80e5715a948f2c3be0a2414aaa1183302b7ca6",
+   "dialect": null
+  },
+  {
+   "id": "17091606714557343292",
+   "opname": "17091606714557343292",
+   "begin_s": 0.0,
+   "eind_s": 10.2,
+   "spreker": "b206f7d175a9",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "43c7a96eb632d49457e798e6cd80e5715a948f2c3be0a2414aaa1183302b7ca6",
+   "dialect": null
+  },
+  {
+   "id": "7336542253066611031",
+   "opname": "7336542253066611031",
+   "begin_s": 0.0,
+   "eind_s": 6.36,
+   "spreker": "28c7eeeb00a7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9bdcf78380c892138a12ae0790e0cbd6eda12a168804bb6f4ed8b4397cf1a100",
+   "dialect": null
+  },
+  {
+   "id": "16606061200467730665",
+   "opname": "16606061200467730665",
+   "begin_s": 0.0,
+   "eind_s": 11.16,
+   "spreker": "50950502c0e4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e0c6d9bd8fd6fb7ec85b171dbc01066191ab65e4a256425d7711e64fcfa49b71",
+   "dialect": null
+  },
+  {
+   "id": "152991862662457871",
+   "opname": "152991862662457871",
+   "begin_s": 0.0,
+   "eind_s": 6.78,
+   "spreker": "083cc68f0ede",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "f5fe0910ae98c3d8b11dd1c562e1a376dafaccda5d3cdfaf1029277d1d805b73",
+   "dialect": null
+  },
+  {
+   "id": "15728586515495995880",
+   "opname": "15728586515495995880",
+   "begin_s": 0.0,
+   "eind_s": 5.88,
+   "spreker": "083cc68f0ede",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "f5fe0910ae98c3d8b11dd1c562e1a376dafaccda5d3cdfaf1029277d1d805b73",
+   "dialect": null
+  },
+  {
+   "id": "10042455874761876908",
+   "opname": "10042455874761876908",
+   "begin_s": 0.0,
+   "eind_s": 6.48,
+   "spreker": "58ddaaf150df",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "52c15c5d8b844d6753f869be2f81a3179557e072fddf2089da6f68fd66d9bdea",
+   "dialect": null
+  },
+  {
+   "id": "8198328702662061949",
+   "opname": "8198328702662061949",
+   "begin_s": 0.0,
+   "eind_s": 7.32,
+   "spreker": "58ddaaf150df",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "52c15c5d8b844d6753f869be2f81a3179557e072fddf2089da6f68fd66d9bdea",
+   "dialect": null
+  },
+  {
+   "id": "9908558258933148629",
+   "opname": "9908558258933148629",
+   "begin_s": 0.0,
+   "eind_s": 7.68,
+   "spreker": "58ddaaf150df",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "52c15c5d8b844d6753f869be2f81a3179557e072fddf2089da6f68fd66d9bdea",
+   "dialect": null
+  },
+  {
+   "id": "5063499627173641000",
+   "opname": "5063499627173641000",
+   "begin_s": 0.0,
+   "eind_s": 8.7,
+   "spreker": "6838e4f720cf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "758047f410a7ca5c8ea4b504a2c00b97c26c884ed7909840c49b2a83f96e9b48",
+   "dialect": null
+  },
+  {
+   "id": "5842578238851572372",
+   "opname": "5842578238851572372",
+   "begin_s": 0.0,
+   "eind_s": 8.82,
+   "spreker": "6838e4f720cf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "758047f410a7ca5c8ea4b504a2c00b97c26c884ed7909840c49b2a83f96e9b48",
+   "dialect": null
+  },
+  {
+   "id": "3948033985390123492",
+   "opname": "3948033985390123492",
+   "begin_s": 0.0,
+   "eind_s": 7.92,
+   "spreker": "3572ca0072bc",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4c77b74116639017358a0e26190fb12ba326785c911a4e64273ea2e7c07ef792",
+   "dialect": null
+  },
+  {
+   "id": "12404468410618403506",
+   "opname": "12404468410618403506",
+   "begin_s": 0.0,
+   "eind_s": 13.5,
+   "spreker": "3572ca0072bc",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4c77b74116639017358a0e26190fb12ba326785c911a4e64273ea2e7c07ef792",
+   "dialect": null
+  },
+  {
+   "id": "14109327743910442035",
+   "opname": "14109327743910442035",
+   "begin_s": 0.0,
+   "eind_s": 19.62,
+   "spreker": "1c896369b450",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "574b10b75d273cdf0b2bb1db02ba92dc94d50f061c745435cccbd92da3932780",
+   "dialect": null
+  },
+  {
+   "id": "13703316818889608670",
+   "opname": "13703316818889608670",
+   "begin_s": 0.0,
+   "eind_s": 9.72,
+   "spreker": "de7ae3afe872",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "7625532c953e452170613a61550239d26a622a45bcfc469bf6e16438bae471ed",
+   "dialect": null
+  },
+  {
+   "id": "6777056821012872556",
+   "opname": "6777056821012872556",
+   "begin_s": 0.0,
+   "eind_s": 6.72,
+   "spreker": "63d7769908a3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b721a2660304cece3e1ae0a45b87e5a8543d44e556fc81502af96f3e89519726",
+   "dialect": null
+  },
+  {
+   "id": "10950234578707540002",
+   "opname": "10950234578707540002",
+   "begin_s": 0.0,
+   "eind_s": 5.58,
+   "spreker": "63d7769908a3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b721a2660304cece3e1ae0a45b87e5a8543d44e556fc81502af96f3e89519726",
+   "dialect": null
+  },
+  {
+   "id": "14898849571457377906",
+   "opname": "14898849571457377906",
+   "begin_s": 0.0,
+   "eind_s": 11.16,
+   "spreker": "2386d0b14dbf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "17751553597dedd3dedad61211050969cfd2ca75e6ff67dec59948fcd9401e92",
+   "dialect": null
+  },
+  {
+   "id": "4788033987063526477",
+   "opname": "4788033987063526477",
+   "begin_s": 0.0,
+   "eind_s": 10.68,
+   "spreker": "2386d0b14dbf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "17751553597dedd3dedad61211050969cfd2ca75e6ff67dec59948fcd9401e92",
+   "dialect": null
+  },
+  {
+   "id": "9437844570009592569",
+   "opname": "9437844570009592569",
+   "begin_s": 0.0,
+   "eind_s": 23.7,
+   "spreker": "763945467609",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "36d99bd2a989159f68dbbcb4fb431118383567a09319c6d4b05c4fb0e7d41410",
+   "dialect": null
+  },
+  {
+   "id": "5589017871197588881",
+   "opname": "5589017871197588881",
+   "begin_s": 0.0,
+   "eind_s": 4.56,
+   "spreker": "cbb470e09759",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6a7b21802b716d1d8ed516e070d24bc645c54ab5a9be841472e002efdd9ff82b",
+   "dialect": null
+  },
+  {
+   "id": "3881761045738190090",
+   "opname": "3881761045738190090",
+   "begin_s": 0.0,
+   "eind_s": 4.56,
+   "spreker": "cbb470e09759",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6a7b21802b716d1d8ed516e070d24bc645c54ab5a9be841472e002efdd9ff82b",
+   "dialect": null
+  },
+  {
+   "id": "3663490637790085876",
+   "opname": "3663490637790085876",
+   "begin_s": 0.0,
+   "eind_s": 7.02,
+   "spreker": "e7e51575c26a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6f791ea939c8c677d9cd543105bf1ec7c6a933efbc983991fc60fdaa0cbe55a5",
+   "dialect": null
+  },
+  {
+   "id": "11834321706443402781",
+   "opname": "11834321706443402781",
+   "begin_s": 0.0,
+   "eind_s": 14.4,
+   "spreker": "d56b91f49904",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "78f03ce570e79ffdabe09d86c5b97826453118e26a18ff91ff6bbe1f1b580b65",
+   "dialect": null
+  },
+  {
+   "id": "8514480268606020783",
+   "opname": "8514480268606020783",
+   "begin_s": 0.0,
+   "eind_s": 11.46,
+   "spreker": "d56b91f49904",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "78f03ce570e79ffdabe09d86c5b97826453118e26a18ff91ff6bbe1f1b580b65",
+   "dialect": null
+  },
+  {
+   "id": "21165249173298542",
+   "opname": "21165249173298542",
+   "begin_s": 0.0,
+   "eind_s": 8.28,
+   "spreker": "1faa52565644",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1a8c802a2707f94d47c96a25b4dc387716f7b7cd4ab772411b7d15768334ecac",
+   "dialect": null
+  },
+  {
+   "id": "3054333036762384832",
+   "opname": "3054333036762384832",
+   "begin_s": 0.0,
+   "eind_s": 6.42,
+   "spreker": "edb3dd4cc528",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a73ec1a434f2f3737d3f44ad365d8e0f9b84379c5b4a2fb2a3d2649371f1488f",
+   "dialect": null
+  },
+  {
+   "id": "8199873752183920136",
+   "opname": "8199873752183920136",
+   "begin_s": 0.0,
+   "eind_s": 11.16,
+   "spreker": "e3d689cb6ed5",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c393b49f09f12b9800b2b40ec6a1f183c05c507f51f366817603f30e24de2154",
+   "dialect": null
+  },
+  {
+   "id": "10361960096461262383",
+   "opname": "10361960096461262383",
+   "begin_s": 0.0,
+   "eind_s": 13.02,
+   "spreker": "1b6edc271e6a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3043bf2ba4d8cf3274a7a51e52a5884e7313ffe9602e218b0517a741dd13659c",
+   "dialect": null
+  },
+  {
+   "id": "13149662331722170504",
+   "opname": "13149662331722170504",
+   "begin_s": 0.0,
+   "eind_s": 12.72,
+   "spreker": "02dd7014ca4d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a018be2cd4f9a52a0f3cc84f9084003adb544afc8d0393e2b77516c8a657f17a",
+   "dialect": null
+  },
+  {
+   "id": "9961763024086152632",
+   "opname": "9961763024086152632",
+   "begin_s": 0.0,
+   "eind_s": 23.58,
+   "spreker": "2391da5addef",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "da9a4bab039562b5bfaeca404a69bd3354043d7ea17b5f0e0ee6672360e1cce2",
+   "dialect": null
+  },
+  {
+   "id": "11769460902134089781",
+   "opname": "11769460902134089781",
+   "begin_s": 0.0,
+   "eind_s": 13.08,
+   "spreker": "2391da5addef",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "da9a4bab039562b5bfaeca404a69bd3354043d7ea17b5f0e0ee6672360e1cce2",
+   "dialect": null
+  },
+  {
+   "id": "9800276996341234870",
+   "opname": "9800276996341234870",
+   "begin_s": 0.0,
+   "eind_s": 11.22,
+   "spreker": "0a044bdb8721",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "040d7faff52d59ba815e929ad8d5b2c1f28cc5d9eab3d15278db2d22f3242d1b",
+   "dialect": null
+  },
+  {
+   "id": "10835134312111561932",
+   "opname": "10835134312111561932",
+   "begin_s": 0.0,
+   "eind_s": 9.6,
+   "spreker": "0a044bdb8721",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "040d7faff52d59ba815e929ad8d5b2c1f28cc5d9eab3d15278db2d22f3242d1b",
+   "dialect": null
+  },
+  {
+   "id": "7437142189752863501",
+   "opname": "7437142189752863501",
+   "begin_s": 0.0,
+   "eind_s": 12.06,
+   "spreker": "74530cc5b0bf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "141c0d714db8d62347b2bd56eb24e454533364af8a050355868aae3c0056c086",
+   "dialect": null
+  },
+  {
+   "id": "8562042699672991817",
+   "opname": "8562042699672991817",
+   "begin_s": 0.0,
+   "eind_s": 9.18,
+   "spreker": "b4b2372fba0c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "44ea9992d462ff3e3759e8793f7fdd6232c5acc1b77f8a0e93154ca8116d0ae8",
+   "dialect": null
+  },
+  {
+   "id": "10766895672322781807",
+   "opname": "10766895672322781807",
+   "begin_s": 0.0,
+   "eind_s": 10.32,
+   "spreker": "4ad05987c98a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b5377f9eb785002f47cf0114fd54fe2e7c1d968209d7a0729a18c5d37d6cac55",
+   "dialect": null
+  },
+  {
+   "id": "4635812385260157203",
+   "opname": "4635812385260157203",
+   "begin_s": 0.0,
+   "eind_s": 10.02,
+   "spreker": "4ad05987c98a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b5377f9eb785002f47cf0114fd54fe2e7c1d968209d7a0729a18c5d37d6cac55",
+   "dialect": null
+  },
+  {
+   "id": "5092306937002907471",
+   "opname": "5092306937002907471",
+   "begin_s": 0.0,
+   "eind_s": 9.24,
+   "spreker": "4d074dddfe7f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "06fb38a932eb52190d78d003ea0963112125d014de9b7048d38ed2efbcd70f31",
+   "dialect": null
+  },
+  {
+   "id": "989579562080173429",
+   "opname": "989579562080173429",
+   "begin_s": 0.0,
+   "eind_s": 10.02,
+   "spreker": "4d074dddfe7f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "06fb38a932eb52190d78d003ea0963112125d014de9b7048d38ed2efbcd70f31",
+   "dialect": null
+  },
+  {
+   "id": "15499400826919950933",
+   "opname": "15499400826919950933",
+   "begin_s": 0.0,
+   "eind_s": 9.72,
+   "spreker": "ff66345c6ff1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "651439d982ec2dbb3bc5f4751d12a37ff0a4f89debfaba3f82df784af9e5ce8b",
+   "dialect": null
+  },
+  {
+   "id": "5757098460748899305",
+   "opname": "5757098460748899305",
+   "begin_s": 0.0,
+   "eind_s": 5.52,
+   "spreker": "dd060cac7275",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6212b2752c6acb6a07751c7dd6f3169beab53242856fc41378654037bbe5f3bd",
+   "dialect": null
+  },
+  {
+   "id": "1524695406475704885",
+   "opname": "1524695406475704885",
+   "begin_s": 0.0,
+   "eind_s": 7.32,
+   "spreker": "3de9d322c9a2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "74d20c6bd761e58d26d13ba303765b0deabeab5cac8aeeab6ed2a7775d4211af",
+   "dialect": null
+  },
+  {
+   "id": "4994633983281569289",
+   "opname": "4994633983281569289",
+   "begin_s": 0.0,
+   "eind_s": 7.14,
+   "spreker": "3de9d322c9a2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "74d20c6bd761e58d26d13ba303765b0deabeab5cac8aeeab6ed2a7775d4211af",
+   "dialect": null
+  },
+  {
+   "id": "6862873414133337179",
+   "opname": "6862873414133337179",
+   "begin_s": 0.0,
+   "eind_s": 12.6,
+   "spreker": "17b041de3ed1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ff7b0d50c623e203eddcd2898beee63e09d071cbda945abce1e1c1469c3391c4",
+   "dialect": null
+  },
+  {
+   "id": "11183719307370607096",
+   "opname": "11183719307370607096",
+   "begin_s": 0.0,
+   "eind_s": 18.18,
+   "spreker": "17b041de3ed1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ff7b0d50c623e203eddcd2898beee63e09d071cbda945abce1e1c1469c3391c4",
+   "dialect": null
+  },
+  {
+   "id": "17795729532383749085",
+   "opname": "17795729532383749085",
+   "begin_s": 0.0,
+   "eind_s": 17.04,
+   "spreker": "17b041de3ed1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ff7b0d50c623e203eddcd2898beee63e09d071cbda945abce1e1c1469c3391c4",
+   "dialect": null
+  },
+  {
+   "id": "16115434818820689935",
+   "opname": "16115434818820689935",
+   "begin_s": 0.0,
+   "eind_s": 7.68,
+   "spreker": "5d9b9a01f20c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a4e485b13115b6efd2a2729219e2b195f4c33f2c909a86f05216594a90615e0b",
+   "dialect": null
+  },
+  {
+   "id": "13028984440892267366",
+   "opname": "13028984440892267366",
+   "begin_s": 0.0,
+   "eind_s": 8.28,
+   "spreker": "0fee9dbf3675",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c96c54a509497a4ed12376a4b351fc2259912fe578707f38349f1a06e2f545ff",
+   "dialect": null
+  },
+  {
+   "id": "8267525183410939076",
+   "opname": "8267525183410939076",
+   "begin_s": 0.0,
+   "eind_s": 10.08,
+   "spreker": "3ea123893dbf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1462825182e20ce07cf879699200e6b2a3dea823d323eef1a02f753b4230c0ee",
+   "dialect": null
+  },
+  {
+   "id": "15532488247065614654",
+   "opname": "15532488247065614654",
+   "begin_s": 0.0,
+   "eind_s": 12.42,
+   "spreker": "3ea123893dbf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1462825182e20ce07cf879699200e6b2a3dea823d323eef1a02f753b4230c0ee",
+   "dialect": null
+  },
+  {
+   "id": "439145034050344512",
+   "opname": "439145034050344512",
+   "begin_s": 0.0,
+   "eind_s": 12.24,
+   "spreker": "cf668c7391e9",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "77c5fc081ac5c00b656ea11947f28c50eaeb6f4e5a64508cdc792280894e23d2",
+   "dialect": null
+  },
+  {
+   "id": "4149696847761145499",
+   "opname": "4149696847761145499",
+   "begin_s": 0.0,
+   "eind_s": 7.08,
+   "spreker": "daf539980835",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "391f97061cdee424e668f135156ea451a8014dbe791bfe33cb47904d9677c601",
+   "dialect": null
+  },
+  {
+   "id": "3310075413896596123",
+   "opname": "3310075413896596123",
+   "begin_s": 0.0,
+   "eind_s": 6.0,
+   "spreker": "c8de277601b4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "37ea90e78c800f2653d5d76e8fdfaffbb0a9f772c1dd750eb86247a5407dac39",
+   "dialect": null
+  },
+  {
+   "id": "15206577989567962772",
+   "opname": "15206577989567962772",
+   "begin_s": 0.0,
+   "eind_s": 10.32,
+   "spreker": "8bc48d19b1c6",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "59de676b531ffcd25c3f319ab6bca47aa42e9c46d6364c07074eb606492d2c4f",
+   "dialect": null
+  },
+  {
+   "id": "7075174363238386497",
+   "opname": "7075174363238386497",
+   "begin_s": 0.0,
+   "eind_s": 12.0,
+   "spreker": "8bc48d19b1c6",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "59de676b531ffcd25c3f319ab6bca47aa42e9c46d6364c07074eb606492d2c4f",
+   "dialect": null
+  },
+  {
+   "id": "17558970776194647982",
+   "opname": "17558970776194647982",
+   "begin_s": 0.0,
+   "eind_s": 10.38,
+   "spreker": "ab8b5ec11d8c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4e3e15e284ea841edc24156403db728899d51bfa7dc3073b5c751af56e06be5a",
+   "dialect": null
+  },
+  {
+   "id": "6210180628587596497",
+   "opname": "6210180628587596497",
+   "begin_s": 0.0,
+   "eind_s": 13.62,
+   "spreker": "b4554bd2a6dd",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "982875b0c05573d6d6b46b64027c66f947bfd7b6504e7e7efcc432bc4c8dfedf",
+   "dialect": null
+  },
+  {
+   "id": "13904817993179102423",
+   "opname": "13904817993179102423",
+   "begin_s": 0.0,
+   "eind_s": 3.6,
+   "spreker": "6f57e4e90c09",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "36056d419b125c6a7a5631751e07ad2c565eb5a809b3ec0a215e92145e12fdb0",
+   "dialect": null
+  },
+  {
+   "id": "1554803772811523791",
+   "opname": "1554803772811523791",
+   "begin_s": 0.0,
+   "eind_s": 6.06,
+   "spreker": "f49d95c01798",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1bd2a16cca0302c86095bb64110f6468492bd709aad02f27226778f81918de31",
+   "dialect": null
+  },
+  {
+   "id": "10496387467912730230",
+   "opname": "10496387467912730230",
+   "begin_s": 0.0,
+   "eind_s": 8.52,
+   "spreker": "e77c23acf8a4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "eaddb2fd4d623f12e007ee8fccc6c0414da9c594b98616916e0359569611e864",
+   "dialect": null
+  },
+  {
+   "id": "16620309570208317617",
+   "opname": "16620309570208317617",
+   "begin_s": 0.0,
+   "eind_s": 8.52,
+   "spreker": "e77c23acf8a4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "eaddb2fd4d623f12e007ee8fccc6c0414da9c594b98616916e0359569611e864",
+   "dialect": null
+  },
+  {
+   "id": "9630257426508216530",
+   "opname": "9630257426508216530",
+   "begin_s": 0.0,
+   "eind_s": 6.06,
+   "spreker": "1ff1a426ead4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "11870d6c6aba73e3de114d5007f89a05e8b6fec92f75a2f3a8dbf06c1924ccc0",
+   "dialect": null
+  },
+  {
+   "id": "10930858424682374979",
+   "opname": "10930858424682374979",
+   "begin_s": 0.0,
+   "eind_s": 7.68,
+   "spreker": "1ff1a426ead4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "11870d6c6aba73e3de114d5007f89a05e8b6fec92f75a2f3a8dbf06c1924ccc0",
+   "dialect": null
+  },
+  {
+   "id": "1997175091179693066",
+   "opname": "1997175091179693066",
+   "begin_s": 0.0,
+   "eind_s": 20.76,
+   "spreker": "4194a88001d4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e05d49d4219af6b9b6de8dcf86c8cfb48f198b917f76b899e509781ae0bf7064",
+   "dialect": null
+  },
+  {
+   "id": "15906038220340529914",
+   "opname": "15906038220340529914",
+   "begin_s": 0.0,
+   "eind_s": 5.88,
+   "spreker": "3dec392761c2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "fb658a6dfa818a5f835bd75b734cc79cad279bc0bad991c55853ee0013de4eb7",
+   "dialect": null
+  },
+  {
+   "id": "242115073146251256",
+   "opname": "242115073146251256",
+   "begin_s": 0.0,
+   "eind_s": 5.4,
+   "spreker": "3dec392761c2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "fb658a6dfa818a5f835bd75b734cc79cad279bc0bad991c55853ee0013de4eb7",
+   "dialect": null
+  },
+  {
+   "id": "17364865899113371532",
+   "opname": "17364865899113371532",
+   "begin_s": 0.0,
+   "eind_s": 10.86,
+   "spreker": "ba2bb1e422a7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d96207cb373562fd90d2657515b25cd5b4f1a5f9c766cf4006142b06be969152",
+   "dialect": null
+  },
+  {
+   "id": "6738748031064690498",
+   "opname": "6738748031064690498",
+   "begin_s": 0.0,
+   "eind_s": 10.44,
+   "spreker": "ba2bb1e422a7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d96207cb373562fd90d2657515b25cd5b4f1a5f9c766cf4006142b06be969152",
+   "dialect": null
+  },
+  {
+   "id": "16739585275050177579",
+   "opname": "16739585275050177579",
+   "begin_s": 0.0,
+   "eind_s": 12.12,
+   "spreker": "a34b926d1e8d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0dfc0ce6cda2099204a69fc0f934f6ab4ee6c502105fe527f1d2e9d07b6da03e",
+   "dialect": null
+  },
+  {
+   "id": "14771096401565669188",
+   "opname": "14771096401565669188",
+   "begin_s": 0.0,
+   "eind_s": 9.18,
+   "spreker": "d9d0f61dfd9e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5ad8acde77045251d443dd0085070f8981ad93215be414f79088d622b3c1d0cc",
+   "dialect": null
+  },
+  {
+   "id": "17221640966830556073",
+   "opname": "17221640966830556073",
+   "begin_s": 0.0,
+   "eind_s": 7.68,
+   "spreker": "d9d0f61dfd9e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5ad8acde77045251d443dd0085070f8981ad93215be414f79088d622b3c1d0cc",
+   "dialect": null
+  },
+  {
+   "id": "7244568005989317373",
+   "opname": "7244568005989317373",
+   "begin_s": 0.0,
+   "eind_s": 13.38,
+   "spreker": "54281d5d41b5",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "89e1e900042fda6b232f5d0a5894144d0baed92d612c922cdc48bb81df7f752a",
+   "dialect": null
+  },
+  {
+   "id": "10704092226988509877",
+   "opname": "10704092226988509877",
+   "begin_s": 0.0,
+   "eind_s": 8.28,
+   "spreker": "54281d5d41b5",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "89e1e900042fda6b232f5d0a5894144d0baed92d612c922cdc48bb81df7f752a",
+   "dialect": null
+  },
+  {
+   "id": "586525260171333343",
+   "opname": "586525260171333343",
+   "begin_s": 0.0,
+   "eind_s": 10.56,
+   "spreker": "07d879b13b49",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9e1637e57125e55f5cf07a1064894a8ca72fcef644550fa5384e9da027338c81",
+   "dialect": null
+  },
+  {
+   "id": "15053475032875009372",
+   "opname": "15053475032875009372",
+   "begin_s": 0.0,
+   "eind_s": 9.72,
+   "spreker": "07d879b13b49",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9e1637e57125e55f5cf07a1064894a8ca72fcef644550fa5384e9da027338c81",
+   "dialect": null
+  },
+  {
+   "id": "16829411698948326858",
+   "opname": "16829411698948326858",
+   "begin_s": 0.0,
+   "eind_s": 9.6,
+   "spreker": "07d879b13b49",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9e1637e57125e55f5cf07a1064894a8ca72fcef644550fa5384e9da027338c81",
+   "dialect": null
+  },
+  {
+   "id": "9739222055366588680",
+   "opname": "9739222055366588680",
+   "begin_s": 0.0,
+   "eind_s": 8.82,
+   "spreker": "79682872fca1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c14361d877e06e337ac8b19e168cf7d6eba9bef9fe4c0504e668cd63e997c95f",
+   "dialect": null
+  },
+  {
+   "id": "8420857352599600583",
+   "opname": "8420857352599600583",
+   "begin_s": 0.0,
+   "eind_s": 5.34,
+   "spreker": "5b1b902f9172",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6401a38923ad7d42a39f75bc0b6183309dc53e915bfb6c7c7fe9b5500b407b9c",
+   "dialect": null
+  },
+  {
+   "id": "14945643168429152399",
+   "opname": "14945643168429152399",
+   "begin_s": 0.0,
+   "eind_s": 9.24,
+   "spreker": "5804dd807097",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0e09349808500e8f703b57aa1cd943108462bad1add4451ce929d6b3d18b17a2",
+   "dialect": null
+  },
+  {
+   "id": "11550797089453761530",
+   "opname": "11550797089453761530",
+   "begin_s": 0.0,
+   "eind_s": 6.24,
+   "spreker": "0e211bd88153",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9c7f90b9c068639a281e328d3325ce036c8224adabbd6dd1e630d2248f5c30ad",
+   "dialect": null
+  },
+  {
+   "id": "5004710667426487575",
+   "opname": "5004710667426487575",
+   "begin_s": 0.0,
+   "eind_s": 12.48,
+   "spreker": "93cc5fc3fe19",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "caf07c594ccad499f482ff1f154e9932053e03314b7749d2843744f3110a5165",
+   "dialect": null
+  },
+  {
+   "id": "15837351986995457778",
+   "opname": "15837351986995457778",
+   "begin_s": 0.0,
+   "eind_s": 12.0,
+   "spreker": "b6eadf5b515e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3c9ee5e1da49e930e9b8b0f6ea380d3ba9680ebf324134c4f055c62ba14e0790",
+   "dialect": null
+  },
+  {
+   "id": "7742197441064248352",
+   "opname": "7742197441064248352",
+   "begin_s": 0.0,
+   "eind_s": 10.08,
+   "spreker": "a6da5695bf06",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "592184a80bec64141c6395340bf588324c9bb7ff703f6ddd38554368878ac789",
+   "dialect": null
+  },
+  {
+   "id": "7396516500392315151",
+   "opname": "7396516500392315151",
+   "begin_s": 0.0,
+   "eind_s": 9.36,
+   "spreker": "575863bf83d1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "49123dbdd8cbf939c7037afafbd96a50d7788262cd39c4fbe197c0938297d776",
+   "dialect": null
+  },
+  {
+   "id": "10811754204846869974",
+   "opname": "10811754204846869974",
+   "begin_s": 0.0,
+   "eind_s": 10.56,
+   "spreker": "575863bf83d1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "49123dbdd8cbf939c7037afafbd96a50d7788262cd39c4fbe197c0938297d776",
+   "dialect": null
+  },
+  {
+   "id": "222499615315781474",
+   "opname": "222499615315781474",
+   "begin_s": 0.0,
+   "eind_s": 13.62,
+   "spreker": "58fb61282d0f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e52f4e76b780f2e6db6c283d852ae511442c652c9f42ddfcab778e37cee04cca",
+   "dialect": null
+  },
+  {
+   "id": "17495505607567718377",
+   "opname": "17495505607567718377",
+   "begin_s": 0.0,
+   "eind_s": 5.04,
+   "spreker": "55c3843e5c0c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2c9e26bd2917371559fa98ef6fe43aeda5c90cc0867a1005e629803888dd9f15",
+   "dialect": null
+  },
+  {
+   "id": "16417831008818789617",
+   "opname": "16417831008818789617",
+   "begin_s": 0.0,
+   "eind_s": 4.26,
+   "spreker": "34babc65c1af",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "7cdffbfb51d178de1407da54d650ed377808e2ecce3d0443a11cf58416023645",
+   "dialect": null
+  },
+  {
+   "id": "9706370681059037515",
+   "opname": "9706370681059037515",
+   "begin_s": 0.0,
+   "eind_s": 10.5,
+   "spreker": "34babc65c1af",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "7cdffbfb51d178de1407da54d650ed377808e2ecce3d0443a11cf58416023645",
+   "dialect": null
+  },
+  {
+   "id": "5424555050921986111",
+   "opname": "5424555050921986111",
+   "begin_s": 0.0,
+   "eind_s": 3.9,
+   "spreker": "c3c67d0e6b97",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3eb4f50376f51698c1fca2d8a26a2ccb327a378f4e7f81579b5a93e868c84b16",
+   "dialect": null
+  },
+  {
+   "id": "6971841175813331552",
+   "opname": "6971841175813331552",
+   "begin_s": 0.0,
+   "eind_s": 12.12,
+   "spreker": "cb12470d7360",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1cabfb198d615ca3da9d8beb7f33e50ae50563d6716d1c29364bd695335cc06c",
+   "dialect": null
+  },
+  {
+   "id": "15510690721040272416",
+   "opname": "15510690721040272416",
+   "begin_s": 0.0,
+   "eind_s": 5.94,
+   "spreker": "f9a94cf573a3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5033d3695c4d4872bdcb302a8d033a3a54c8d5b1fa45f7f3c9ec62b3e2b018b2",
+   "dialect": null
+  },
+  {
+   "id": "13967245296354024813",
+   "opname": "13967245296354024813",
+   "begin_s": 0.0,
+   "eind_s": 9.18,
+   "spreker": "a1a1fb23b606",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "969bda60a2dad8b122c99c8ed08ecb771b9219124f9d6cfaa680a2b2c28fcd51",
+   "dialect": null
+  },
+  {
+   "id": "8380499648611415684",
+   "opname": "8380499648611415684",
+   "begin_s": 0.0,
+   "eind_s": 5.28,
+   "spreker": "66213806f609",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c58714f64e7cf8be8f7bfe0f0f47cbf74f717731459815f647ad2071418df6ea",
+   "dialect": null
+  },
+  {
+   "id": "6119815926290590568",
+   "opname": "6119815926290590568",
+   "begin_s": 0.0,
+   "eind_s": 5.46,
+   "spreker": "66213806f609",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c58714f64e7cf8be8f7bfe0f0f47cbf74f717731459815f647ad2071418df6ea",
+   "dialect": null
+  },
+  {
+   "id": "17311438198707715895",
+   "opname": "17311438198707715895",
+   "begin_s": 0.0,
+   "eind_s": 8.76,
+   "spreker": "adca20621c20",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "532736b329d1e4e48938ff3af038d06e1b2f378eea42149182c41efe0af38040",
+   "dialect": null
+  },
+  {
+   "id": "5309937588630166997",
+   "opname": "5309937588630166997",
+   "begin_s": 0.0,
+   "eind_s": 16.74,
+   "spreker": "adca20621c20",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "532736b329d1e4e48938ff3af038d06e1b2f378eea42149182c41efe0af38040",
+   "dialect": null
+  },
+  {
+   "id": "16970155999879440181",
+   "opname": "16970155999879440181",
+   "begin_s": 0.0,
+   "eind_s": 11.04,
+   "spreker": "56bb2a9d2443",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "803f586518410da025d2e6abd0074a9b1984812f55575086dbf8d22cb18b1c77",
+   "dialect": null
+  },
+  {
+   "id": "11736473426808771971",
+   "opname": "11736473426808771971",
+   "begin_s": 0.0,
+   "eind_s": 4.08,
+   "spreker": "f559c12fb6f4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1ebce4c9d8df1db82d5b9df1f675b31717d07cf57ef5146dfdd1a620a4b21b5a",
+   "dialect": null
+  },
+  {
+   "id": "284589253539561022",
+   "opname": "284589253539561022",
+   "begin_s": 0.0,
+   "eind_s": 8.4,
+   "spreker": "eabeff389a7a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ac88eede75a2ed87cd6654db7c5fd0d33741daee44e149f52c039135dc2ad79d",
+   "dialect": null
+  },
+  {
+   "id": "14193704700384173823",
+   "opname": "14193704700384173823",
+   "begin_s": 0.0,
+   "eind_s": 4.08,
+   "spreker": "5ef5c295a830",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "dfa8458d592d012d6adde10ef34c14ebab6fb0f8c5397d368bdf3009bfe9df40",
+   "dialect": null
+  },
+  {
+   "id": "16696991088570247601",
+   "opname": "16696991088570247601",
+   "begin_s": 0.0,
+   "eind_s": 3.96,
+   "spreker": "5ef5c295a830",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "dfa8458d592d012d6adde10ef34c14ebab6fb0f8c5397d368bdf3009bfe9df40",
+   "dialect": null
+  },
+  {
+   "id": "9943108334666615422",
+   "opname": "9943108334666615422",
+   "begin_s": 0.0,
+   "eind_s": 11.88,
+   "spreker": "ee14345549bc",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ddca997dcaeba18849601a948097d118901a95f65bdc359390918a27fa8ab1de",
+   "dialect": null
+  },
+  {
+   "id": "11755452916312893449",
+   "opname": "11755452916312893449",
+   "begin_s": 0.0,
+   "eind_s": 4.56,
+   "spreker": "14d8e435c209",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "385033c9bcbb75218d66ad6ef9ab99d06661682b8b11019d42011d008d77898c",
+   "dialect": null
+  },
+  {
+   "id": "4640239514260014769",
+   "opname": "4640239514260014769",
+   "begin_s": 0.0,
+   "eind_s": 4.14,
+   "spreker": "14d8e435c209",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "385033c9bcbb75218d66ad6ef9ab99d06661682b8b11019d42011d008d77898c",
+   "dialect": null
+  },
+  {
+   "id": "7022540962262721071",
+   "opname": "7022540962262721071",
+   "begin_s": 0.0,
+   "eind_s": 6.6,
+   "spreker": "be5caf57ed0e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2d932090bac43118ecda41f3aceb79ce9af0bf0f8df22e860f81ccdb14b98fb4",
+   "dialect": null
+  },
+  {
+   "id": "3680504285220182398",
+   "opname": "3680504285220182398",
+   "begin_s": 0.0,
+   "eind_s": 10.08,
+   "spreker": "ad711cdbdcf2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "bfee614a6f1b816ded73afe1fad3ff8e6dc9f2531813c028c19382cf38b3ac82",
+   "dialect": null
+  },
+  {
+   "id": "14910358898856338259",
+   "opname": "14910358898856338259",
+   "begin_s": 0.0,
+   "eind_s": 8.16,
+   "spreker": "ad711cdbdcf2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "bfee614a6f1b816ded73afe1fad3ff8e6dc9f2531813c028c19382cf38b3ac82",
+   "dialect": null
+  },
+  {
+   "id": "8675928002997422253",
+   "opname": "8675928002997422253",
+   "begin_s": 0.0,
+   "eind_s": 8.1,
+   "spreker": "c0e600b37695",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e3797cd3711533ee0900e687e56c8c296b07098b79ba2f5b40bb5faf2a7d02f2",
+   "dialect": null
+  },
+  {
+   "id": "15607541160160646305",
+   "opname": "15607541160160646305",
+   "begin_s": 0.0,
+   "eind_s": 7.38,
+   "spreker": "b9a741803e95",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ccd48e86833574e94f56f162ac63e91137b5628dc62e8f108bec67a7b1d19863",
+   "dialect": null
+  },
+  {
+   "id": "6045262244350445574",
+   "opname": "6045262244350445574",
+   "begin_s": 0.0,
+   "eind_s": 11.7,
+   "spreker": "b9a741803e95",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ccd48e86833574e94f56f162ac63e91137b5628dc62e8f108bec67a7b1d19863",
+   "dialect": null
+  },
+  {
+   "id": "9769958500862782830",
+   "opname": "9769958500862782830",
+   "begin_s": 0.0,
+   "eind_s": 5.52,
+   "spreker": "74544e823741",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5c60160259ec449f359c4d7f239f1bf05027446b919a3f2616a4ab62390cd230",
+   "dialect": null
+  },
+  {
+   "id": "14720583792985064928",
+   "opname": "14720583792985064928",
+   "begin_s": 0.0,
+   "eind_s": 10.8,
+   "spreker": "74544e823741",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5c60160259ec449f359c4d7f239f1bf05027446b919a3f2616a4ab62390cd230",
+   "dialect": null
+  },
+  {
+   "id": "16588074435769071115",
+   "opname": "16588074435769071115",
+   "begin_s": 0.0,
+   "eind_s": 6.06,
+   "spreker": "caa0cacf605e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3aa157d5741824adb67ea6fd44e2558bc5d892f9aed2e9d53fe40c672e967642",
+   "dialect": null
+  },
+  {
+   "id": "11955675721249648885",
+   "opname": "11955675721249648885",
+   "begin_s": 0.0,
+   "eind_s": 10.74,
+   "spreker": "1187c003d2b1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "83cf6565a657126355c043a765fefc80b855da6b9dcd72aaabc821c8a883ef69",
+   "dialect": null
+  },
+  {
+   "id": "5904331710409630970",
+   "opname": "5904331710409630970",
+   "begin_s": 0.0,
+   "eind_s": 8.1,
+   "spreker": "60f41c007e6e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "edf7e2caac915b35908892f13a07f0a7ce863ac238e1b9e244a54d92d6aacbb3",
+   "dialect": null
+  },
+  {
+   "id": "11682520183368813101",
+   "opname": "11682520183368813101",
+   "begin_s": 0.0,
+   "eind_s": 19.08,
+   "spreker": "415aad36d1f7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1fa1f05c70315efec04cc220f122acfd264ffc6e9e9eb946b0d5b3a39e4074cf",
+   "dialect": null
+  },
+  {
+   "id": "1917224771192638908",
+   "opname": "1917224771192638908",
+   "begin_s": 0.0,
+   "eind_s": 11.04,
+   "spreker": "f3a09cc0c529",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ea30de6a01c73a374db1ca6c64dc744d2c581788db0b027b2c38b294bcfae757",
+   "dialect": null
+  },
+  {
+   "id": "8509589107859064364",
+   "opname": "8509589107859064364",
+   "begin_s": 0.0,
+   "eind_s": 10.8,
+   "spreker": "f3a09cc0c529",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ea30de6a01c73a374db1ca6c64dc744d2c581788db0b027b2c38b294bcfae757",
+   "dialect": null
+  },
+  {
+   "id": "9416615429367934359",
+   "opname": "9416615429367934359",
+   "begin_s": 0.0,
+   "eind_s": 4.2,
+   "spreker": "d22bce9d0eee",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b5191ca680f157298175a696eba1c28b22895432694395af603752d0170fc9a3",
+   "dialect": null
+  },
+  {
+   "id": "15562041542393279892",
+   "opname": "15562041542393279892",
+   "begin_s": 0.0,
+   "eind_s": 3.72,
+   "spreker": "d22bce9d0eee",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b5191ca680f157298175a696eba1c28b22895432694395af603752d0170fc9a3",
+   "dialect": null
+  },
+  {
+   "id": "3036137681684111126",
+   "opname": "3036137681684111126",
+   "begin_s": 0.0,
+   "eind_s": 8.04,
+   "spreker": "cc578e8ad3a7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a5f2cee4423e2848bb77ad3d8dc98b5aef6d1d15d5e271f491392c45c78641c9",
+   "dialect": null
+  },
+  {
+   "id": "9323309016708837721",
+   "opname": "9323309016708837721",
+   "begin_s": 0.0,
+   "eind_s": 12.12,
+   "spreker": "125ab0380bdd",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e12e05933a72c0fc1f208a020c0543430030b2b0a6bdd837490ea2b301975394",
+   "dialect": null
+  },
+  {
+   "id": "18424206633406115277",
+   "opname": "18424206633406115277",
+   "begin_s": 0.0,
+   "eind_s": 11.1,
+   "spreker": "40f4abe9db4a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5ad9006185416487853080870333f7522e04d2b72678d450c01f8772fec3e011",
+   "dialect": null
+  },
+  {
+   "id": "3596869261711149675",
+   "opname": "3596869261711149675",
+   "begin_s": 0.0,
+   "eind_s": 10.2,
+   "spreker": "40f4abe9db4a",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5ad9006185416487853080870333f7522e04d2b72678d450c01f8772fec3e011",
+   "dialect": null
+  },
+  {
+   "id": "3729704225762730271",
+   "opname": "3729704225762730271",
+   "begin_s": 0.0,
+   "eind_s": 9.66,
+   "spreker": "76bbc0f521db",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9fe55700514f314fbeb2b339887f0335545f977293156e9b21913565ee32c4c7",
+   "dialect": null
+  },
+  {
+   "id": "4206521500007859591",
+   "opname": "4206521500007859591",
+   "begin_s": 0.0,
+   "eind_s": 17.22,
+   "spreker": "76bbc0f521db",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9fe55700514f314fbeb2b339887f0335545f977293156e9b21913565ee32c4c7",
+   "dialect": null
+  },
+  {
+   "id": "11117704854903142151",
+   "opname": "11117704854903142151",
+   "begin_s": 0.0,
+   "eind_s": 11.94,
+   "spreker": "0f669df1ad04",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c50cb8805ae201ce8de272069a6448c3ca1fbc5f4ebf3c9adc37f117466a28a4",
+   "dialect": null
+  },
+  {
+   "id": "7544556940345268522",
+   "opname": "7544556940345268522",
+   "begin_s": 0.0,
+   "eind_s": 5.28,
+   "spreker": "7222f6030e9b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c7454ea248e67b9454cef485d88fb0fa7c3fc747928b99df190755cbe26440e4",
+   "dialect": null
+  },
+  {
+   "id": "7353683555804450588",
+   "opname": "7353683555804450588",
+   "begin_s": 0.0,
+   "eind_s": 14.1,
+   "spreker": "f3412dd86b35",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b964f188043cef7395a8bc4762014c58b9f68ba52abb74c09378ae0fc65227e5",
+   "dialect": null
+  },
+  {
+   "id": "13666610638270337609",
+   "opname": "13666610638270337609",
+   "begin_s": 0.0,
+   "eind_s": 7.92,
+   "spreker": "940659d577c4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0c702cc42db59441896a8f15311d5cd1ecfa6e50169bc7c41d3e92d7a95f33b5",
+   "dialect": null
+  },
+  {
+   "id": "15015096157020320122",
+   "opname": "15015096157020320122",
+   "begin_s": 0.0,
+   "eind_s": 4.26,
+   "spreker": "940659d577c4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0c702cc42db59441896a8f15311d5cd1ecfa6e50169bc7c41d3e92d7a95f33b5",
+   "dialect": null
+  },
+  {
+   "id": "17851732892731488308",
+   "opname": "17851732892731488308",
+   "begin_s": 0.0,
+   "eind_s": 11.94,
+   "spreker": "b01499765bfb",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "f880414eb7c056457df28c317c830df3763bf0df0eca937b927d02434b35951f",
+   "dialect": null
+  },
+  {
+   "id": "16903805302050882269",
+   "opname": "16903805302050882269",
+   "begin_s": 0.0,
+   "eind_s": 9.72,
+   "spreker": "74fe6f53705d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6be02d4889ebe5d628e3cec65466eac3cd77e5369664c026612f750dfece76fb",
+   "dialect": null
+  },
+  {
+   "id": "15654126505107803660",
+   "opname": "15654126505107803660",
+   "begin_s": 0.0,
+   "eind_s": 8.04,
+   "spreker": "e232144bcdb0",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d2ec70187dc677513940226f59ec6521563c8ac6c0134912613e3e6a2ca2c980",
+   "dialect": null
+  },
+  {
+   "id": "5032457622531806346",
+   "opname": "5032457622531806346",
+   "begin_s": 0.0,
+   "eind_s": 4.92,
+   "spreker": "e232144bcdb0",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d2ec70187dc677513940226f59ec6521563c8ac6c0134912613e3e6a2ca2c980",
+   "dialect": null
+  },
+  {
+   "id": "16195112723977077348",
+   "opname": "16195112723977077348",
+   "begin_s": 0.0,
+   "eind_s": 10.62,
+   "spreker": "b18800124dfe",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b7b4f4beae4167011cff3fc6db735aa22a5c7e2c368c0ec371a389bd5526fdb4",
+   "dialect": null
+  },
+  {
+   "id": "3067070836266561977",
+   "opname": "3067070836266561977",
+   "begin_s": 0.0,
+   "eind_s": 10.92,
+   "spreker": "92e7805ea66f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "eb86c59bbba0a62c29d967ce7af9e45329debe3d4209fc55d52f70168f8162e0",
+   "dialect": null
+  },
+  {
+   "id": "12112467495527044303",
+   "opname": "12112467495527044303",
+   "begin_s": 0.0,
+   "eind_s": 9.0,
+   "spreker": "2e8bb53fedb7",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6d5b0644c1708ded2627d0ffdf2ba5e564c9e549270b363f9d82b056f2d4c25c",
+   "dialect": null
+  },
+  {
+   "id": "5001233593363724260",
+   "opname": "5001233593363724260",
+   "begin_s": 0.0,
+   "eind_s": 13.5,
+   "spreker": "a88b228ebd3f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a6ec53ca62e165dfedbfe7ec07bc5f2d58ef6cd2b8c0e11063f6318f5ec6eb4e",
+   "dialect": null
+  },
+  {
+   "id": "6039963944285629901",
+   "opname": "6039963944285629901",
+   "begin_s": 0.0,
+   "eind_s": 11.46,
+   "spreker": "a88b228ebd3f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a6ec53ca62e165dfedbfe7ec07bc5f2d58ef6cd2b8c0e11063f6318f5ec6eb4e",
+   "dialect": null
+  },
+  {
+   "id": "9936373841716258722",
+   "opname": "9936373841716258722",
+   "begin_s": 0.0,
+   "eind_s": 10.92,
+   "spreker": "9849aae5d958",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "90dd3e88c931e44093ccce3163f4fbb2a2cfc8df5fce653e233ca6fd0fded7cf",
+   "dialect": null
+  },
+  {
+   "id": "16517052489935899865",
+   "opname": "16517052489935899865",
+   "begin_s": 0.0,
+   "eind_s": 7.2,
+   "spreker": "dbc28a84cacb",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9dfbe94682fdcb8fae307d3443cbf7b49696bc977320c25849ab4f9aa82fb404",
+   "dialect": null
+  },
+  {
+   "id": "394925972595135233",
+   "opname": "394925972595135233",
+   "begin_s": 0.0,
+   "eind_s": 14.64,
+   "spreker": "398ee7c88d76",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "61e10c2e2d88802719591968dce0169991fa1ee6ed683057819876ad14da8ff4",
+   "dialect": null
+  },
+  {
+   "id": "9286742033841576907",
+   "opname": "9286742033841576907",
+   "begin_s": 0.0,
+   "eind_s": 7.38,
+   "spreker": "8590cad5775b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "18d43b0104adbf77b688928ebd45b8676511fdbabf04c7298f3425dd44aba47a",
+   "dialect": null
+  },
+  {
+   "id": "15524878804423416413",
+   "opname": "15524878804423416413",
+   "begin_s": 0.0,
+   "eind_s": 6.12,
+   "spreker": "6195dda282cc",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1f307934d5b5743c9d83ee3d97a7cc4eddb6f85538c8b1a7ba47c9992833d97e",
+   "dialect": null
+  },
+  {
+   "id": "2142579632558422669",
+   "opname": "2142579632558422669",
+   "begin_s": 0.0,
+   "eind_s": 7.32,
+   "spreker": "a04c4858a058",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4c32fc0cb99805d30172d9202702984b990234f4eead2621269712a51bc0fd3e",
+   "dialect": null
+  },
+  {
+   "id": "10999321545906420250",
+   "opname": "10999321545906420250",
+   "begin_s": 0.0,
+   "eind_s": 10.38,
+   "spreker": "6e9c17b68f39",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "02d121aff6ab0bc70383bb69ae389b52931ce344e3e5d8749a4def722b9185e4",
+   "dialect": null
+  },
+  {
+   "id": "6397548873135279876",
+   "opname": "6397548873135279876",
+   "begin_s": 0.0,
+   "eind_s": 10.8,
+   "spreker": "c64830fe9958",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "33d057936be93262b2a1321ab39b488d7c35313f8918180b3f5bca865f0a3aec",
+   "dialect": null
+  },
+  {
+   "id": "14035366509476003403",
+   "opname": "14035366509476003403",
+   "begin_s": 0.0,
+   "eind_s": 9.6,
+   "spreker": "f6054c833c18",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4aa43b5c9e576bb8a23f8fe0d65882349b08d82817804a652d659a57164b832d",
+   "dialect": null
+  },
+  {
+   "id": "16597624351261981205",
+   "opname": "16597624351261981205",
+   "begin_s": 0.0,
+   "eind_s": 6.72,
+   "spreker": "8c977842a345",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6803e08ab4fb6831c8522a0f43efe9fe0fb15eeaecd8e472c153ed2a0916653d",
+   "dialect": null
+  },
+  {
+   "id": "16356734372775180113",
+   "opname": "16356734372775180113",
+   "begin_s": 0.0,
+   "eind_s": 6.54,
+   "spreker": "8c977842a345",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6803e08ab4fb6831c8522a0f43efe9fe0fb15eeaecd8e472c153ed2a0916653d",
+   "dialect": null
+  },
+  {
+   "id": "11971277877285104283",
+   "opname": "11971277877285104283",
+   "begin_s": 0.0,
+   "eind_s": 7.98,
+   "spreker": "ec6b1cdb725e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a39cf3dfcfd258f0059a8f11ae4c26fbc2d2efa5279db2f1143b49b2788ae849",
+   "dialect": null
+  },
+  {
+   "id": "14342779337081853325",
+   "opname": "14342779337081853325",
+   "begin_s": 0.0,
+   "eind_s": 8.46,
+   "spreker": "ec6b1cdb725e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a39cf3dfcfd258f0059a8f11ae4c26fbc2d2efa5279db2f1143b49b2788ae849",
+   "dialect": null
+  },
+  {
+   "id": "9130041344583286730",
+   "opname": "9130041344583286730",
+   "begin_s": 0.0,
+   "eind_s": 7.74,
+   "spreker": "ec6b1cdb725e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a39cf3dfcfd258f0059a8f11ae4c26fbc2d2efa5279db2f1143b49b2788ae849",
+   "dialect": null
+  },
+  {
+   "id": "1004717084892689357",
+   "opname": "1004717084892689357",
+   "begin_s": 0.0,
+   "eind_s": 4.38,
+   "spreker": "9b91c91c5f13",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "dc3124cc1ef6846fa8efdc5367563919815e88d40051542c5b2e99d5ce98a689",
+   "dialect": null
+  },
+  {
+   "id": "11749698059262246901",
+   "opname": "11749698059262246901",
+   "begin_s": 0.0,
+   "eind_s": 11.52,
+   "spreker": "a540881a8561",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "7863bc98f0ecec91a9ed24356e85c9c4d1f3179fbaeaa141507b4b8ca2cd0cae",
+   "dialect": null
+  },
+  {
+   "id": "12242059496002777770",
+   "opname": "12242059496002777770",
+   "begin_s": 0.0,
+   "eind_s": 6.12,
+   "spreker": "a03db5cdc6bb",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "424b50fb608e65f4a5be116e11dceb682248daee1b18b1c5d45494ed347d7293",
+   "dialect": null
+  },
+  {
+   "id": "12663930789808181028",
+   "opname": "12663930789808181028",
+   "begin_s": 0.0,
+   "eind_s": 6.42,
+   "spreker": "a03db5cdc6bb",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "424b50fb608e65f4a5be116e11dceb682248daee1b18b1c5d45494ed347d7293",
+   "dialect": null
+  },
+  {
+   "id": "15102242482799459187",
+   "opname": "15102242482799459187",
+   "begin_s": 0.0,
+   "eind_s": 5.1,
+   "spreker": "99cbcc6518c3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d33e75255984090d4bd63665f8dbd85d25256669de4888726c26b3c95b747232",
+   "dialect": null
+  },
+  {
+   "id": "8247568128852439600",
+   "opname": "8247568128852439600",
+   "begin_s": 0.0,
+   "eind_s": 6.6,
+   "spreker": "461fd40299ab",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "7deb5551b30fd3522e90bb4783f26c3be9aba55dbdda8a29194e2248ef10c51e",
+   "dialect": null
+  },
+  {
+   "id": "8169408559370392793",
+   "opname": "8169408559370392793",
+   "begin_s": 0.0,
+   "eind_s": 13.2,
+   "spreker": "43e1ba6d1543",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e318c26b5c7636fa664015e3ad92ccfdfcadc6e5065972fc2ec9f7b2f3ccbdd3",
+   "dialect": null
+  },
+  {
+   "id": "16725306184451068593",
+   "opname": "16725306184451068593",
+   "begin_s": 0.0,
+   "eind_s": 12.54,
+   "spreker": "43e1ba6d1543",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e318c26b5c7636fa664015e3ad92ccfdfcadc6e5065972fc2ec9f7b2f3ccbdd3",
+   "dialect": null
+  },
+  {
+   "id": "13625990473412880136",
+   "opname": "13625990473412880136",
+   "begin_s": 0.0,
+   "eind_s": 8.7,
+   "spreker": "d84f14fbffee",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "be1a1c649de6691680cc1c43d9ff171fd0afdb55e6d779c84b481fa08d868053",
+   "dialect": null
+  },
+  {
+   "id": "207720479764724941",
+   "opname": "207720479764724941",
+   "begin_s": 0.0,
+   "eind_s": 10.62,
+   "spreker": "4d2b9d833100",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "57078d4209b6138513c381a58c3855b5a7fcb30b1d6ad731138a34ad99437afb",
+   "dialect": null
+  },
+  {
+   "id": "15971529684250526974",
+   "opname": "15971529684250526974",
+   "begin_s": 0.0,
+   "eind_s": 11.4,
+   "spreker": "4d2b9d833100",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "57078d4209b6138513c381a58c3855b5a7fcb30b1d6ad731138a34ad99437afb",
+   "dialect": null
+  },
+  {
+   "id": "15401991240238601642",
+   "opname": "15401991240238601642",
+   "begin_s": 0.0,
+   "eind_s": 10.2,
+   "spreker": "af20f77401ff",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8e7438b812ad1adc8f88b0e49e74e462a8dee81aa8b01a8c5e53b62d5b2c35a6",
+   "dialect": null
+  },
+  {
+   "id": "9052587956720606341",
+   "opname": "9052587956720606341",
+   "begin_s": 0.0,
+   "eind_s": 10.02,
+   "spreker": "af20f77401ff",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8e7438b812ad1adc8f88b0e49e74e462a8dee81aa8b01a8c5e53b62d5b2c35a6",
+   "dialect": null
+  },
+  {
+   "id": "5524161674952734491",
+   "opname": "5524161674952734491",
+   "begin_s": 0.0,
+   "eind_s": 8.28,
+   "spreker": "d8245faf34d8",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a13139b4c30374419b23e91ce412638024d2ee280a5a579cbb114de66844fc0a",
+   "dialect": null
+  },
+  {
+   "id": "16837983916753361536",
+   "opname": "16837983916753361536",
+   "begin_s": 0.0,
+   "eind_s": 11.82,
+   "spreker": "aa1a8857d385",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a40a98620d30652b81a307f6ee45aa626644f6648c38452185bb030d726f7b1b",
+   "dialect": null
+  },
+  {
+   "id": "8496413138572989347",
+   "opname": "8496413138572989347",
+   "begin_s": 0.0,
+   "eind_s": 5.46,
+   "spreker": "689dd9628377",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5ace89e504874d82561c467e57bd0aacc20d8ebec1d825b240bc255fc092a6bd",
+   "dialect": null
+  },
+  {
+   "id": "10583244184799490474",
+   "opname": "10583244184799490474",
+   "begin_s": 0.0,
+   "eind_s": 15.96,
+   "spreker": "b148f34b11c1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "bb255a0d95bb54c4b5d341d06caf21bfee7575f4dc731ea9659ed6ee4345d58d",
+   "dialect": null
+  },
+  {
+   "id": "1731858084451169689",
+   "opname": "1731858084451169689",
+   "begin_s": 0.0,
+   "eind_s": 8.76,
+   "spreker": "b148f34b11c1",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "bb255a0d95bb54c4b5d341d06caf21bfee7575f4dc731ea9659ed6ee4345d58d",
+   "dialect": null
+  },
+  {
+   "id": "6953039183079624969",
+   "opname": "6953039183079624969",
+   "begin_s": 0.0,
+   "eind_s": 10.98,
+   "spreker": "43f5146ab424",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "959e70531b8dc34e1f8a57a94c0fa469cb13dba05eca77fe8037a65137282331",
+   "dialect": null
+  },
+  {
+   "id": "17485346982883997417",
+   "opname": "17485346982883997417",
+   "begin_s": 0.0,
+   "eind_s": 4.56,
+   "spreker": "8a6da6a306a9",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "11426c9e6840a0b0c5266942fac4739f7d16f5e7b70754179d09e1f5c470e996",
+   "dialect": null
+  },
+  {
+   "id": "8552657877361559042",
+   "opname": "8552657877361559042",
+   "begin_s": 0.0,
+   "eind_s": 5.28,
+   "spreker": "8a6da6a306a9",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "11426c9e6840a0b0c5266942fac4739f7d16f5e7b70754179d09e1f5c470e996",
+   "dialect": null
+  },
+  {
+   "id": "13782688905462308587",
+   "opname": "13782688905462308587",
+   "begin_s": 0.0,
+   "eind_s": 8.58,
+   "spreker": "b53a3f6f41ca",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c241743035d1643fff3f0b42a3f2f31ada5f5a6cf5c760cfa7534a20286c76e3",
+   "dialect": null
+  },
+  {
+   "id": "11873182594324060031",
+   "opname": "11873182594324060031",
+   "begin_s": 0.0,
+   "eind_s": 9.24,
+   "spreker": "f0cd418c504f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3ec1d483822070a0814df26da06aa2dacdc92afc35aba36c30ae5205a3ed72b7",
+   "dialect": null
+  },
+  {
+   "id": "7558723709389518096",
+   "opname": "7558723709389518096",
+   "begin_s": 0.0,
+   "eind_s": 10.8,
+   "spreker": "f0cd418c504f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3ec1d483822070a0814df26da06aa2dacdc92afc35aba36c30ae5205a3ed72b7",
+   "dialect": null
+  },
+  {
+   "id": "8716864713498779704",
+   "opname": "8716864713498779704",
+   "begin_s": 0.0,
+   "eind_s": 4.5,
+   "spreker": "d8fb9560f41c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8430a0c04ee388f7fd99d3e56c7c825b2fe6408ebd28291b1996caac080815ae",
+   "dialect": null
+  },
+  {
+   "id": "1154004054091685514",
+   "opname": "1154004054091685514",
+   "begin_s": 0.0,
+   "eind_s": 8.76,
+   "spreker": "d8fb9560f41c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "8430a0c04ee388f7fd99d3e56c7c825b2fe6408ebd28291b1996caac080815ae",
+   "dialect": null
+  },
+  {
+   "id": "18308649279776703661",
+   "opname": "18308649279776703661",
+   "begin_s": 0.0,
+   "eind_s": 9.12,
+   "spreker": "89f2bcdffa04",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "49d862f61b982a8bea6d606fd15cd2fce1503cdd32c8e8515ee7c88f67dca7d0",
+   "dialect": null
+  },
+  {
+   "id": "4683320890833877465",
+   "opname": "4683320890833877465",
+   "begin_s": 0.0,
+   "eind_s": 14.88,
+   "spreker": "0c312e70e8e2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "db60cf3588b4e9cd7f3889bd8577a97731e88066477f9f80669b990c1cfbfc96",
+   "dialect": null
+  },
+  {
+   "id": "14557611254885672839",
+   "opname": "14557611254885672839",
+   "begin_s": 0.0,
+   "eind_s": 13.32,
+   "spreker": "3f165ae87860",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "1cf754ed19f32b53d881c98e9778cc650c0d8bd00f35536581a7d899fbeb72f6",
+   "dialect": null
+  },
+  {
+   "id": "1026022596464059538",
+   "opname": "1026022596464059538",
+   "begin_s": 0.0,
+   "eind_s": 10.26,
+   "spreker": "5179e1347e72",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5fe3213e374e22ae86aa2516f144c19ab46e0b31c16d25eddd6dff5edc4dbfae",
+   "dialect": null
+  },
+  {
+   "id": "3996760668153320889",
+   "opname": "3996760668153320889",
+   "begin_s": 0.0,
+   "eind_s": 9.12,
+   "spreker": "5179e1347e72",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "5fe3213e374e22ae86aa2516f144c19ab46e0b31c16d25eddd6dff5edc4dbfae",
+   "dialect": null
+  },
+  {
+   "id": "8514029221191704734",
+   "opname": "8514029221191704734",
+   "begin_s": 0.0,
+   "eind_s": 5.1,
+   "spreker": "6d07378018ed",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "f570d2bede953b1b622cd7d2aacda7d3b6cd2bc6c4b3eb6bc3a76b089be1ff55",
+   "dialect": null
+  },
+  {
+   "id": "10875684499820620842",
+   "opname": "10875684499820620842",
+   "begin_s": 0.0,
+   "eind_s": 7.92,
+   "spreker": "4b56710b4e04",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2df84e03239c7051a57aee6c7edc86e444cb95372cec96c800ce77743a59abc7",
+   "dialect": null
+  },
+  {
+   "id": "16454616992386025103",
+   "opname": "16454616992386025103",
+   "begin_s": 0.0,
+   "eind_s": 7.26,
+   "spreker": "4b56710b4e04",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2df84e03239c7051a57aee6c7edc86e444cb95372cec96c800ce77743a59abc7",
+   "dialect": null
+  },
+  {
+   "id": "10993291004356673523",
+   "opname": "10993291004356673523",
+   "begin_s": 0.0,
+   "eind_s": 6.12,
+   "spreker": "5c2136c3ed2f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6d614fed40d0ee432f494b2daafcb99910a30a904e2a3c01e22172b25e69fa2b",
+   "dialect": null
+  },
+  {
+   "id": "9193381403697943308",
+   "opname": "9193381403697943308",
+   "begin_s": 0.0,
+   "eind_s": 6.6,
+   "spreker": "5c2136c3ed2f",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6d614fed40d0ee432f494b2daafcb99910a30a904e2a3c01e22172b25e69fa2b",
+   "dialect": null
+  },
+  {
+   "id": "11246852713505131235",
+   "opname": "11246852713505131235",
+   "begin_s": 0.0,
+   "eind_s": 9.24,
+   "spreker": "2f8c3d2f28ce",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0ad3f44e7efc809acc851750b090aa79eb1e550cda761224d2a0658f979aadc0",
+   "dialect": null
+  },
+  {
+   "id": "3866957954927015371",
+   "opname": "3866957954927015371",
+   "begin_s": 0.0,
+   "eind_s": 6.6,
+   "spreker": "cc84dfc26f38",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a5bc389caf7afc92152e01eebc27afcc2c5f2240b70f724ae72115fd76fb4d77",
+   "dialect": null
+  },
+  {
+   "id": "11294514903104288467",
+   "opname": "11294514903104288467",
+   "begin_s": 0.0,
+   "eind_s": 7.26,
+   "spreker": "cc84dfc26f38",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "a5bc389caf7afc92152e01eebc27afcc2c5f2240b70f724ae72115fd76fb4d77",
+   "dialect": null
+  },
+  {
+   "id": "5633312914877567301",
+   "opname": "5633312914877567301",
+   "begin_s": 0.0,
+   "eind_s": 18.96,
+   "spreker": "d8b608552b17",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0a9b0dab2e8f0e5bbfc28de118e2cd885c979802db338e521a54bd9135d082ec",
+   "dialect": null
+  },
+  {
+   "id": "4724343919803299916",
+   "opname": "4724343919803299916",
+   "begin_s": 0.0,
+   "eind_s": 13.2,
+   "spreker": "b3b8bf8f57a3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d473f970c1d2a8024d1daf5931162c67d6982c3f7c991433f678de78861211b1",
+   "dialect": null
+  },
+  {
+   "id": "11658526421579639152",
+   "opname": "11658526421579639152",
+   "begin_s": 0.0,
+   "eind_s": 9.12,
+   "spreker": "b3b8bf8f57a3",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d473f970c1d2a8024d1daf5931162c67d6982c3f7c991433f678de78861211b1",
+   "dialect": null
+  },
+  {
+   "id": "44134774449025155",
+   "opname": "44134774449025155",
+   "begin_s": 0.0,
+   "eind_s": 6.3,
+   "spreker": "ca66106cc668",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2a8a52e2c59ae8edc06768c55d048b5fbaf8957164ea38af6171b84e46e8f05f",
+   "dialect": null
+  },
+  {
+   "id": "3891630104120519175",
+   "opname": "3891630104120519175",
+   "begin_s": 0.0,
+   "eind_s": 11.16,
+   "spreker": "e26c15cd4a87",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ac28203e987c496d312ca15ae6a29f70817e681c33e067c4e42a41e20849673b",
+   "dialect": null
+  },
+  {
+   "id": "13567914381517681344",
+   "opname": "13567914381517681344",
+   "begin_s": 0.0,
+   "eind_s": 9.54,
+   "spreker": "e26c15cd4a87",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "ac28203e987c496d312ca15ae6a29f70817e681c33e067c4e42a41e20849673b",
+   "dialect": null
+  },
+  {
+   "id": "13593915429724280498",
+   "opname": "13593915429724280498",
+   "begin_s": 0.0,
+   "eind_s": 15.24,
+   "spreker": "f4285db1b5d4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "bb2acdb447bd893b8f62c59041ddb68166235cea4260426c6cd8b5057cfba426",
+   "dialect": null
+  },
+  {
+   "id": "7871871229466970057",
+   "opname": "7871871229466970057",
+   "begin_s": 0.0,
+   "eind_s": 7.92,
+   "spreker": "903f174e0d97",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6d14ae4bf7475b4ed6be2332268947693239066aaeea6bf8f81473767ca8643e",
+   "dialect": null
+  },
+  {
+   "id": "17723284224625001337",
+   "opname": "17723284224625001337",
+   "begin_s": 0.0,
+   "eind_s": 5.94,
+   "spreker": "e979e4e950c6",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "41a7421c42a2719748ea89286398f8b5853d28387369a8d0541f9d77a18d3e99",
+   "dialect": null
+  },
+  {
+   "id": "15428168034421365573",
+   "opname": "15428168034421365573",
+   "begin_s": 0.0,
+   "eind_s": 11.1,
+   "spreker": "e979e4e950c6",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "41a7421c42a2719748ea89286398f8b5853d28387369a8d0541f9d77a18d3e99",
+   "dialect": null
+  },
+  {
+   "id": "8261904447786905780",
+   "opname": "8261904447786905780",
+   "begin_s": 0.0,
+   "eind_s": 6.3,
+   "spreker": "2d29e30cbdde",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "4b2f1e39e7f77b7b05cdc9dffbdfa7b0e9e3637c1b2ffffe26216996e5d6821b",
+   "dialect": null
+  },
+  {
+   "id": "8969315867323165934",
+   "opname": "8969315867323165934",
+   "begin_s": 0.0,
+   "eind_s": 6.36,
+   "spreker": "dce18445a34e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "9a68b504fff71cc53c3c56edc7d553102c9181705fe195f8f0c384dfad95133d",
+   "dialect": null
+  },
+  {
+   "id": "17804890463879454325",
+   "opname": "17804890463879454325",
+   "begin_s": 0.0,
+   "eind_s": 8.76,
+   "spreker": "efda19d3329d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "91b66c0eb0e26ed982a8be148de56643f93852d4912e3b05d6fb28adbb1d2bc4",
+   "dialect": null
+  },
+  {
+   "id": "2817373296804623915",
+   "opname": "2817373296804623915",
+   "begin_s": 0.0,
+   "eind_s": 10.32,
+   "spreker": "16d7f4bcaf93",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3ac89e68866a8aae717e3604efa864e4922b7373847b74c2c86cdcf092f73b9f",
+   "dialect": null
+  },
+  {
+   "id": "11375166682540927742",
+   "opname": "11375166682540927742",
+   "begin_s": 0.0,
+   "eind_s": 10.56,
+   "spreker": "16d7f4bcaf93",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3ac89e68866a8aae717e3604efa864e4922b7373847b74c2c86cdcf092f73b9f",
+   "dialect": null
+  },
+  {
+   "id": "5345393605289966980",
+   "opname": "5345393605289966980",
+   "begin_s": 0.0,
+   "eind_s": 11.04,
+   "spreker": "16d7f4bcaf93",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3ac89e68866a8aae717e3604efa864e4922b7373847b74c2c86cdcf092f73b9f",
+   "dialect": null
+  },
+  {
+   "id": "7774055466214708656",
+   "opname": "7774055466214708656",
+   "begin_s": 0.0,
+   "eind_s": 5.34,
+   "spreker": "ef1999860380",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e00510b721c1ae5281c2c6b964db371259f9b40c17e720378309d74a544879fb",
+   "dialect": null
+  },
+  {
+   "id": "1199449003729031877",
+   "opname": "1199449003729031877",
+   "begin_s": 0.0,
+   "eind_s": 5.52,
+   "spreker": "ef1999860380",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e00510b721c1ae5281c2c6b964db371259f9b40c17e720378309d74a544879fb",
+   "dialect": null
+  },
+  {
+   "id": "8487803282484802522",
+   "opname": "8487803282484802522",
+   "begin_s": 0.0,
+   "eind_s": 9.0,
+   "spreker": "d1fe59c87e5d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "eb297a32a755322ed7c70ee762881c0997a45863e17cef5a847db9b8cdef86ed",
+   "dialect": null
+  },
+  {
+   "id": "15659173651971136995",
+   "opname": "15659173651971136995",
+   "begin_s": 0.0,
+   "eind_s": 7.92,
+   "spreker": "d1fe59c87e5d",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "eb297a32a755322ed7c70ee762881c0997a45863e17cef5a847db9b8cdef86ed",
+   "dialect": null
+  },
+  {
+   "id": "11967206527326763368",
+   "opname": "11967206527326763368",
+   "begin_s": 0.0,
+   "eind_s": 13.32,
+   "spreker": "b02033dd1c5c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "42d353a28fbe2df90c62b7ff6de021451da41e77ff81b780aee38f3a630c3ca6",
+   "dialect": null
+  },
+  {
+   "id": "7958709484548021484",
+   "opname": "7958709484548021484",
+   "begin_s": 0.0,
+   "eind_s": 7.74,
+   "spreker": "ec4ffd6e987c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "2803607cf4254b5b1e42005e5e692cf9c2e9e06d753750d2fe27c4199aaf057d",
+   "dialect": null
+  },
+  {
+   "id": "1474498958031148588",
+   "opname": "1474498958031148588",
+   "begin_s": 0.0,
+   "eind_s": 5.16,
+   "spreker": "a8f1345b2410",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "6b4eafcb29c4684231eaa478351b4645c6c6f82455130b53f61aea320f735faf",
+   "dialect": null
+  },
+  {
+   "id": "1247412926335648882",
+   "opname": "1247412926335648882",
+   "begin_s": 0.0,
+   "eind_s": 15.54,
+   "spreker": "bcfb82addc64",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e9320e3dbcbb1c5bba3345390f9fbfaa863c4fb281bbe8a3b6c8008489a6bae6",
+   "dialect": null
+  },
+  {
+   "id": "4886969071233768069",
+   "opname": "4886969071233768069",
+   "begin_s": 0.0,
+   "eind_s": 9.0,
+   "spreker": "282581cbec45",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "c1694182e8383dcfa894d69ae2ca39529953c7cc1cc0d789ed7f82295f4b59ac",
+   "dialect": null
+  },
+  {
+   "id": "18111439842887980011",
+   "opname": "18111439842887980011",
+   "begin_s": 0.0,
+   "eind_s": 7.62,
+   "spreker": "680c4dac4df2",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "478b0cd30146a52c964b93741d6876de7a7580db1cc24c8c2eb1ae2da7808752",
+   "dialect": null
+  },
+  {
+   "id": "4579250102302684173",
+   "opname": "4579250102302684173",
+   "begin_s": 0.0,
+   "eind_s": 9.36,
+   "spreker": "e5fd93ddb67b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0d0df7a5b7bc569a07b2dae018a8112cf34f106fe5e5f1c6e6ec6c3268ef3807",
+   "dialect": null
+  },
+  {
+   "id": "17180053517558083965",
+   "opname": "17180053517558083965",
+   "begin_s": 0.0,
+   "eind_s": 10.86,
+   "spreker": "e5fd93ddb67b",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "0d0df7a5b7bc569a07b2dae018a8112cf34f106fe5e5f1c6e6ec6c3268ef3807",
+   "dialect": null
+  },
+  {
+   "id": "13357937363194775756",
+   "opname": "13357937363194775756",
+   "begin_s": 0.0,
+   "eind_s": 9.12,
+   "spreker": "76e698a4874e",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d0d07df66d35ce6aa0696a1ea5c14464aa9fdabe65fc72153f4e614e07510a5b",
+   "dialect": null
+  },
+  {
+   "id": "5497966180237309035",
+   "opname": "5497966180237309035",
+   "begin_s": 0.0,
+   "eind_s": 7.86,
+   "spreker": "41805543066c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d238740eb81380b690dffa10172e4632d153a47f1c5d355a4baa3316657dd965",
+   "dialect": null
+  },
+  {
+   "id": "11925551217630119275",
+   "opname": "11925551217630119275",
+   "begin_s": 0.0,
+   "eind_s": 4.26,
+   "spreker": "41805543066c",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "d238740eb81380b690dffa10172e4632d153a47f1c5d355a4baa3316657dd965",
+   "dialect": null
+  },
+  {
+   "id": "11550638276781058680",
+   "opname": "11550638276781058680",
+   "begin_s": 0.0,
+   "eind_s": 8.76,
+   "spreker": "5795cc5ae619",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "46880e75c0a9b616e23d6576c9b2fc5e37a1fdcaf9220191a861ce0ecb928dda",
+   "dialect": null
+  },
+  {
+   "id": "8528635038458738169",
+   "opname": "8528635038458738169",
+   "begin_s": 0.0,
+   "eind_s": 7.8,
+   "spreker": "5795cc5ae619",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "46880e75c0a9b616e23d6576c9b2fc5e37a1fdcaf9220191a861ce0ecb928dda",
+   "dialect": null
+  },
+  {
+   "id": "17730951436365668953",
+   "opname": "17730951436365668953",
+   "begin_s": 0.0,
+   "eind_s": 8.28,
+   "spreker": "d34e61b712bf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "096f9635e9f514c8cae913b71782cf360c8ebcd3f95b6b898ebcb7b43ea965d2",
+   "dialect": null
+  },
+  {
+   "id": "2354887771280791237",
+   "opname": "2354887771280791237",
+   "begin_s": 0.0,
+   "eind_s": 6.54,
+   "spreker": "63cd454e89a4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e85ef8f96c6c4dcaa345c8f7e16a9afa2689095cc877beec07eb452914e6d43d",
+   "dialect": null
+  },
+  {
+   "id": "15018017250274518880",
+   "opname": "15018017250274518880",
+   "begin_s": 0.0,
+   "eind_s": 13.86,
+   "spreker": "63cd454e89a4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e85ef8f96c6c4dcaa345c8f7e16a9afa2689095cc877beec07eb452914e6d43d",
+   "dialect": null
+  },
+  {
+   "id": "5202058513361160563",
+   "opname": "5202058513361160563",
+   "begin_s": 0.0,
+   "eind_s": 6.66,
+   "spreker": "63cd454e89a4",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "e85ef8f96c6c4dcaa345c8f7e16a9afa2689095cc877beec07eb452914e6d43d",
+   "dialect": null
+  },
+  {
+   "id": "2846258934317863207",
+   "opname": "2846258934317863207",
+   "begin_s": 0.0,
+   "eind_s": 8.82,
+   "spreker": "a781bcb215cf",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "3af99834abecf465bcc818db3dc8e07d529fe7cd5d3b597e45f1f6b8e2a1441f",
+   "dialect": null
+  },
+  {
+   "id": "10714560278124907390",
+   "opname": "10714560278124907390",
+   "begin_s": 0.0,
+   "eind_s": 7.5,
+   "spreker": "98d9e4b40870",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "53ec4014ea21c9679ef8358afb4bbfafc706f766ba772423dc4c6595ef289e65",
+   "dialect": null
+  },
+  {
+   "id": "14825858282273055701",
+   "opname": "14825858282273055701",
+   "begin_s": 0.0,
+   "eind_s": 16.98,
+   "spreker": "c121facf6d25",
+   "taal": "nl",
+   "soort": "voorgelezen",
+   "ref_sha256": "b20beaa7b306212c1467d520c01195e61ae9f6bb6f86fb3154f76c78b501cfb8",
+   "dialect": null
+  }
+ ]
+}
