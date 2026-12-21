@@ -19,6 +19,7 @@ Wijzigt nooit de input-lijst.
 """
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from docx import Document
@@ -67,6 +68,104 @@ def _format_timestamp(ms: Optional[int]) -> str:
     return f"{m:02d}:{s:02d}"
 
 
+# Tijd in het verslag (tijdlijn, F3): kloktijd = begin van de sessie (begin_utc_ms) +
+# sessietijd, in Nederlandse tijd; daarnaast de verstreken sessietijd. Is de tijd van een stuk
+# minder zeker dan dit, dan staat er "ca." voor; zonder sessietijd "tijd onbekend".
+CA_DREMPEL_MS = 1000.0
+
+
+def _zone():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Europe/Amsterdam")
+    except Exception:  # geen tijdzonegegevens op deze machine: tijd van de server zelf
+        return None
+
+
+def klok_tekst(utc_ms: Optional[float], met_seconden: bool = True) -> Optional[str]:
+    """UTC in ms -> 'HH:MM:SS' in Nederlandse tijd (of de lokale tijd van de server)."""
+    if utc_ms is None:
+        return None
+    dt = datetime.fromtimestamp(utc_ms / 1000.0, tz=timezone.utc)
+    zone = _zone()
+    dt = dt.astimezone(zone) if zone is not None else dt.astimezone()
+    return dt.strftime("%H:%M:%S" if met_seconden else "%H:%M")
+
+
+def _sessie_ms(seg: Dict[str, Any]) -> Optional[float]:
+    return seg["sessie_start_ms"] if "sessie_start_ms" in seg else seg.get("start_ms")
+
+
+def tijd_label(seg: Dict[str, Any], begin_utc_ms: Optional[float]) -> str:
+    """'10:32:15 · 12:03' (kloktijd · verstreken sessietijd); 'ca.' bij onzekerheid >= 1 s of
+    alleen de systeemklok; 'tijd onbekend' zonder sessietijd; alleen verstreken tijd zonder
+    kloktijd (opname zonder tijdlijn)."""
+    if seg.get("tijd_onbekend"):
+        return "tijd onbekend"
+    ms = _sessie_ms(seg)
+    if ms is None:
+        return "??:??"
+    ca = "ca. " if ((seg.get("tijd_onzekerheid_ms") or 0) >= CA_DREMPEL_MS
+                    or seg.get("tijd_bron") == "systeemklok") else ""
+    klok = klok_tekst(begin_utc_ms + ms) if begin_utc_ms is not None else None
+    return f"{ca}{klok} · {_format_timestamp(ms)}" if klok else f"{ca}{_format_timestamp(ms)}"
+
+
+def _duur_tekst(ms: Optional[float]) -> str:
+    if ms is None:
+        return "duur onbekend"
+    sec = ms / 1000.0
+    if sec < 60:
+        return f"{sec:.1f} s" if sec < 10 else f"{round(sec)} s"
+    return f"{int(sec // 60)} min {int(round(sec % 60))} s"
+
+
+ONDERBREKING_TEKST = {
+    "ontbreekt": "audio ontbreekt",
+    "opname_onderbroken": "opname onderbroken",
+    "gestopt_en_hervat": "opname gestopt en later hervat",
+    "nog_niet_gestart": "kanaal nog niet gestart",
+    "gestopt": "kanaal gestopt",
+}
+NAUWKEURIGHEID_TEKST = {"exact": "exact vastgesteld", "berekend": "berekend", "systeemklok": "ca., systeemklok",
+                        "onbekend": "duur onbekend"}
+
+
+def tijdlijn_gebeurtenissen(overzicht: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Pauzes van de sessie en onderbrekingen per kanaal uit het tijdlijnoverzicht, als regels
+    voor het verslag op hun plek in de tijd: [{"sessie_ms", "tekst"}]. Opgenomen stilte is
+    geen onderbreking en staat hier niet in."""
+    if not overzicht:
+        return []
+    begin = overzicht.get("begin_utc_ms")
+    uit = []
+    for p in overzicht.get("pauzes") or []:
+        van, tot = p.get("sessie_van_ms"), p.get("sessie_tot_ms")
+        duur = (tot - van) if tot is not None else None
+        wanneer = ""
+        if begin is not None:
+            wanneer = f" van {klok_tekst(begin + van)}" + (f" tot {klok_tekst(begin + tot)}" if tot is not None else "")
+        uit.append({"sessie_ms": van, "tekst": f"[Pauze{wanneer} ({_duur_tekst(duur)}): bewust onderbroken, "
+                                               "niet opgenomen]"})
+    for ch, tas in (overzicht.get("kanalen") or {}).items():
+        for v in tas.get("vakken") or []:
+            if v["soort"] in ("opgenomen", "pauze"):
+                continue
+            if v["soort"] == "nog_niet_gestart" and (v.get("duur_ms") or 0) < 1000:
+                continue
+            wat = ONDERBREKING_TEKST.get(v["soort"], v["soort"])
+            nauw = v.get("nauwkeurigheid")
+            duur = _duur_tekst(None if nauw == "onbekend" else v.get("duur_ms"))
+            uit.append({"sessie_ms": v["sessie_van_ms"],
+                        "tekst": f"[Onderbreking -- {role_label(ch)}: {wat}, {duur}"
+                                 f"{'' if nauw in (None, 'onbekend') else ' (' + NAUWKEURIGHEID_TEKST.get(nauw, nauw) + ')'}]"})
+        if tas.get("tijd_onbekend"):
+            uit.append({"sessie_ms": float("inf"),
+                        "tekst": f"[Let op -- {role_label(ch)}: een deel van de opname heeft geen bekende plek in "
+                                 "de tijd; die tekst staat na het laatste bekende moment van dit kanaal]"})
+    return sorted(uit, key=lambda e: e["sessie_ms"])
+
+
 def _set_base_style(document: "Document") -> None:
     style = document.styles["Normal"]
     style.font.name = FONT_NAME
@@ -101,9 +200,11 @@ def _add_voorblad(
         if ch and ch not in channels_seen:
             channels_seen[ch] = role_label(ch)
 
-    first_ms = ordered_segments[0].get("start_ms") if ordered_segments else None
-    last_ms = ordered_segments[-1].get("end_ms") if ordered_segments else None
     session_meta = session_meta or {}
+    overzicht = session_meta.get("tijdlijn") or {}
+    met_tijdlijn = bool(overzicht) and not overzicht.get("zonder_logboek")
+    begin = overzicht.get("begin_utc_ms") if met_tijdlijn else None
+    eind_ms = overzicht.get("sessie_eind_ms") if met_tijdlijn else None
     languages = session_meta.get("languages", {})
 
     table = document.add_table(rows=0, cols=2)
@@ -117,8 +218,16 @@ def _add_voorblad(
     _row("Status transcript", session_meta.get("status_line"))
     _row("Correcties t.o.v. automatische transcriptie", str(len(session_meta.get("corrections") or [])))
     _row("Datum", session_meta.get("date"))
-    _row("Aanvangstijd (relatief)", _format_timestamp(first_ms))
-    _row("Eindtijd (relatief)", _format_timestamp(last_ms))
+    if begin is not None:
+        _row("Aanvangstijd (kloktijd)", klok_tekst(begin))
+        _row("Eindtijd (kloktijd)", klok_tekst(begin + eind_ms) if eind_ms is not None else None)
+        _row("Verstreken tijd (incl. pauzes)", _format_timestamp(eind_ms))
+        _row("Tijdlijn (SHA-256)", overzicht.get("tijdlijn_sha256"))
+    else:
+        first_ms = ordered_segments[0].get("start_ms") if ordered_segments else None
+        last_ms = ordered_segments[-1].get("end_ms") if ordered_segments else None
+        _row("Aanvangstijd (relatief)", _format_timestamp(first_ms))
+        _row("Eindtijd (relatief)", _format_timestamp(last_ms))
     for ch, label in channels_seen.items():
         _row(f"Kanaal -- {label}", languages.get(ch, ch))
     # Velden die WI 2021/13 als vast onderdeel van het voorblad noemt, maar
@@ -139,14 +248,19 @@ def _add_voorblad(
         "controleer en corrigeer waar nodig. Velden hierboven die niet "
         "automatisch zijn ingevuld ('handmatig aanvullen') dienen te worden "
         "aangevuld voordat dit rapport als officieel rapport van gehoor "
-        "wordt gebruikt. Pauze-annotaties in dit document zijn een "
-        "benadering (afgeleid uit tijdsgaten tussen segmenten), geen harde "
-        "stilte-detectie.",
+        "wordt gebruikt. "
+        + ("Tijden staan als [kloktijd · verstreken tijd sinds het begin van het gehoor]; "
+           "'ca.' betekent dat de tijd minder nauwkeurig is vastgesteld (1 seconde of meer). "
+           "Pauzes en onderbrekingen komen uit de tijdlijn van de opname; een stuk 'zonder tekst' "
+           "is wel opgenomen."
+           if met_tijdlijn else
+           "Pauze-annotaties in dit document zijn een benadering (afgeleid uit tijdsgaten "
+           "tussen segmenten), geen harde stilte-detectie."),
     )
     document.add_page_break()
 
 
-def _render_segment(document: "Document", seg: Dict[str, Any]) -> None:
+def _render_segment(document: "Document", seg: Dict[str, Any], begin_utc_ms: Optional[float] = None) -> None:
     channel_id = seg.get("channel_id", "") or ""
     label = role_label(channel_id)
     text = (seg.get("text_final") or "").strip()
@@ -158,7 +272,7 @@ def _render_segment(document: "Document", seg: Dict[str, Any]) -> None:
         marker = " [niet bevestigd -- controleer de audio]" if seg.get("batch_confirmed") is False else ""
     _add_styled_paragraph(
         document,
-        f"[{_format_timestamp(seg.get('start_ms'))}] {label}: {text}{marker}",
+        f"[{tijd_label(seg, begin_utc_ms)}] {label}: {text}{marker}",
         italic=is_hoormedewerker,
     )
 
@@ -167,28 +281,42 @@ def _render_flat_body(
     document: "Document",
     ordered_segments: List[Dict[str, Any]],
     pause_gap_threshold_ms: int,
+    tijdlijn_overzicht: Optional[Dict[str, Any]] = None,
 ) -> None:
-    """Platte, puur chronologische weergave -- de fallback zonder
-    classificatie (geen LLM-backend geconfigureerd, of classificatie leverde
-    niets bruikbaars op). Dit was v1's enige rendering en blijft ongewijzigd
-    beschikbaar."""
+    """Platte, puur chronologische weergave op sessietijd. Met een tijdlijn staan pauzes en
+    onderbrekingen als harde gebeurtenissen op hun plek, en heet een lang stuk zonder tekst
+    'zonder tekst, opname liep door' (opgenomen stilte) -- nooit 'pauze'. Zonder tijdlijn
+    (oude opname) blijft de afgeleide pauze-annotatie, als benadering gelabeld."""
     _add_styled_paragraph(document, "Verloop van het gehoor", bold=True)
+    met_tijdlijn = bool(tijdlijn_overzicht) and not tijdlijn_overzicht.get("zonder_logboek")
+    begin = (tijdlijn_overzicht or {}).get("begin_utc_ms") if met_tijdlijn else None
+    gebeurtenissen = tijdlijn_gebeurtenissen(tijdlijn_overzicht) if met_tijdlijn else []
+    gi = 0
 
-    prev_end_ms: Optional[int] = None
+    prev_end_ms: Optional[float] = None
     for seg in ordered_segments:
-        start_ms = seg.get("start_ms")
-        if prev_end_ms is not None and start_ms is not None:
+        start_ms = None if seg.get("tijd_onbekend") else _sessie_ms(seg)
+        tussen = False
+        while gi < len(gebeurtenissen) and start_ms is not None and gebeurtenissen[gi]["sessie_ms"] <= start_ms:
+            _add_styled_paragraph(document, gebeurtenissen[gi]["tekst"], italic=True)
+            gi += 1
+            tussen = True
+        if prev_end_ms is not None and start_ms is not None and not tussen:
             gap = start_ms - prev_end_ms
             if gap >= pause_gap_threshold_ms:
-                _add_styled_paragraph(
-                    document,
-                    f"Opmerking rapporteur: [pauze van ongeveer {gap // 1000}s "
-                    "-- afgeleid uit tijdsverloop tussen segmenten, geen harde detectie]",
-                    italic=True,
-                )
-        _render_segment(document, seg)
-        end_ms = seg.get("end_ms")
-        prev_end_ms = end_ms if end_ms is not None else start_ms
+                if met_tijdlijn:
+                    tekst = (f"Opmerking rapporteur: [{_duur_tekst(gap)} zonder tekst; de opname liep door "
+                             "(opgenomen stilte of niet herkende spraak -- luister de audio terug)]")
+                else:
+                    tekst = (f"Opmerking rapporteur: [pauze van ongeveer {int(gap) // 1000}s "
+                             "-- afgeleid uit tijdsverloop tussen segmenten, geen harde detectie]")
+                _add_styled_paragraph(document, tekst, italic=True)
+        _render_segment(document, seg, begin)
+        if start_ms is not None:
+            end_ms = seg.get("sessie_end_ms") if "sessie_end_ms" in seg else seg.get("end_ms")
+            prev_end_ms = end_ms if end_ms is not None else start_ms
+    for g in gebeurtenissen[gi:]:
+        _add_styled_paragraph(document, g["tekst"], italic=True)
 
 
 def _render_corrections_appendix(document: "Document", rows: List[Dict[str, Any]]) -> None:
@@ -214,11 +342,22 @@ def _render_corrections_appendix(document: "Document", rows: List[Dict[str, Any]
 
 
 def order_segments_for_report(merged_segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Filter (geen lege tekst) + chronologisch sorteren."""
-    return sorted(
-        (s for s in merged_segments if (s.get("text_final") or "").strip()),
-        key=lambda s: s.get("start_ms") if s.get("start_ms") is not None else 0,
-    )
+    """Filter (geen lege tekst) + chronologisch sorteren op sessietijd (zonder sessietijd:
+    kanaaltijd). Een segment met onbekende tijd komt na het vorige segment van zijn kanaal --
+    zoals in het transcript -- en draagt het label 'tijd onbekend'."""
+    met_tekst = [s for s in merged_segments if (s.get("text_final") or "").strip()]
+    laatste: Dict[str, float] = {}
+    sleutels = []
+    for s in sorted(met_tekst, key=lambda s: (s.get("channel_id") or "", s.get("start_ms") or 0)):
+        ch = s.get("channel_id") or ""
+        if s.get("tijd_onbekend"):
+            k = laatste.get(ch, 0.0)
+        else:
+            k = _sessie_ms(s)
+            k = 0.0 if k is None else k
+            laatste[ch] = k
+        sleutels.append((k, s))
+    return [s for _k, s in sorted(sleutels, key=lambda x: x[0])]
 
 
 def build_gehoorverslag_docx(
@@ -243,7 +382,7 @@ def build_gehoorverslag_docx(
     _set_base_style(document)
 
     _add_voorblad(document, session_id, ordered, session_meta)
-    _render_flat_body(document, ordered, pause_gap_threshold_ms)
+    _render_flat_body(document, ordered, pause_gap_threshold_ms, (session_meta or {}).get("tijdlijn"))
     _render_corrections_appendix(document, (session_meta or {}).get("corrections") or [])
 
     return document

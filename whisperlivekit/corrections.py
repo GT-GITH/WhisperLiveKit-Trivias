@@ -229,9 +229,14 @@ def list_versions(session_id: str) -> List[Dict[str, Any]]:
 def build_manifest(session_id: str, version: int, user: Dict[str, Any],
                    segments: List[Dict[str, Any]], wav_files: Dict[str, Path],
                    transcript_files: Dict[str, Path], models: Dict[str, Any],
-                   reopen_reason: Optional[str]) -> Dict[str, Any]:
+                   reopen_reason: Optional[str], tijdlijn: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Bevroren kopie van de sessie zoals hij nu is. Segmenten moeten al door
-    apply_corrections() zijn gegaan (zonder conflicten -- dat controleert de aanroeper)."""
+    apply_corrections() zijn gegaan (zonder conflicten -- dat controleert de aanroeper).
+
+    tijdlijn (F3): {"overzicht", "berekening", "logboek", "apart"} -- het tijdlijnoverzicht
+    zoals verslag en UI het gebruiken, de volledige berekende tijdlijn (versie + hash), een
+    momentopname van het logboek (bytes + SHA-256 van dat begin) en van de apart bewaarde
+    audio per kanaal. Segmenten krijgen hun plek op sessietijd erbij."""
     audio = {}
     for ch, p in sorted(wav_files.items()):
         size = p.stat().st_size
@@ -239,13 +244,17 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
                      # 16 kHz mono s16le, 44-byte header (ADR-001: ms x 32 = byte-offset)
                      "duration_ms": max(0, size - 44) // 32}
     frozen = []
-    for s in sorted(segments, key=lambda s: (s.get("start_ms") or 0, s.get("channel_id") or "")):
+    # volgorde zoals aangeleverd (al op sessietijd), niet opnieuw op kanaaltijd sorteren
+    for s in segments:
         if not is_text_segment(s):
             continue
         corr = s.get("correction") or {}
         frozen.append({
             "channel_id": s.get("channel_id"), "id": s.get("id"),
             "start_ms": s.get("start_ms"), "end_ms": s.get("end_ms"),
+            "sessie_start_ms": s.get("sessie_start_ms"), "sessie_end_ms": s.get("sessie_end_ms"),
+            "tijd_onzekerheid_ms": s.get("tijd_onzekerheid_ms"), "tijd_bron": s.get("tijd_bron"),
+            "tijd_onbekend": bool(s.get("tijd_onbekend")),
             "machine_text": machine_text(s), "text": effective_text(s),
             "batch_confirmed": bool(s.get("text_batch")),
             "correction_event_id": corr.get("event_id") if corr.get("status") == "toegepast" else None,
@@ -264,6 +273,7 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
                                 for ch, p in sorted(transcript_files.items())},
         "models": models or {},
         "corrections_file_sha256": sha256_file(corr_file) if corr_file.exists() else None,
+        "tijdlijn": tijdlijn,
         "segments": frozen,
     }
     manifest["manifest_sha256"] = canonical_hash(manifest)
@@ -284,9 +294,10 @@ def write_manifest(manifest: Dict[str, Any]) -> Path:
     return path
 
 
-def verify_version(session_id: str, version: int, wav_lookup) -> Dict[str, Any]:
+def verify_version(session_id: str, version: int, wav_lookup, tijdlijn_check=None) -> Dict[str, Any]:
     """Controleer een vastgestelde versie: klopt de manifest-hash nog, en zijn de
-    WAV's nog bit-voor-bit dezelfde? wav_lookup(channel_id) -> Path | None."""
+    WAV's nog bit-voor-bit dezelfde? wav_lookup(channel_id) -> Path | None.
+    tijdlijn_check(manifest_tijdlijn) -> {"ok": bool, ...}: logboek en tijdlijn (F3)."""
     path = version_path(session_id, version)
     m = json.loads(path.read_text(encoding="utf-8"))
     stored = m.get("manifest_sha256")
@@ -303,5 +314,9 @@ def verify_version(session_id: str, version: int, wav_lookup) -> Dict[str, Any]:
             result["audio"][ch] = f"ander bestand ({p.name})"
         else:
             result["audio"][ch] = "ok" if sha256_file(p) == a.get("sha256") else "GEWIJZIGD"
-    result["ok"] = result["manifest_ok"] and all(v == "ok" for v in result["audio"].values())
+    tijdlijn_ok = True
+    if tijdlijn_check is not None and m.get("tijdlijn"):
+        result["tijdlijn"] = tijdlijn_check(m["tijdlijn"])
+        tijdlijn_ok = bool(result["tijdlijn"].get("ok"))
+    result["ok"] = result["manifest_ok"] and all(v == "ok" for v in result["audio"].values()) and tijdlijn_ok
     return result

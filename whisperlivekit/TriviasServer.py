@@ -826,6 +826,8 @@ def rebuild_channel_transcript(
                                      if gate_mask is not None and len(gate_mask) else 0.0),
         "segments": sum(1 for e in entries if not str(e.get("id", "")).startswith("gap_")),
         "accepted": n_accepted,
+        # waarop geknipt is (tijdlijn): verandert dit later, dan is dit transcript verouderd
+        "naden_ms": [round(c * 1000 / sr, 3) for c in cuts],
     }
 
     logger.info(
@@ -1188,6 +1190,8 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             # sessietijd: per kanaal wat er op elk moment is (opgenomen / onderbreking / tijd
             # onbekend), de pauzes, begin in kloktijd, en de tijdlijnhash
             "tijdlijn": _tijdlijn_overzicht(merged["tijdlijn"]),
+            # definitief transcript gemaakt met andere naden dan de tijdlijn nu geeft
+            "ververs_verouderd": _ververs_verouderd(session_id),
             "date": merged["date"],
             "created_at": merged.get("created_at"),
             "case_ref": external_refs.get("case_ref"),
@@ -1755,9 +1759,15 @@ async def serve_audio_mix(
     channels: str = Query(..., description="kommagescheiden channel_ids"),
     start_ms: int = Query(default=0),
     end_ms: int = Query(default=0),
+    tijd: str = Query(default="kanaal"),
 ):
     """Terugluisteren met alle (gekozen) kanalen tegelijk: per kanaal dezelfde
     slice [start_ms, end_ms) uit de eigen WAV, opgeteld tot één mono-spoor.
+
+    tijd=sessie (F3): start/end zijn SESSIEtijd. Elk kanaal levert de stukken WAV die volgens
+    de tijdlijn in dat venster vallen, op hun plek; waar een kanaal niets heeft (pauze,
+    ontbrekende audio, nog niet gestart) klinkt stilte. Die stilte bestaat alleen in deze
+    afspeelmix, nooit in een WAV.
 
     Elke rol heeft een eigen WAV (eigen microfoon); één kanaal afspelen gaf stilte
     zodra die spreker zweeg (user 2026-12-06). De mix wordt alleen bij het
@@ -1770,7 +1780,40 @@ async def serve_audio_mix(
     if not ids or any(not _CHANNEL_ID_RE.match(c) for c in ids):
         return JSONResponse({"error": "invalid channels"}, status_code=400)
 
+    if tijd not in ("kanaal", "sessie"):
+        return JSONResponse({"error": "tijd moet kanaal of sessie zijn"}, status_code=400)
+
+    def _mix_sessie() -> tuple[bytes, int]:
+        tl = _tijdlijn_of_aanname(session_id, ids)
+        sr = 16000
+        eind = end_ms if end_ms > 0 else (tl.get("sessie_eind_ms") or 0)
+        n = max(0, int(round((eind - start_ms) * sr / 1000)))
+        acc = np.zeros(n, dtype=np.int32)
+        gevonden = False
+        for ch in ids:
+            path = _find_wav_path(session_id, ch)
+            if path is None:
+                continue
+            gevonden = True
+            with wave.open(str(path), "rb") as wf:
+                if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getframerate() != sr:
+                    raise ValueError(f"{ch}: verwacht mono 16-bit 16 kHz WAV")
+                total = wf.getnframes()
+                for p in tijdlijn.sessie_interval_naar_kanaal(tl, ch, start_ms, eind):
+                    k0 = max(0, min(total, int(round(p["kanaal_van_ms"] * sr / 1000))))
+                    k1 = max(k0, min(total, int(round(p["kanaal_tot_ms"] * sr / 1000))))
+                    o = int(round((p["sessie_van_ms"] - start_ms) * sr / 1000))
+                    wf.setpos(k0)
+                    stuk = np.frombuffer(wf.readframes(k1 - k0), dtype=np.int16)
+                    stuk = stuk[: max(0, n - o)]
+                    acc[o:o + len(stuk)] += stuk
+        if not gevonden:
+            raise FileNotFoundError("geen WAV gevonden voor de gekozen kanalen")
+        return np.clip(acc, -32768, 32767).astype(np.int16).tobytes(), sr
+
     def _mix() -> tuple[bytes, int]:
+        if tijd == "sessie":
+            return _mix_sessie()
         tracks = []
         sample_rate = None
         for ch in ids:
@@ -1839,7 +1882,7 @@ def _speech_regions_ms(path: Path) -> list:
 
 
 @app.get("/sessions/{session_id}/speech_regions")
-async def get_speech_regions(session_id: str, channels: str = Query(...)):
+async def get_speech_regions(session_id: str, channels: str = Query(...), tijd: str = Query(default="kanaal")):
     """Waar in de audio van elk gekozen kanaal spraak zit, voor terugluisteren van één
     of enkele sprekers zonder hun stiltes (de speler springt naar het volgende stuk).
 
@@ -1852,12 +1895,21 @@ async def get_speech_regions(session_id: str, channels: str = Query(...)):
     if not ids or any(not _CHANNEL_ID_RE.match(c) for c in ids):
         return JSONResponse({"error": "invalid channels"}, status_code=400)
 
+    if tijd not in ("kanaal", "sessie"):
+        return JSONResponse({"error": "tijd moet kanaal of sessie zijn"}, status_code=400)
+
     def _compute() -> dict:
         out = {}
+        tl = _tijdlijn_of_aanname(session_id, ids) if tijd == "sessie" else None
         for ch in ids:
             path = _find_wav_path(session_id, ch)
             if path is not None:
-                out[ch] = _speech_regions_ms(path)
+                regions = _speech_regions_ms(path)
+                if tl is not None:
+                    # op sessietijd, geknipt op de naden (een onderbreking is geen spraak)
+                    regions = [[int(a), int(b)] for a, b in
+                               tijdlijn.kanaal_intervallen_naar_sessie(tl, ch, [tuple(r) for r in regions])]
+                out[ch] = regions
         return out
 
     try:
@@ -2055,6 +2107,9 @@ async def vaststellen(session_id: str, request: Request):
         if (meta.get("refresh") or {}).get("status") != "done":
             return JSONResponse({"error": "er is nog geen definitief transcript (Ververs niet afgerond)"},
                                 status_code=409)
+        verouderd = _ververs_verouderd(session_id)
+        if verouderd:
+            return JSONResponse({"error": verouderd}, status_code=409)
         loaded = await asyncio.to_thread(_corrected_transcript, session_id)
         if loaded is None:
             return JSONResponse({"error": "transcript not found"}, status_code=404)
@@ -2074,7 +2129,8 @@ async def vaststellen(session_id: str, request: Request):
         version = (vs.get("version") or 0) + 1
         manifest = await asyncio.to_thread(
             corrections.build_manifest, session_id, version, user, segments, wav_files, json_files,
-            (meta.get("refresh") or {}).get("models") or {}, vs.get("reopen_reason"))
+            (meta.get("refresh") or {}).get("models") or {}, vs.get("reopen_reason"),
+            _manifest_tijdlijn(session_id, merged))
         await asyncio.to_thread(corrections.write_manifest, manifest)
         session_manager.set_vaststelling(session_id, {
             "status": "vastgesteld", "version": version, "at": manifest["vastgesteld_at"],
@@ -2087,6 +2143,43 @@ async def vaststellen(session_id: str, request: Request):
                unconfirmed=sum(1 for s in manifest["segments"]
                                if not s["batch_confirmed"] and not s.get("correction_event_id")))
     return {"vaststelling": _vaststelling(session_id)}
+
+
+def _manifest_tijdlijn(session_id: str, merged: Dict[str, Any]) -> Dict[str, Any]:
+    """Tijdlijn voor het manifest bij vaststellen: overzicht, volledige berekening, en
+    momentopnames van logboek en apart bewaarde audio (zie corrections.build_manifest)."""
+    tl = merged["tijdlijn"]
+    apart = {}
+    for ch in merged["channels"]:
+        o = tijdlijn_log.bestand_opname(tijdlijn_log.apart_pad(session_id, ch))
+        if o is not None:
+            apart[ch] = o
+    return {"overzicht": _tijdlijn_overzicht(tl), "berekening": tl,
+            "logboek": tijdlijn_log.momentopname(session_id), "apart": apart}
+
+
+def _controleer_manifest_tijdlijn(session_id: str, mt: Dict[str, Any]) -> Dict[str, Any]:
+    """Klopt de tijdlijn van een vastgestelde versie nog? Het begin van het logboek moet
+    onveranderd zijn (het groeit alleen aan), en de tijdlijn opnieuw berekend uit dat begin +
+    de WAV-lengtes moet dezelfde hash geven. Apart bewaarde audio idem."""
+    uit: Dict[str, Any] = {"logboek": "geen", "tijdlijn": "geen", "apart": {}}
+    lb = mt.get("logboek")
+    if lb:
+        uit["logboek"] = tijdlijn_log.prefix_klopt(session_id, lb)
+        verwacht = (mt.get("berekening") or {}).get("tijdlijn_sha256")
+        if uit["logboek"] == "ok" and verwacht:
+            regels, waarsch = tijdlijn_log.lees(session_id, max_bytes=lb["bytes"])
+            kanalen = sorted({r["ch"] for r in regels if r.get("ch")})
+            wav = {ch: _wav_samples(_find_wav_path(session_id, ch)) for ch in kanalen}
+            uit["tijdlijn"] = "ok" if tijdlijn.bereken(regels, wav, waarsch)["tijdlijn_sha256"] == verwacht \
+                else "GEWIJZIGD"
+        elif verwacht:
+            uit["tijdlijn"] = "niet te controleren"
+    for ch, o in (mt.get("apart") or {}).items():
+        uit["apart"][ch] = tijdlijn_log.bestand_prefix_klopt(tijdlijn_log.apart_pad(session_id, ch), o)
+    uit["ok"] = uit["logboek"] in ("ok", "geen") and uit["tijdlijn"] in ("ok", "geen") \
+        and all(v == "ok" for v in uit["apart"].values())
+    return uit
 
 
 @app.post("/sessions/{session_id}/heropenen")
@@ -2124,7 +2217,8 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
     if not version or not corrections.version_path(session_id, version).exists():
         return JSONResponse({"error": "geen vastgestelde versie"}, status_code=404)
     result = await asyncio.to_thread(corrections.verify_version, session_id, version,
-                                     lambda ch: _find_wav_path(session_id, ch))
+                                     lambda ch: _find_wav_path(session_id, ch),
+                                     lambda mt: _controleer_manifest_tijdlijn(session_id, mt))
     # Kruiscontrole met het logboek: bij vaststellen is de manifest-hash in het (hash-
     # geketende) logboek gezet. Wie het versiebestand vervalst en de hash erin opnieuw
     # berekent, valt hier door de mand -- tenzij ook de hele logboekketen herschreven is
@@ -2155,6 +2249,22 @@ def _tolk_lopend(session_id: str) -> Optional[str]:
     return entry[1] if entry and not entry[0].done() else None
 
 
+def _ververs_verouderd(session_id: str) -> Optional[str]:
+    """Is het definitieve transcript gemaakt met andere naden dan de tijdlijn nu geeft? Dan
+    kan Ververs over een (inmiddels bekende) onderbreking heen gedecodeerd hebben, of juist
+    geknipt waar dat niet meer hoeft: verouderd, opnieuw Ververs."""
+    rf = (session_manager.get(session_id) or {}).get("refresh") or {}
+    models = rf.get("models") or {}
+    for ch, prov in models.items():
+        if not isinstance(prov, dict) or "naden_ms" not in prov:
+            continue  # van vóór de tijdlijn
+        nu = [round(x, 3) for x in _tijdlijn_naden_ms(session_id, ch)
+              if 0 < x < _wav_samples(_find_wav_path(session_id, ch)) / 16.0]
+        if [round(x, 0) for x in nu] != [round(x, 0) for x in prov["naden_ms"]]:
+            return f"de tijdlijn van kanaal {ch} is veranderd sinds het definitieve transcript: opnieuw Ververs"
+    return None
+
+
 def _tolk_niet_definitief(session_id: str) -> Optional[str]:
     """Reden waarom het transcript nu NIET het definitieve is, of None. Alleen de batch-
     herbouw (Ververs) is citeerbaar; tekst die daarna nog bijkwam (opname hervat) niet."""
@@ -2164,6 +2274,9 @@ def _tolk_niet_definitief(session_id: str) -> Optional[str]:
     rf = (session_manager.get(session_id) or {}).get("refresh") or {}
     if rf.get("status") != "done" or not rf.get("finished_at"):
         return "er is nog geen definitief transcript: eerst Ververs"
+    verouderd = _ververs_verouderd(session_id)
+    if verouderd:
+        return verouderd
     klaar = datetime.fromisoformat(rf["finished_at"].rstrip("Z")).replace(tzinfo=timezone.utc).timestamp()
     for json_path in Path("recordings").glob(f"session_{session_id}_*.json"):
         parsed = _parse_session_wav_name(json_path.stem)
@@ -2297,10 +2410,13 @@ async def generate_gehoorverslag(session_id: str, request: Request):
         # wat er in het verslag staat (ook als er later iets met de bestanden gebeurt).
         manifest = json.loads(corrections.version_path(session_id, vs["version"]).read_text(encoding="utf-8"))
         report_segments = [{"channel_id": f["channel_id"], "start_ms": f["start_ms"], "end_ms": f["end_ms"],
+                            **{k: f[k] for k in ("sessie_start_ms", "sessie_end_ms", "tijd_onzekerheid_ms",
+                                                 "tijd_bron", "tijd_onbekend") if k in f},
                             "text_final": f["text"], "corrected": bool(f.get("correction_event_id")),
                             "correction_event_id": f.get("correction_event_id"), "machine_text": f["machine_text"],
                             "kind": f.get("correction_kind"), "batch_confirmed": f.get("batch_confirmed")}
                            for f in manifest["segments"]]
+        tijdlijn_ov = (manifest.get("tijdlijn") or {}).get("overzicht")
         by = vs.get("by") or {}
         status_line = (f"Vastgestelde versie {vs['version']} -- {vs.get('at')} door "
                        f"{by.get('full_name') or by.get('username')}. Manifest-hash (SHA-256): "
@@ -2314,12 +2430,15 @@ async def generate_gehoorverslag(session_id: str, request: Request):
             applied = corr.get("status") == "toegepast"
             report_segments.append({"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"),
                                     "end_ms": sg.get("end_ms"), "text_final": corrections.effective_text(sg),
+                                    **{k: sg.get(k) for k in ("sessie_start_ms", "sessie_end_ms",
+                                                              "tijd_onzekerheid_ms", "tijd_bron", "tijd_onbekend")},
                                     "corrected": applied, "machine_text": corrections.machine_text(sg),
                                     "correction_event_id": corr.get("event_id") if applied else None,
                                     "kind": corr.get("kind") if applied else None,
                                     "batch_confirmed": bool(sg.get("text_batch"))})
         status_line = ("CONCEPT -- heropend na versie {v}, nog niet opnieuw vastgesteld".format(v=vs.get("version"))
                        if vs.get("status") == "heropend" else "CONCEPT -- nog niet vastgesteld")
+        tijdlijn_ov = _tijdlijn_overzicht(merged["tijdlijn"])
     correction_rows = []
     for rs in report_segments:
         if rs.get("corrected"):
@@ -2337,6 +2456,8 @@ async def generate_gehoorverslag(session_id: str, request: Request):
         "status_line": status_line,
         "is_concept": vs.get("status") != "vastgesteld",
         "corrections": correction_rows,
+        # kloktijd + verstreken sessietijd, pauzes en onderbrekingen (F3)
+        "tijdlijn": tijdlijn_ov,
     }
 
     try:
