@@ -1170,11 +1170,18 @@ function stuurAnker(link, ctx, stream, a) {
   // rekent (whisperlivekit/tijdlijn.py) en kent er een onzekerheid aan toe.
   let ts = null;
   try { ts = ctx.getOutputTimestamp(); } catch (e) {}
-  let inLat = null;
+  let inLat = null, trk = null;
   try {
     const track = stream.getAudioTracks()[0];
     const lat = track && track.getSettings ? track.getSettings().latency : undefined;
     if (typeof lat === "number") inLat = lat * 1000;
+    // Chrome/Edge: wat het spoor afleverde en wat er onderweg wegviel (vóór WebAudio). Alleen
+    // ruwe meetwaarden in het logboek (F4); de tijdlijn rekent er (nog) niet mee.
+    const st = track && track.stats;
+    if (st && typeof st.totalFrames === "number") {
+      trk = { totaal: st.totalFrames, geleverd: st.deliveredFrames, lat_ms: st.latency,
+              gem_lat_ms: st.averageLatency, rate: track.getSettings().sampleRate ?? null };
+    }
   } catch (e) {}
   sendText(link, {
     type: "anker", reeks_nr: link.reeksNr, nr: a.nr, pagina_id: PAGINA_ID,
@@ -1182,7 +1189,7 @@ function stuurAnker(link, ctx, stream, a) {
     ots_ctx: ts ? ts.contextTime : null, ots_perf: ts ? ts.performanceTime : null,
     out_lat_ms: (ctx.outputLatency || 0) * 1000, base_lat_ms: (ctx.baseLatency || 0) * 1000,
     in_lat_ms: inLat, perf_ontvangst: performance.now(), blok_ms: 128 / ctx.sampleRate * 1000,
-    breuk: !!a.breuk,
+    breuk: !!a.breuk, spoor: trk,
   });
 }
 
@@ -2402,7 +2409,6 @@ async function loadSessionTranscript(sessionId) {
     playbackSentenceMap = new Map();
     lastUnconfirmedMs = -1;
     playbackTijdlijn = data.tijdlijn || null;
-    playbackPauzeGemeld = null;
 
     for (const seg of (data.segments || [])) {
       const id = seg.id;
@@ -2772,30 +2778,11 @@ function afspeelStukkenZonderPauzes() {
   return uit;
 }
 
-let playbackPauzeGemeld = null;
-
-// Tijdens afspelen in een stilte van de gekozen sprekers (of in een pauze): spring naar het
-// volgende stuk (of stop na het laatste). true = er is gesprongen.
-function skipToNextSpeech(player, absMs) {
-  if (!playbackSkipRegions || player.paused) return false;
-  if (playbackSkipping) return true;
-  const regions = playbackSkipRegions;
-  if (regions.some(([a, b]) => absMs >= a && absMs < b)) return false;
-  const next = regions.find(([a]) => a > absMs);
-  const pauze = (playbackTijdlijn?.pauzes || []).find(p => absMs >= p.sessie_van_ms - 1000
-    && absMs < (p.sessie_tot_ms ?? Infinity));
-  if (pauze && playbackPauzeGemeld !== pauze) {
-    playbackPauzeGemeld = pauze;
-    toonAfspeelMelding(`Pauze overgeslagen (${duurTekst(pauze.sessie_tot_ms - pauze.sessie_van_ms)}): `
-      + "bewust onderbroken, er is niets opgenomen.", 6000);
-  }
-  if (!next) {
-    player.pause();
-    return true;
-  }
-  seekMixTo(player, next[0]);
-  return true;
-}
+// --- Afspeelhulp: wat een sprong overslaat (pure functies; getest in tests/test_tijdlijn_browser.js)
+// Met een deel van de kanalen springt de speler van spraakstuk naar spraakstuk. Een technische
+// onderbreking (ontbrekende audio, opname onderbroken, gestopt en hervat) ligt nooit in een
+// spraakstuk en zou dus ongemerkt verdwijnen: elke sprong noemt daarom wat hij overslaat.
+const TECHNISCHE_ONDERBREKING = new Set(["ontbreekt", "opname_onderbroken", "gestopt_en_hervat"]);
 
 function duurTekst(ms) {
   if (!Number.isFinite(ms)) return "duur onbekend";
@@ -2815,11 +2802,63 @@ const TIJDAS_SOORT = {
 };
 const NAUWKEURIGHEID = { exact: "exact", berekend: "berekend", systeemklok: "ca., systeemklok", onbekend: "duur onbekend" };
 
-function tijdasVakTekst(ch, v) {
+function vakTekst(rol, v) {
   const wat = TIJDAS_SOORT[v.soort] || v.soort;
   const duur = v.nauwkeurigheid === "onbekend" ? "duur onbekend" : duurTekst(v.duur_ms ?? (v.sessie_tot_ms - v.sessie_van_ms));
-  return `${getRoleLabel(channelIdToRoleId(ch))} · ${wat} · ${duur}`
+  return `${rol} · ${wat} · ${duur}`
     + (v.nauwkeurigheid && v.nauwkeurigheid !== "onbekend" ? ` (${NAUWKEURIGHEID[v.nauwkeurigheid] || v.nauwkeurigheid})` : "");
+}
+
+// Pauzes en technische onderbrekingen van de gekozen kanalen die (deels) in [vanMs, totMs) liggen.
+function overgeslagenTussen(tl, kanalen, vanMs, totMs) {
+  const uit = [];
+  if (!tl) return uit;
+  for (const p of tl.pauzes || []) {
+    const eind = Number.isFinite(p.sessie_tot_ms) ? p.sessie_tot_ms : Infinity;
+    if (p.sessie_van_ms < totMs && eind > vanMs) uit.push({ soort: "pauze", van: p.sessie_van_ms, pauze: p });
+  }
+  for (const ch of kanalen) {
+    for (const v of tl.kanalen?.[ch]?.vakken || []) {
+      if (!TECHNISCHE_ONDERBREKING.has(v.soort) || !(v.sessie_tot_ms > v.sessie_van_ms)) continue;
+      if (v.sessie_van_ms < totMs && v.sessie_tot_ms > vanMs) uit.push({ soort: v.soort, van: v.sessie_van_ms, ch, vak: v });
+    }
+  }
+  return uit.sort((x, y) => x.van - y.van);
+}
+
+// Tekst voor de melding bij een sprong van vanMs naar totMs ("" = niets bijzonders overgeslagen).
+// rolVan(ch) geeft de rolnaam; formatMs maakt mm:ss.
+function sprongMelding(tl, kanalen, vanMs, totMs, rolVan, formatMs) {
+  const delen = overgeslagenTussen(tl, kanalen, vanMs, totMs).map(o => o.soort === "pauze"
+    ? `Pauze ${duurTekst(o.pauze.sessie_tot_ms - o.pauze.sessie_van_ms)} bij ${formatMs(o.van)} (bewust onderbroken, niets opgenomen)`
+    : `${vakTekst(rolVan(o.ch), o.vak)} bij ${formatMs(o.van)}`);
+  return delen.length ? `Overgeslagen: ${delen.join("; ")}.` : "";
+}
+// --- einde afspeelhulp
+
+// Tijdens afspelen in een stilte van de gekozen sprekers (of in een pauze): spring naar het
+// volgende stuk (of stop na het laatste). true = er is gesprongen. Wat er overgeslagen wordt
+// aan pauzes en technische onderbrekingen staat in de melding (nooit ongemerkt).
+function skipToNextSpeech(player, absMs) {
+  if (!playbackSkipRegions || player.paused) return false;
+  if (playbackSkipping) return true;
+  const regions = playbackSkipRegions;
+  if (regions.some(([a, b]) => absMs >= a && absMs < b)) return false;
+  const next = regions.find(([a]) => a > absMs);
+  const actief = playbackChannels.filter(ch => playbackActiveChannels.has(ch));
+  const melding = sprongMelding(playbackTijdlijn, actief, absMs, next ? next[0] : Infinity,
+    ch => getRoleLabel(channelIdToRoleId(ch)), formatMs);
+  if (melding) toonAfspeelMelding(melding, 10000);
+  if (!next) {
+    player.pause();
+    return true;
+  }
+  seekMixTo(player, next[0]);
+  return true;
+}
+
+function tijdasVakTekst(ch, v) {
+  return vakTekst(getRoleLabel(channelIdToRoleId(ch)), v);
 }
 
 // Melding onder de speler: waar een getoond kanaal geen audio heeft, hoort men stilte -- dat
@@ -2836,9 +2875,10 @@ function toonAfspeelMelding(tekst, ms = 0) {
   }
   if (!el) return;
   clearTimeout(el._t);
+  el._t = null;
   el.textContent = tekst || "";
   el.classList.toggle("hidden", !tekst);
-  if (tekst && ms) el._t = setTimeout(() => el.classList.add("hidden"), ms);
+  if (tekst && ms) el._t = setTimeout(() => { el.classList.add("hidden"); el._t = null; }, ms);
 }
 
 function onderbrekingOp(absMs) {

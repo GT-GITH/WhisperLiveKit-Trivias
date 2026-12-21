@@ -300,7 +300,10 @@ def bereken(regels: List[Dict[str, Any]], wav_samples: Dict[str, int],
         for j, s in enumerate(st):
             eind_wav = st[j + 1]["wav"] if j + 1 < len(st) else lengte
             n_a, n_b = s["nr"], s["nr"] + (eind_wav - s["wav"])
-            breuken = sorted({float(d[0]) for d in reeks_lijn.get((ch, s["reeks"]), [])
+            # Alleen echte breuken splitsen: het eerste deel van een reeks begint bij het eerste
+            # anker, dat na het eerste blok kan liggen (de worklet geeft de positie van het eerste
+            # blok niet door) -- daarvóór is geen onderbreking.
+            breuken = sorted({float(d[0]) for d in (reeks_lijn.get((ch, s["reeks"])) or [])[1:]
                               if n_a < d[0] < n_b})
             # eerste hele sample van het nieuwe deel: naar boven afronden (anker kan gebroken zijn)
             grenzen = [n_a] + [int(math.ceil(b - 1e-9)) for b in breuken] + [n_b]

@@ -19,10 +19,15 @@ self.onmessage = function (e) {
 // Uitvoersample n hoort bij invoerpositie n * from / to (zie de resampler), dus het
 // opnamenummer van invoersample i is i * to / from.
 const ANKER_ELKE = 5 * 16000;   // elke 5 s een tijdanker
+// Vlak na een start of pauze is getOutputTimestamp() nog 0 en stabiliseert outputLatency nog
+// (gemeten in Chrome en Edge: 0 -> 32 -> 42 ms in de eerste seconde). Daarom extra ankers na
+// 0,25 s en 1 s, zodat ook een kort deel (pauze binnen 5 s, korte reeks) een geldig anker heeft.
+const ANKER_VROEG = [0.25 * 16000, 0.75 * 16000];
 let inCount = 0;                // aantal invoersamples in deze reeks
 let outCount = 0;               // volgende opnamenummer
 let verwachtFrame = null;       // contextpositie waar het volgende blok hoort te beginnen
 let volgendAnker = 0;
+let vroegNog = 0;               // aantal vroege ankers dat in dit deel nog komt
 
 function init(config) {
   sampleRate = config.sampleRate;
@@ -41,7 +46,8 @@ function record(inputBuffer, gateOpen, frame) {
     const nr = inCount * targetSampleRate / sampleRate;
     if (verwachtFrame === null || breuk || nr >= volgendAnker) {
       anker = { nr: nr, ctx_frame: frame, breuk: breuk };
-      volgendAnker = nr + ANKER_ELKE;
+      if (verwachtFrame === null || breuk) vroegNog = ANKER_VROEG.length;
+      volgendAnker = nr + (vroegNog > 0 ? ANKER_VROEG[ANKER_VROEG.length - vroegNog--] : ANKER_ELKE);
     }
     verwachtFrame = frame + buffer.length;
   }

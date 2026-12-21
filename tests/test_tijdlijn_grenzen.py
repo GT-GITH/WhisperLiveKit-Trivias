@@ -212,6 +212,26 @@ def test_echte_browser_pauze_per_kanaal_en_verversen():
     print("OK   echte browser: pauze per kanaal, verversen = gestopt en hervat, nasturen zonder verlies")
 
 
+def test_echte_browser_eerste_blok_zonder_positie():
+    """Chromium/headless (tests/test_browser_echt.py): de worklet geeft de contextpositie van het
+    eerste blok niet door (Chrome meldt daar soms een verouderde currentFrame, waardoor een
+    valse "opname onderbroken" van 8-770 ms ontstond). Het eerste anker ligt dan bij nr 42,67:
+    dat mag het stuk niet splitsen en geen onderbreking opleveren."""
+    import json
+    regels = [json.loads(r) for r in
+              (Path(__file__).resolve().parent / "fixtures" / "tijdlijn_chromium_eerste_blok.jsonl").read_text("utf-8").splitlines()]
+    assert all(r["nr"] > 0 for r in regels if r["t"] == "anker"), "fixture: geen anker op nr 0"
+    tl = TJ.bereken(regels, {"employee": 272655, "interpreter": 270181}, [])
+    for ch in ("employee", "interpreter"):
+        soorten = [v["soort"] for v in TJ.tijdas(tl, ch)["vakken"]]
+        assert "opname_onderbroken" not in soorten and "ontbreekt" not in soorten, (ch, soorten)
+        assert soorten.count("pauze") == 1 and soorten.count("gestopt_en_hervat") == 1, (ch, soorten)
+        # per reeks: één stuk vóór de pauze, één erna (reeks 1) en één stuk in reeks 2
+        assert len(tl["kanalen"][ch]["stukken"]) == 3, (ch, tl["kanalen"][ch]["stukken"])
+        assert tl["kanalen"][ch]["stukken"][0]["kanaal_van_ms"] == 0
+    print("OK   echte browser: eerste blok zonder contextpositie, geen valse onderbreking")
+
+
 if __name__ == "__main__":
     test_voorbeeld_opdracht()
     test_storing_exact()
@@ -220,3 +240,4 @@ if __name__ == "__main__":
     test_tijdas_sluitend()
     test_echte_browser_gebroken_ankernummer()
     test_echte_browser_pauze_per_kanaal_en_verversen()
+    test_echte_browser_eerste_blok_zonder_positie()

@@ -7,6 +7,11 @@ class PCMForwarder extends AudioWorkletProcessor {
     // niet altijd weer op gang) -- dit is de robuustere weg: de context blijft
     // gewoon draaien, we gooien de audio hier gewoon weg zolang er gepauzeerd is.
     this._appPaused = false;
+    // De eerste process()-aanroep van een nieuwe processor geeft in Chrome soms een verouderde
+    // currentFrame (8-770 ms te vroeg), terwijl de audio van blok 1 naadloos doorloopt in blok 2
+    // (gemeten met de fase van een toon, zie docs/reviews/2026-12-21-tijdlijn-F4-voorbereiding.md).
+    // Die positie geven we dus niet door: het eerste anker komt van het tweede blok.
+    this._eersteAanroep = true;
 
     this.port.onmessage = (e) => {
       if (e.data.appPaused !== undefined) {
@@ -16,6 +21,8 @@ class PCMForwarder extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    const eerste = this._eersteAanroep;
+    this._eersteAanroep = false;
     if (this._appPaused) return true;
 
     const input = inputs[0];
@@ -35,7 +42,7 @@ class PCMForwarder extends AudioWorkletProcessor {
     copy.set(channelData);
     // currentFrame: positie van dit blok op de klok van de AudioContext. De recorder maakt
     // daarmee tijdankers en ziet een onderbreking van de opname (pauze) aan een sprong.
-    this.port.postMessage({ buffer: copy, rms, frame: currentFrame }, [copy.buffer]);
+    this.port.postMessage({ buffer: copy, rms, frame: eerste ? null : currentFrame }, [copy.buffer]);
     return true;
   }
 }

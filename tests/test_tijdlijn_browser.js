@@ -32,11 +32,36 @@ function recorder(rate) {
   }
   const ankers = r.uit.filter((m) => m.anker).map((m) => m.anker);
   assert.strictEqual(ankers[0].nr, 0); assert.strictEqual(ankers[0].ctx_frame, 5000); assert.strictEqual(ankers[0].breuk, false);
-  assert.ok(ankers.some((a) => !a.breuk && a.nr >= 80000 && a.nr < 80000 + 43), "anker na 5 s");
+  // vroege ankers na 0,25 s en 1 s (getOutputTimestamp/outputLatency nog niet stabiel), dan elke 5 s
+  assert.ok(ankers.some((a) => !a.breuk && a.nr >= 4000 && a.nr < 4000 + 43), "anker na 0,25 s");
+  assert.ok(ankers.some((a) => !a.breuk && a.nr >= 16000 && a.nr < 16000 + 86), "anker na 1 s");
+  assert.ok(!ankers.some((a) => !a.breuk && a.nr > 16000 + 86 && a.nr < pauzeNaInvoer / 3), "daarna pas 5 s later weer een anker");
+  const naBreuk = ankers.filter((a) => a.nr > breukNr0());
+  function breukNr0() { return ankers.find((a) => a.breuk).nr; }
+  assert.ok(naBreuk.some((a) => a.nr >= breukNr0() + 4000 && a.nr < breukNr0() + 4000 + 43), "na de pauze opnieuw vroeg anker");
   const breuk = ankers.filter((a) => a.breuk);
   assert.strictEqual(breuk.length, 1, "precies één breuk");
   assert.strictEqual(breuk[0].nr, pauzeNaInvoer / 3, "breuk op invoerpositie * 16000/48000");
-  console.log("OK   recorder: aaneengesloten nummers, ankers bij start/5 s/pauze");
+  console.log("OK   recorder: aaneengesloten nummers, ankers bij start/0,25 s/1 s/elke 5 s/pauze");
+}
+
+{
+  // Eerste blok zonder contextpositie (worklet: currentFrame van de eerste aanroep is
+  // onbetrouwbaar): geen anker, geen breuk; het eerste anker hoort bij blok 2.
+  const r = recorder(48000);
+  r.blok(null);
+  let frame = 37120;
+  for (let i = 0; i < 50; i++) { r.blok(frame); frame += 128; }
+  const ankers = r.uit.filter((m) => m.anker).map((m) => m.anker);
+  assert.strictEqual(ankers.length, 1, "één anker");
+  assert.strictEqual(ankers[0].breuk, false, "geen breuk na het eerste blok");
+  assert.strictEqual(ankers[0].nr, 128 / 3, "anker bij het tweede blok");
+  assert.strictEqual(ankers[0].ctx_frame, 37120);
+  const audio = r.uit.filter((m) => m.buffer);
+  assert.strictEqual(audio[0].nr, 0, "eerste blok wel opgenomen");
+  const w = fs.readFileSync(path.join(WEB, "pcm_worklet.js"), "utf8");
+  assert.ok(/frame: eerste \? null : currentFrame/.test(w), "worklet geeft de eerste currentFrame niet door");
+  console.log("OK   recorder: eerste blok zonder contextpositie -> anker bij blok 2, geen valse onderbreking");
 }
 
 // ---------------------------------------------------------------- 2. app.js (buffer + nasturen)
@@ -100,4 +125,42 @@ function kop(d) { const dv = new DataView(d.buffer, d.byteOffset); return [dv.ge
   const dv = new DataView(eerste.buffer);
   assert.strictEqual(dv.getInt16(7, true), 15000 % 30000, "payload begint bij sample 15000");
   console.log("OK   app.js: bufferen, buffer vol, nasturen vanaf opnamenummer (ook midden in een frame)");
+}
+
+// ---------------------------------------------------------------- 3. app.js (afspelen: sprongen)
+{
+  const b = app.indexOf("// --- Afspeelhulp");
+  const e = app.indexOf("// --- einde afspeelhulp");
+  assert.ok(b > 0 && e > b, "afspeelhulp niet gevonden");
+  const c = { Set, Number, Math, Infinity };
+  vm.createContext(c);
+  vm.runInContext(app.slice(b, e) + "\nthis.api = { overgeslagenTussen, sprongMelding };", c);
+  const fmt = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const rol = (ch) => ({ employee: "Medewerker", interpreter: "Tolk" })[ch];
+  // tolk: 20 s audio weg op 30-50 s; medewerker niets; pauze 60-100 s
+  const tl = {
+    pauzes: [{ sessie_van_ms: 60000, sessie_tot_ms: 100000 }],
+    kanalen: {
+      employee: { vakken: [{ soort: "opgenomen", sessie_van_ms: 0, sessie_tot_ms: 60000 },
+                           { soort: "pauze", sessie_van_ms: 60000, sessie_tot_ms: 100000 },
+                           { soort: "opgenomen", sessie_van_ms: 100000, sessie_tot_ms: 120000 }] },
+      interpreter: { vakken: [{ soort: "opgenomen", sessie_van_ms: 0, sessie_tot_ms: 30000 },
+                              { soort: "ontbreekt", sessie_van_ms: 30000, sessie_tot_ms: 50000, duur_ms: 20000, nauwkeurigheid: "berekend" },
+                              { soort: "opgenomen", sessie_van_ms: 50000, sessie_tot_ms: 60000 },
+                              { soort: "pauze", sessie_van_ms: 60000, sessie_tot_ms: 100000 },
+                              { soort: "opgenomen", sessie_van_ms: 100000, sessie_tot_ms: 120000 }] },
+    },
+  };
+  const m1 = c.api.sprongMelding(tl, ["interpreter"], 28000, 52000, rol, fmt);
+  assert.ok(m1.includes("Tolk") && m1.includes("Audio ontbreekt") && m1.includes("20 s") && m1.includes("00:30"), m1);
+  // alleen de medewerker gekozen: de tolk-onderbreking hoort niet in diens sprong
+  assert.strictEqual(c.api.sprongMelding(tl, ["employee"], 28000, 52000, rol, fmt), "");
+  // sprong over de pauze, ook als hij lang vóór de pauze begint
+  const m2 = c.api.sprongMelding(tl, ["employee"], 40000, 101000, rol, fmt);
+  assert.ok(m2.includes("Pauze 40 s bij 01:00"), m2);
+  // sprong naar het einde (geen volgend stuk)
+  assert.ok(c.api.sprongMelding(tl, ["interpreter"], 29000, Infinity, rol, fmt).includes("Audio ontbreekt"));
+  // opgenomen stilte (gewoon 'opgenomen') wordt nooit genoemd
+  assert.strictEqual(c.api.overgeslagenTussen(tl, ["employee"], 1000, 59000).length, 0);
+  console.log("OK   afspelen: elke sprong noemt overgeslagen pauzes en technische onderbrekingen van de gekozen kanalen");
 }
