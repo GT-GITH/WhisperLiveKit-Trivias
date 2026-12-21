@@ -466,6 +466,11 @@ def test_complete_run():
         # de dekkingsstap haalt de zachte spraak terug: zonder dekking mist L3 meer, in beide metingen
         assert st["dekking"]["zonder"]["gemist_verschil"] > 0 and st["dekking"]["trap"]["gemist_verschil"] > 0, st["dekking"]
         assert st["dekking"]["oordeel_gemist"] == "stap voorkomt gemiste uitingen"
+        from benchmark import beoordelingsblad as BB
+        n = BB.maak(uit, "L3-zonder-dekking", pad, d / "blad", str(d / "data"), audio=True)  # mist u3
+        csvt = (d / "blad" / "beoordelen.csv").read_text(encoding="utf-8-sig")
+        assert n >= 1 and "betekenis_anders" in csvt and "geaccepteerd" not in csvt, (n, csvt[:300])
+        assert len(list((d / "blad" / "audio").glob("*.opus"))) == n
         gemengd = M.Selectie.laden(pad)
         gemengd.uitingen[0].soort = "voorgelezen"
         gemengd.opslaan(d / "gemengd.json")
@@ -486,7 +491,7 @@ def test_complete_run():
         except M.BlindeSetGeweigerd:
             pass
         print(f"OK   complete run: {len(sam)} varianten, toerekening, oordeel per stap uit 'zonder' + 'trap' "
-              f"(dekking: {st['dekking']['oordeel_gemist']}), voorgelezen+spontaan samen geweigerd, "
+              f"(dekking: {st['dekking']['oordeel_gemist']}), beoordelingsblad met audio, voorgelezen+spontaan samen geweigerd, "
               f"beoordelingsbestand zonder vinkje, blinde set geweigerd")
     finally:
         B.frame_probs = oud_vad
