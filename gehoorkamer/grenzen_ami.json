@@ -1,0 +1,15 @@
+{
+ "versie": 1,
+ "toelichting": "Acceptatiegrenzen simulatie t.o.v. echte AMI-dasspelden, per validatievergadering. De validatie (ami_meting validatie) draait pas als elk criterium status 'vastgesteld' heeft, dit bestand ongewijzigd in git staat en goedgekeurd is.",
+ "criteria": {
+  "A7": {"omschrijving": "mediaan overspraak (dB): |simulatie - echt| per vergadering", "grens": 3.0, "eenheid": "dB",
+         "status": "vastgesteld", "vastgesteld_op": "2026-12-21"},
+  "A8": {"omschrijving": "mediaan vertraging overspraak (ms): |simulatie - echt| per vergadering", "grens": 2.0, "eenheid": "ms",
+         "status": "vastgesteld", "vastgesteld_op": "2026-12-21"},
+  "A9": {"omschrijving": "gedrag anti-lek per categorie (eigen spraak weg alleen/overlap/kort/zacht, lek weg 1/>=2 anderen): |simulatie - echt|",
+         "eenheid": "procentpunt", "streefwaarde": 5.0, "te_rapporteren": 10.0,
+         "status": "open", "toelichting": "vast te stellen na de verbeterronde (ronde 3), vóór gebruik van de validatieset"}
+ },
+ "goedgekeurd_door": "opdrachtgever (akkoord A7/A8 in chat 21-12-2026)",
+ "goedgekeurd_op": "2026-12-21"
+}

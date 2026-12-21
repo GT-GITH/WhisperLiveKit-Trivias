@@ -376,6 +376,9 @@ def grenzen_vastgesteld() -> dict:
     d = json.loads(GRENZEN.read_text(encoding="utf-8"))
     if not d.get("goedgekeurd_door") or not d.get("goedgekeurd_op"):
         raise SystemExit("grenzen_ami.json is nog niet goedgekeurd")
+    open_ = [k for k, c in d.get("criteria", {}).items() if c.get("status") != "vastgesteld"]
+    if open_ or not d.get("criteria"):
+        raise SystemExit(f"grenzen nog niet allemaal vastgesteld: {open_ or 'geen criteria'}")
     d["commit"] = g("log", "-1", "--format=%H", "--", rel).stdout.strip()
     return d
 
