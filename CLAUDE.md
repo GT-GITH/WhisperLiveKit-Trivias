@@ -64,6 +64,14 @@ representation; the actual product is the evidence chain. A technically
 excellent transcript that loses the link between audio, speaker, time, segment
 and derived observation is an architectural regression, not an improvement.
 
+**Production setup (ADR-002):** every participant (employee, interpreter, applicant, lawyer if present) has
+their own microphone on the table — preferably a directional boundary microphone — and their own audio channel.
+The physical link microphone → channel → role is a fundamental principle: primary speaker attribution never
+depends on AI diarisation. Crosstalk is a separate quality risk; preserving own speech (especially short
+answers) comes before suppressing leak. Quality measurements and the virtual hearing room (`gehoorkamer/`)
+assume this setup; AMI headset/lapel measurements test the algorithm only, not the production setup. See
+`docs/architecture/ADR-002-productieopstelling-microfoon-per-deelnemer.md`.
+
 Known gaps in the current implementation (and when they are due to be closed)
 are tabled at the end of the ADR — consult it before assuming a provenance
 field exists.

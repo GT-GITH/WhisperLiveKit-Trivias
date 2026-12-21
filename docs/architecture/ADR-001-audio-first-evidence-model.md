@@ -126,6 +126,8 @@ een refactor nu.
 
 ## Zie ook
 
+- `docs/architecture/ADR-002-productieopstelling-microfoon-per-deelnemer.md` — één tafelmicrofoon en één
+  kanaal per deelnemer; de fysieke koppeling microfoon → kanaal → rol (invariant 3) hangt daarvan af
 - `CLAUDE.md`, sectie "Design Principles" en "Audio-first evidence model"
 - `docs/FO.md` — functioneel ontwerp
 - `features/cross-procedure-consistentie.md`, `features/signalering-dekking.md` —
