@@ -264,6 +264,34 @@ def test_microfoonkarakteristiek():
         assert np.max(np.abs(int16(som).astype(int) - int16(rh.mengsel[m]).astype(int))) <= 1
 
 
+def test_ijking_bekend_lek():
+    from gehoorkamer import ijking
+    rng = np.random.default_rng(1)
+    n = 40 * SR
+    a, b = np.zeros(n), np.zeros(n)
+    wa, wb = [], []
+    for k in range(8):                                  # om en om 2 s praten, 0,5 s stilte ertussen
+        s = 1.0 + k * 4.5
+        a[int(s * SR):int((s + 2) * SR)] = rng.standard_normal(2 * SR) * 0.1
+        wa.append((s, s + 2, "x"))
+        t = s + 2.5
+        b[int(t * SR):int((t + 1.5) * SR)] = rng.standard_normal(int(1.5 * SR)) * 0.1
+        wb.append((t, t + 1.5, "y"))
+    d = int(0.003 * SR)
+    ruis = lambda: rng.standard_normal(n) * 1e-4
+    mic_a = a + np.concatenate([np.zeros(d), b[:-d]]) * 0.1 + ruis()      # B lekt -20 dB, 3 ms later op mic A
+    mic_b = b + np.concatenate([np.zeros(d), a[:-d]]) * 0.1 + ruis()
+    r = ijking.overspraak({"A": mic_a, "B": mic_b}, {"A": wa, "B": wb})
+    for paar in ("B->A", "A->B"):
+        p_ = r["paren"][paar]
+        assert abs(p_["mediaan"] + 20) < 0.5, p_
+        assert abs(p_["vertraging_ms"]["mediaan"] - 3.0) < 0.2, p_["vertraging_ms"]
+    # orakelmasker: lek weg, eigen blijft
+    m = {k: ijking.activiteit(w, n // ijking.HOP).repeat(ijking.HOP) for k, w in (("A", wa), ("B", wb))}
+    e = ijking.antilek_echt({"A": mic_a, "B": mic_b}, {"A": wa, "B": wb}, m)
+    assert e["A"]["eigen_alles"]["weg"] == 0 and e["A"]["lek_1_ander"]["weg"] == 1.0, e["A"]
+
+
 if __name__ == "__main__":
     fout = 0
     for naam, f in list(globals().items()):
