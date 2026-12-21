@@ -11,7 +11,8 @@ fragmenten na voorvallen, zonder de verwijderde-overlapzones):
   ander sprak, hoeveel het masker ervan dempte (0, ≤ 30 %, 30–90 %, > 90 %), en ja/nee-betekenis;
 - gemiste uitingen: eigen stukken van ≥ 3 woorden waarvan niets herkend is.
 Overgangen tussen varianten per korte reactie (bv. D-L3-geen → D-L3): wat verdwijnt of verandert door de
-anti-lek, en wat er juist bij komt. Uitvoer: analyse.json + korte_reacties.csv (bevat corpustekst: buiten git).
+anti-lek, en wat er juist bij komt. Alles twee keer: alle tekst en alleen bevestigde tekst (vinkje). Uitvoer: analyse.json +
+korte_reacties_<modus>.csv (bevat corpustekst: buiten git).
 """
 
 from __future__ import annotations
@@ -94,9 +95,11 @@ def waarheid_sim(map_: Path) -> Waarheid:
     return Waarheid({a: sorted(v) for a, v in ref.items()}, [(z["begin_s"], z["eind_s"]) for z in d["verwijderd"]], ing)
 
 
-def hyp_tokens(pad: Path) -> List[Tuple[float, float, str]]:
+def hyp_tokens(pad: Path, alleen_bevestigd: bool = False) -> List[Tuple[float, float, str]]:
+    """alleen_bevestigd: alleen segmenten met vinkje (geaccepteerd); L2 heeft geen vinkje en telt dan helemaal."""
     d = json.loads(pad.read_text(encoding="utf-8"))
-    ws = [tuple(w) for s in d["segmenten"] for w in s.get("woorden", [])]
+    ws = [tuple(w) for s in d["segmenten"] if not alleen_bevestigd or s.get("geaccepteerd") is not False
+          for w in s.get("woorden", [])]
     return tokens(ws)
 
 
@@ -131,6 +134,30 @@ def toewijzing(eigen: str, ref: Dict[str, list], hyp, venster: float = 0.5) -> C
             c["ander"] += 1
         else:
             c["onbepaald"] += 1
+    return c
+
+
+VERZINSELS = (("thank", "you"), ("thanks", "for", "watching"), ("thank", "you", "for", "watching"), ("bye",),
+              ("you",))
+
+
+def verzinsels(ref_alle: List[tuple], hyp, venster: float = 2.0) -> Counter:
+    """Bekende Whisper-verzinsels op stilte ('thank you', 'bye', losse 'you') die niemand binnen ±2 s zei."""
+    c = Counter()
+    tijden = np.array(sorted(_mid(t) for t in ref_alle))
+    woorden = [t[2] for t in sorted(ref_alle, key=_mid)]
+    h = [t[2] for t in hyp]
+    i = 0
+    while i < len(h):
+        for patroon in VERZINSELS:
+            if tuple(h[i:i + len(patroon)]) == patroon:
+                t = _mid(hyp[i])
+                lo, hi = np.searchsorted(tijden, t - venster), np.searchsorted(tijden, t + venster)
+                if patroon[0] not in woorden[lo:hi]:
+                    c[" ".join(patroon)] += 1
+                    i += len(patroon) - 1
+                break
+        i += 1
     return c
 
 
@@ -184,7 +211,42 @@ def gemiste_uitingen(eigen: str, w: Waarheid, hyp) -> Tuple[int, int]:
     return n, gemist
 
 
+RICHTING_MATEN = ("wer", "weggevallen_pct", "ingevoegd_pct", "woorden_ander", "uitingen_gemist", "kort_herkend", "kort_weg",
+                  "verzinsels")
+# (echt, sim): echte dasspeldvariant tegenover dezelfde variant in de simulatie
+RICHTING_PAREN = (("D-L3-geen", "L0"), ("D-L3", "L1"), ("D-L3-streng", "L1-streng"), ("D-L3-mild", "L1-mild"))
+
+
+def richting(sv: dict) -> dict:
+    """Voorspelt de simulatie de richting van verschillen tussen varianten? Voor elk paar varianten (a, b) en elke
+    maat: teken van (b − a) echt tegenover simulatie. Gelijk = de simulatie wijst dezelfde kant op."""
+    paren = [(i, j) for i in range(len(RICHTING_PAREN)) for j in range(len(RICHTING_PAREN)) if i < j]
+    rijen, eens, totaal = [], 0, 0
+    for i, j in paren:
+        (ea, sa), (eb, sb) = RICHTING_PAREN[i], RICHTING_PAREN[j]
+        if not all(f"echt/{x}" in sv for x in (ea, eb)) or not all(f"sim/{x}" in sv for x in (sa, sb)):
+            continue
+        for m in RICHTING_MATEN:
+            de = sv[f"echt/{eb}"][m] - sv[f"echt/{ea}"][m]
+            ds = sv[f"sim/{sb}"][m] - sv[f"sim/{sa}"][m]
+            gelijk = bool(np.sign(de) == np.sign(ds))
+            eens += gelijk
+            totaal += 1
+            rijen.append({"van": ea, "naar": eb, "maat": m, "echt": round(de, 2), "sim": round(ds, 2), "zelfde_richting": gelijk})
+    return {"rijen": rijen, "zelfde_richting": eens, "totaal": totaal}
+
+
 def analyseer(map_: Path) -> dict:
+    """Twee keer: alle herkende tekst (zoals hij in het transcript staat, onbevestigd gemarkeerd) en alleen de
+    bevestigde tekst (met vinkje)."""
+    res = {m: analyseer_modus(map_, m == "bevestigd") for m in ("alle", "bevestigd")}
+    for x in res.values():
+        x["richting"] = richting(x["samenvatting"])
+    (map_ / "analyse.json").write_text(json.dumps(res, indent=1, ensure_ascii=False, default=dict), encoding="utf-8")
+    return res
+
+
+def analyseer_modus(map_: Path, alleen_bevestigd: bool) -> dict:
     res = {"taken": {}, "samenvatting": {}, "overgangen": {}}
     rijen_csv = []
     waarheden, maskers = {}, {}
@@ -194,7 +256,7 @@ def analyseer(map_: Path) -> dict:
         if (bron, m) not in waarheden:
             waarheden[(bron, m)] = waarheid_echt(m) if bron == "echt" else waarheid_sim(map_ / "sim" / m)
         w = waarheden[(bron, m)]
-        hyp = w.buiten_zones(hyp_tokens(pad))
+        hyp = w.buiten_zones(hyp_tokens(pad, alleen_bevestigd))
         ref = w.buiten_zones(w.ref[a])
         mk = None
         if naam in MASKER_VAN:
@@ -209,9 +271,10 @@ def analyseer(map_: Path) -> dict:
         tw = toewijzing(a, {b: w.buiten_zones(v) for b, v in w.ref.items()}, hyp)
         kr = korte_reacties(a, w, hyp, mk)
         n_u, gemist = gemiste_uitingen(a, w, hyp)
+        vz = verzinsels([t for v in w.ref.values() for t in v], hyp)
         res["taken"][f"{bron}/{m}/{naam}/{a}"] = {"woordfouten": dict(wf), "ref_woorden": len(ref), "toewijzing": dict(tw),
                                                   "uitingen_3plus": n_u, "uitingen_gemist": gemist,
-                                                  "kort": Counter(r["status"] for r in kr)}
+                                                  "kort": Counter(r["status"] for r in kr), "verzinsels": dict(vz)}
         kort_per[(bron, m, naam, a)] = kr
         for r in kr:
             rijen_csv.append({"bron": bron, "vergadering": m, "variant": naam, **r})
@@ -229,6 +292,9 @@ def analyseer(map_: Path) -> dict:
         c["gemist"] += v["uitingen_gemist"]
         for x, y in v["kort"].items():
             c["k_" + x] += y
+        for x, y in v["verzinsels"].items():
+            c["verzinsel"] += y
+            c["vz_" + x] += y
     for (bron, naam), c in sorted(agg.items()):
         fouten = c["w_sub"] + c["w_del"] + c["w_ins"]
         kort = sum(c[f"k_{s}"] for s in ("herkend", "deels", "anders", "weg"))
@@ -237,7 +303,8 @@ def analyseer(map_: Path) -> dict:
             "vervangen_pct": round(100 * c["w_sub"] / max(c["ref"], 1), 2), "ingevoegd_pct": round(100 * c["w_ins"] / max(c["ref"], 1), 2),
             "woorden_ander": c["t_ander"], "woorden_eigen": c["t_eigen"], "woorden_onbepaald": c["t_onbepaald"],
             "uitingen_3plus": c["uitingen"], "uitingen_gemist": c["gemist"],
-            "kort_totaal": kort, **{f"kort_{s}": c[f"k_{s}"] for s in ("herkend", "deels", "anders", "weg")}}
+            "kort_totaal": kort, **{f"kort_{s}": c[f"k_{s}"] for s in ("herkend", "deels", "anders", "weg")},
+            "verzinsels": c["verzinsel"], "verzinsels_soort": {k[3:]: v for k, v in c.items() if k.startswith("vz_")}}
     # overgangen per korte reactie
     for bron, paren in VERGELIJK.items():
         for x, y in paren:
@@ -260,17 +327,17 @@ def analyseer(map_: Path) -> dict:
                                       "betekenis": f"{r0['betekenis_hyp']}->{r1['betekenis_hyp']}"})
             res["overgangen"][f"{bron}: {x} -> {y}"] = {"tellingen": dict(tel), "per_demping": {k: dict(v) for k, v in tel_demp.items()},
                                                         "voorbeelden": lijst}
-    with open(map_ / "korte_reacties.csv", "w", newline="", encoding="utf-8") as f:
+    with open(map_ / f"korte_reacties_{'bevestigd' if alleen_bevestigd else 'alle'}.csv", "w", newline="", encoding="utf-8") as f:
         if rijen_csv:
             wr = csv.DictWriter(f, fieldnames=list(rijen_csv[0]) + (["gedempt"] if "gedempt" not in rijen_csv[0] else []))
             wr.writeheader()
             for r in rijen_csv:
                 wr.writerow(r)
-    (map_ / "analyse.json").write_text(json.dumps(res, indent=1, ensure_ascii=False, default=dict), encoding="utf-8")
     return res
 
 
 if __name__ == "__main__":
     r = analyseer(Path(sys.argv[1]))
-    for k, v in r["samenvatting"].items():
-        print(k, v)
+    for modus, x in r.items():
+        for k, v in x["samenvatting"].items():
+            print(modus, k, v)

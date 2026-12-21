@@ -84,6 +84,19 @@ De tests zijn synthetisch: geen corpus, geen ASR, geen GPU. Ze controleren:
 Kanttekening: het lekmodel van Trivias is op spraak gebouwd. Op de sinustonen uit de tests zegt de uitkomst niets.
 De echte meting gebeurt pas met spraak: eerst de AMI-ijking (G3), daarna het CGN (G0/G4).
 
+## AMI-meting (G3)
+
+- `ami_meting.py`: ijking (rooster van opstellingen tegen echte AMI-overspraak, grenzen A7–A9 in
+  `grenzen_ami.json`), gekozen simulatie, validatie (weigert zolang een criterium open is).
+- `oorzaken.py`: waarom simulatie en werkelijkheid verschillen (modelwinsten, klankkleur, schommeling).
+- `asr_meting.py` (GPU): dezelfde audio door de echte ASR-keten, per variant en per uitgezette stap.
+- `asr_analyse.py` (lokaal): woordfouten, tekst bij verkeerde spreker, korte reacties, gemiste uitingen,
+  verzinsels; telkens voor alle tekst en voor alleen bevestigde tekst; richting simulatie ↔ echt.
+- `grafieken.py`: figuren voor de rapporten.
+
+Resultaten: `docs/reviews/2026-12-21-ami-ijking-resultaten.md` en
+`docs/reviews/2026-12-21-ami-ronde3-asr-resultaten.md`.
+
 ## Nog niet in G1
 
 - **G0:** CGN-inlezer. Die wacht op het corpus.

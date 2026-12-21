@@ -95,8 +95,9 @@ def rooster(res: dict, uit: Path) -> Path:
         else:
             c = KLEUR["simulatie"] if k.split("|")[3] == "1" else KLEUR["echt"]
             mk = "o" if t["a8_max_ms"] <= 2 else "x"
-        ax.plot([t["a9_gem_pp"]], [t["a7_max_db"]], mk, color=c, markersize=9 if k == kz["gekozen"] else 6,
-                markeredgecolor=TEKST if k == kz["gekozen"] else "white", markeredgewidth=1.5 if k == kz["gekozen"] else 1)
+        rand = TEKST if k == kz["gekozen"] else (c if mk == "x" else "white")
+        ax.plot([t["a9_gem_pp"]], [t["a7_max_db"]], mk, color=c, markersize=9 if k == kz["gekozen"] else 7,
+                markeredgecolor=rand, markeredgewidth=1.5 if k == kz["gekozen"] or mk == "x" else 1)
         if k in (kz["gekozen"], "v2"):
             ax.annotate("gekozen" if k != "v2" else "ronde 2", (t["a9_gem_pp"], t["a7_max_db"]), xytext=(6, 6),
                         textcoords="offset points", fontsize=8, color=TEKST)
@@ -196,7 +197,7 @@ def exact(res: dict, uit: Path) -> Path:
     for i, (var, c) in enumerate(varianten):
         vals = []
         for k, cond, _ in rijen:
-            per = [res["simulatie_gekozen"][m]["exact"][f"{cond}1_{var}"] for m in ms]
+            per = [res["simulatie_gekozen"][m]["exact"][f"{cond}_{var}"] for m in ms]
             if k == "kort":
                 n = sum(v["korte_antwoorden"] for mm in per for v in mm.values())
                 vals.append(100 * sum(v["korte_antwoorden_aangetast"] for mm in per for v in mm.values()) / n if n else np.nan)
@@ -221,6 +222,69 @@ def exact(res: dict, uit: Path) -> Path:
     return _bewaar(fig, uit, "exact_simulatie.png")
 
 
+def asr(an: dict, uit: Path, modus: str = "bevestigd") -> list:
+    """Grafieken bij de ASR-meting: samenstelling woordfouten, uitkomst korte reacties, woorden bij de verkeerde
+    spreker, en of de simulatie de richting van verschillen tussen varianten voorspelt."""
+    sv = an[modus]["samenvatting"]
+    hoofd = [("echt/H-L2", "headset\nkaal"), ("echt/H-L3-geen", "headset\nVervers"), ("echt/H-L3", "headset\n+ anti-lek"),
+             ("echt/D-L2", "dasspeld\nkaal"), ("echt/D-L3-geen", "dasspeld\nVervers"), ("echt/D-L3", "dasspeld\n+ anti-lek")]
+    hoofd = [(k, l) for k, l in hoofd if k in sv]
+    paden = []
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(12, 4.0))
+    x = np.arange(len(hoofd))
+    onder = np.zeros(len(hoofd))
+    for naam, sleutel, c in (("weggevallen", "weggevallen_pct", KLEUR["echt"]), ("vervangen", "vervangen_pct", KLEUR["headset"]),
+                             ("ingevoegd", "ingevoegd_pct", KLEUR["simulatie"])):
+        y = np.array([sv[k][sleutel] for k, _ in hoofd])
+        a1.bar(x, y, 0.6, bottom=onder, color=c, label=naam, edgecolor="white", linewidth=1.5)
+        onder += y
+    for xi, yi in zip(x, onder):
+        a1.text(xi, yi + 2, f"{yi:.0f}%", ha="center", fontsize=8, color=TEKST)
+    a1.set_xticks(x, [l for _, l in hoofd], fontsize=7)
+    a1.set_ylabel("% van de eigen woorden")
+    a1.set_title("Woordfouten t.o.v. de eigen spreker", loc="left", fontsize=10)
+    a1.legend(frameon=False, fontsize=8)
+    onder = np.zeros(len(hoofd))
+    for naam, c in (("herkend", KLEUR["headset"]), ("deels", KLEUR["geel"]), ("anders", KLEUR["simulatie"]), ("weg", KLEUR["echt"])):
+        y = np.array([100 * sv[k][f"kort_{naam}"] / max(sv[k]["kort_totaal"], 1) for k, _ in hoofd])
+        a2.bar(x, y, 0.6, bottom=onder, color=c, label=naam, edgecolor="white", linewidth=1.5)
+        onder += y
+    a2.set_xticks(x, [l for _, l in hoofd], fontsize=7)
+    a2.set_ylabel("% van de korte reacties (≤ 2 woorden)")
+    a2.set_title("Korte reacties: wat blijft er over", loc="left", fontsize=10)
+    a2.legend(frameon=False, fontsize=8, ncol=4, loc="lower left", bbox_to_anchor=(0, 1.06))
+    for ax in (a1, a2):
+        _stijl(ax)
+    fig.text(0.01, 0.01, f"Echte AMI-spraak, 4 vergaderingen, 16 sprekers. Tekst: {'alleen bevestigd (vinkje)' if modus == 'bevestigd' else 'alles'}. "
+             "Ingevoegd = vooral tekst van andere sprekers (overspraak) en verzinsels.", fontsize=8, color=TEKST2)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    paden.append(_bewaar(fig, uit, f"asr_echt_{modus}.png"))
+    # richting: verschil t.o.v. 'geen anti-lek', echt tegen simulatie
+    maten = [("wer", "WER (punt)"), ("weggevallen_pct", "eigen woorden weg (punt)"), ("woorden_ander", "woorden andere spreker"),
+             ("kort_herkend", "korte reacties herkend"), ("verzinsels", "verzinsels")]
+    var = [("huidig", "D-L3", "L1"), ("meer paren", "D-L3-streng", "L1-streng"), ("ruimer", "D-L3-mild", "L1-mild")]
+    if all(f"sim/{s_}" in sv for _, _, s_ in var) and "sim/L0" in sv:
+        fig, axes = plt.subplots(1, len(maten), figsize=(13, 3.2))
+        for ax, (m_, label) in zip(axes, maten):
+            for k, (vn, e_, s_) in enumerate(var):
+                de = sv[f"echt/{e_}"][m_] - sv["echt/D-L3-geen"][m_]
+                ds = sv[f"sim/{s_}"][m_] - sv["sim/L0"][m_]
+                ax.bar([k - 0.18], [de], 0.34, color=KLEUR["echt"], edgecolor="white")
+                ax.bar([k + 0.18], [ds], 0.34, color=KLEUR["simulatie"], edgecolor="white")
+            ax.axhline(0, color=TEKST2, linewidth=0.8)
+            ax.set_xticks(range(len(var)), [v[0] for v in var], fontsize=7)
+            ax.set_title(label, loc="left", fontsize=9)
+            _stijl(ax)
+        from matplotlib.patches import Patch
+        fig.legend(handles=[Patch(color=KLEUR["echt"], label="echt (dasspeld)"), Patch(color=KLEUR["simulatie"], label="simulatie")],
+                   frameon=False, fontsize=8, ncol=2, loc="upper right")
+        fig.text(0.01, 0.01, "Verschil met dezelfde opname zonder anti-lek. Huidig = Trivias-instelling; meer paren = paren tot −4 dB "
+                 "(strikter per moment); ruimer = ruimere tolerantie. Zelfde kant van 0 = richting goed voorspeld.", fontsize=7.5, color=TEKST2)
+        fig.tight_layout(rect=(0, 0.06, 1, 0.92))
+        paden.append(_bewaar(fig, uit, f"asr_richting_{modus}.png"))
+    return paden
+
+
 def alles(res_pad: Path) -> list:
     res = json.loads(Path(res_pad).read_text(encoding="utf-8"))
     uit = Path(res_pad).parent
@@ -231,4 +295,9 @@ def alles(res_pad: Path) -> list:
 
 
 if __name__ == "__main__":
-    print(alles(Path(sys.argv[1])))
+    pad = Path(sys.argv[1])
+    if pad.name == "analyse.json":
+        an = json.loads(pad.read_text(encoding="utf-8"))
+        print(asr(an, pad.parent, "bevestigd") + asr(an, pad.parent, "alle"))
+    else:
+        print(alles(pad))
