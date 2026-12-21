@@ -28,7 +28,7 @@ from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
 from whisperlivekit import supported_languages
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
-from whisperlivekit.leak_model import leak_masks
+from whisperlivekit.leak_model import beschrijving as leak_model_beschrijving, leak_masks
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
@@ -686,6 +686,7 @@ def rebuild_channel_transcript(
     session_id: str, channel_id: str, wav_path: Path, engine: TranscriptionEngine,
     audio_f32: Optional[np.ndarray] = None,
     gate_mask: Optional[np.ndarray] = None,
+    anti_leak: Optional[dict] = None,
 ) -> list[dict]:
     """"Ververs Transcriptie": herbouw het transcript van één kanaal helemaal
     opnieuw, rechtstreeks vanaf de opgenomen WAV -- los van elke incrementele
@@ -699,6 +700,9 @@ def rebuild_channel_transcript(
     alle kanalen van de sessie al vooraf voor leak_masks()
     en geeft ze hier door om een dubbele disk-read + conversie te vermijden).
     None -> laad zelf via _load_wav_f32(wav_path) (single-channel pad, ongewijzigd).
+
+    anti_leak: herkomst van de anti-lekstap (welk lekmodel, welke versie en instellingen, of
+    waarom het niet is toegepast); komt ongewijzigd in de provenance van dit kanaal.
 
     gate_mask: optionele boolean keep-mask van leak_masks()
     (cross-kanaal akoestisch-lek-onderdrukking), zelfde lengte als audio_f32.
@@ -824,6 +828,8 @@ def rebuild_channel_transcript(
         "wav": wav_path.name,
         "anti_leak_suppressed_pct": (round(100.0 * float((~gate_mask).mean()), 1)
                                      if gate_mask is not None and len(gate_mask) else 0.0),
+        # ADR-001 invariant 6: welk lekmodel, welke versie en instellingen, of waarom niet toegepast
+        "anti_leak": anti_leak or {"toegepast": False, "reden": "niet aangeroepen"},
         "segments": sum(1 for e in entries if not str(e.get("id", "")).startswith("gap_")),
         "accepted": n_accepted,
         # waarop geknipt is (tijdlijn): verandert dit later, dan is dit transcript verouderd
@@ -1577,6 +1583,7 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
     # nagebootste kamer (tests/e2e/room_test.py) 24-199 extra woorden per kanaal door.
     audio_by_channel: Dict[str, np.ndarray] = {}
     gate_masks: Dict[str, np.ndarray] = {}
+    anti_leak_reden: Optional[str] = None  # waarom het lekmodel niet is toegepast
     for channel_id, wav_file in wav_files.items():
         try:
             audio_by_channel[channel_id] = await asyncio.to_thread(_load_wav_f32, wav_file)
@@ -1601,6 +1608,18 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
                 f"ga verder zonder onderdrukking: {e}"
             )
             gate_masks = {}
+            anti_leak_reden = f"mislukt ({type(e).__name__}), niets gedempt"
+    elif len(wav_files) > 1:
+        anti_leak_reden = "niet alle kanalen te laden, niets gedempt"
+    else:
+        anti_leak_reden = "één kanaal, niets gedempt"
+
+    def _anti_leak(channel_id: str) -> dict:
+        if anti_leak_reden:
+            return {"toegepast": False, "reden": anti_leak_reden}
+        m = gate_masks.get(channel_id)
+        return {**leak_model_beschrijving(), "toegepast": True,
+                "gedempt": bool(m is not None and len(m) and not m.all())}
 
     # Sequentieel (niet parallel): batch_asr deelt één GPU-model-instance, en de
     # incrementele batch-worker verwerkt zijn jobs ook al sequentieel vanuit een
@@ -1612,7 +1631,7 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
         try:
             entries, prov = await asyncio.to_thread(
                 rebuild_channel_transcript, session_id, channel_id, wav_file, transcription_engine,
-                audio_by_channel.get(channel_id), gate_masks.get(channel_id),
+                audio_by_channel.get(channel_id), gate_masks.get(channel_id), _anti_leak(channel_id),
             )
         except Exception as e:
             logger.warning(f"[REFRESH] channel={channel_id} mislukt: {e}")

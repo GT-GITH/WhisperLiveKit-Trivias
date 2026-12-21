@@ -99,6 +99,22 @@ def test_ongelijke_lengte_leeg_en_invoer_ongewijzigd():
     assert L.leak_masks({}) == {}
 
 
+def test_beschrijving_herleidbaar():
+    """Provenance (ADR-001 invariant 6): naam, versie en de instellingen die het masker maakten."""
+    import hashlib
+    import json
+    b = L.beschrijving()
+    assert b["model"] == "leak_model" and len(b["versie"]) == 16, b
+    assert b["instellingen"]["MAX_GAIN_DB"] == -7.0 and b["instellingen"]["TOLERANCE_DB"] == 4.0, b
+    assert b["instellingen"]["BAND_TOLERANCE_DB"] == 7.0 and set(b["instellingen"]) == set(L.INSTELLINGEN), b
+    json.dumps(b)  # past in meta.json
+    bron = Path(L.__file__).read_bytes()
+    lf = bron.replace(b"\r\n", b"\n")   # zelfde versie op Windows (CRLF) en Linux (LF)
+    assert b["versie"] == hashlib.sha256(lf).hexdigest()[:16]
+    assert L.beschrijving() == b   # deterministisch
+    print("OK   test_beschrijving_herleidbaar")
+
+
 if __name__ == "__main__":
     bad = 0
     tests = [(n, f) for n, f in list(globals().items()) if n.startswith("test_")]

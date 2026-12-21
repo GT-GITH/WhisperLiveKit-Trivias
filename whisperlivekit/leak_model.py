@@ -10,7 +10,9 @@ Alles in dB op een raster van HOP_MS. Puur numpy/scipy, wijzigt nooit de invoer.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+from pathlib import Path
 from typing import Dict, Tuple
 
 import numpy as np
@@ -34,6 +36,20 @@ MIN_BANDS = 1
 BLOCK_S, CONTEXT_S = 600, 10  # zie leak_masks()
 OPEN_MS, MARGIN_MS = 80, 200  # kortste eigen spraak; marge eromheen
 BRIDGE_MS = 600           # kortere gaten tussen eigen spraak blijven open: geen gaten in een zin
+
+
+INSTELLINGEN = ("HOP_MS", "MAX_LAG_S", "MIN_PROMINENCE", "TOLERANCE_DB", "DECAY_DB_PER_S", "MAX_GAIN_DB",
+                "MIN_EVIDENCE_S", "FLOOR_DB", "BAND_EDGES_HZ", "BAND_TOLERANCE_DB", "MIN_BANDS", "BLOCK_S",
+                "CONTEXT_S", "OPEN_MS", "MARGIN_MS", "BRIDGE_MS")
+
+
+def beschrijving() -> dict:
+    """Welk lekmodel met welke instellingen een masker maakte (ADR-001, invariant 6): naam, versie
+    (sha256 van deze broncode, regeleinden genormaliseerd, eerste 16 tekens) en de instellingen."""
+    bron = Path(__file__).read_bytes().replace(b"\r\n", b"\n")
+    g = globals()
+    return {"model": "leak_model", "versie": hashlib.sha256(bron).hexdigest()[:16],
+            "instellingen": {k: list(g[k]) if isinstance(g[k], tuple) else g[k] for k in INSTELLINGEN}}
 
 
 def level_db(audio: np.ndarray, sr: int = 16000) -> np.ndarray:

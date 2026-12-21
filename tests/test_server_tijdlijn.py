@@ -299,9 +299,64 @@ def test_serverherstart_hervat_vanaf_schijf():
     print("OK   test_serverherstart_hervat_vanaf_schijf")
 
 
+def _schrijf_wav(pad, x):
+    with wave.open(str(pad), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+
+
+def test_ververs_herkomst_lekmodel():
+    """Provenance per kanaal: welk lekmodel (naam, versie, instellingen) of waarom niet toegepast.
+    Alleen vastleggen: de transcriptieketen krijgt exact dezelfde audio en hetzelfde masker."""
+    import whisperlivekit.leak_model as LM
+    gezien = {}
+    echt_rebuild, echt_engine, echt_masks = S.rebuild_channel_transcript, S.transcription_engine, S.leak_masks
+
+    def nep_rebuild(sid, ch, wav, eng, audio=None, mask=None, anti_leak=None):
+        gezien[ch] = anti_leak
+        return [], {"segments": 1, "anti_leak": anti_leak}
+
+    class E:
+        batch_asr = object()
+
+    S.rebuild_channel_transcript, S.transcription_engine = nep_rebuild, E()
+    try:
+        rng = np.random.default_rng(1)
+        sid1, sid2 = str(uuid.uuid4()), str(uuid.uuid4())
+        _schrijf_wav(REC / f"session_{sid1}_employee_20261221T100000Z.wav", rng.standard_normal(32000) * 0.01)
+        for ch in ("employee", "interpreter"):
+            _schrijf_wav(REC / f"session_{sid2}_{ch}_20261221T100000Z.wav", rng.standard_normal(32000) * 0.01)
+        asyncio.run(S._run_refresh_inner(sid1))
+        assert gezien["employee"] == {"toegepast": False, "reden": "één kanaal, niets gedempt"}, gezien
+        gezien.clear()
+        asyncio.run(S._run_refresh_inner(sid2))
+        for ch in ("employee", "interpreter"):
+            a = gezien[ch]
+            assert a["toegepast"] is True and a["model"] == "leak_model", a
+            assert a["versie"] == LM.beschrijving()["versie"] and a["instellingen"]["MAX_GAIN_DB"] == -7.0, a
+            assert isinstance(a["gedempt"], bool), a
+        gezien.clear()
+
+        def kapot(*_a, **_k):
+            raise RuntimeError("test")
+        S.leak_masks = kapot
+        asyncio.run(S._run_refresh_inner(sid2))
+        assert gezien["employee"] == {"toegepast": False, "reden": "mislukt (RuntimeError), niets gedempt"}, gezien
+    finally:
+        S.rebuild_channel_transcript, S.transcription_engine, S.leak_masks = echt_rebuild, echt_engine, echt_masks
+    # zonder aanroeper (los gebruik) staat er expliciet dat het lekmodel niet is aangeroepen
+    _e, prov = S.rebuild_channel_transcript(SID, "employee", REC / f"session_{SID}_employee_20261221T100000Z.wav",
+                                            NepEngine())
+    assert prov["anti_leak"] == {"toegepast": False, "reden": "niet aangeroepen"}, prov
+    print("OK   test_ververs_herkomst_lekmodel")
+
+
 if __name__ == "__main__":
     test_weigert_zonder_reeks()
     print("OK   test_weigert_zonder_reeks")
     test_opname_storing_en_nieuwe_reeks()
     test_ververs_knipt_op_naden()
     test_serverherstart_hervat_vanaf_schijf()
+    test_ververs_herkomst_lekmodel()

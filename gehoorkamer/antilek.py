@@ -50,7 +50,7 @@ class TriviasLekmodel:
     def __init__(self, pad: Path = ROOT / "whisperlivekit" / "leak_model.py", instellingen: Dict[str, float] = None):
         self.pad = Path(pad)
         self.instellingen = dict(instellingen or {})
-        self.versie = hashlib.sha256(self.pad.read_bytes()).hexdigest()[:16]
+        self.versie = hashlib.sha256(self.pad.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:16]
         spec = importlib.util.spec_from_file_location("_trivias_leak_model_meting", self.pad)
         self._mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self._mod)
