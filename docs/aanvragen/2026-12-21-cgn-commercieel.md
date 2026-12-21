@@ -1,4 +1,8 @@
-# Concept: aanvraag commerciële licentie CGN (en vraag over JASMIN) — NIET VERSTUURD
+# Aanvraag commerciële licentie CGN (en vraag over JASMIN)
+
+**Stand 21-12-2026:** licentie namens Trivias Consultancy B.V. ingevuld, ondertekend en door de user naar het INT
+verstuurd. Wachten op de downloadlink. (Of de begeleidende e-mail met de vragen hieronder is meegestuurd, staat
+hier niet vast.)
 
 Voor: Instituut voor de Nederlandse Taal (INT), servicedesk Taalmaterialen.
 Door: Trivias Consultancy B.V. Beoordelen en ondertekenen: de directie zelf.

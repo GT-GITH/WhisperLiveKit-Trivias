@@ -167,7 +167,7 @@ productbeslissing voor jou. De andere betaalde bronnen (LDC, Appen, Nexdata) sta
 
 | # | Stap | Wie | Wat ervoor nodig is |
 |---|---|---|---|
-| 1 | INT-account aanmaken, `BP_CGN_C.zip` downloaden, licentie lezen met de checklist, e-mail versturen | jij | `docs/aanvragen/2026-12-21-cgn-commercieel.md` |
+| 1 | ~~INT-account aanmaken, `BP_CGN_C.zip` downloaden, licentie lezen, versturen~~ **gedaan 21-12-2026: ondertekend en verstuurd, wacht op downloadlink** | jij | `docs/aanvragen/2026-12-21-cgn-commercieel.md` |
 | 2 | Besluiten of de vragen aan SpeechData.ai verstuurd worden | jij | `docs/aanvragen/2026-12-21-speechdata-ai.md` |
 | 3 | Open sets klaarzetten (ik bouw de selecties, de download doe ik op de pod): FLEURS nl + tr (test-split, ±1 GB), Common Voice tr (een deel van ±2.000 clips, ±150 MB), ISSAI TSC test-split; samen ±3–4 u audio | ik, na jouw akkoord op de downloads | — |
 | 4 | Eerste meting op één GPU-pod: L1–L3 + "zonder" + "trap" op de open sets, large-v3 | ik, na een kort plan met kosten en jouw akkoord | schatting: ±1 u L40S/4090 ≈ $1–2 |

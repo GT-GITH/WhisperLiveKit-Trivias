@@ -212,6 +212,39 @@ half-synthetisch gemarkeerd zijn; dat is jouw keuze.
 Je API-sleutel voor Mozilla geef je op de pod zelf op als omgevingsvariabele. Ik zet hem niet in een bestand of in
 git.
 
+## 5a. CGN (stand 21-12-2026: licentie ondertekend en verstuurd, wacht op downloadlink)
+
+Het CGN is de eerste bron met **lange, natuurlijke Nederlandse spraak**: interviews, gesprekken en
+telefoongesprekken. Daarop worden spraakdetectie, segmentering en dekking pas echt gemeten. Daarom komt het als
+tweede meting direct na de open sets, of eerder als de link er eerder is.
+
+Zodra de link er is:
+
+1. **Voorwaarden eerst.** Ik lees de ondertekende licentie na op:
+   - verwerking op RunPod (Secure Cloud, EU-RO-1);
+   - opslag van id's en hashes in de private GitHub-repository;
+   - het publiceren van totaalcijfers.
+
+   Staat er iets onduidelijks, dan blijft het CGN op de laptop en vraag ik het INT eerst om uitleg.
+2. **Download naar een eigen map buiten git** (`<datamap>/_bron/cgn/`), met herkomst en hashes. Het volledige
+   corpus is groot (±96 GB in de niet-commerciële variant), dus ik haal alleen de benodigde componenten op. De
+   lijst daarvan stel ik op na het lezen van de documentatie bij de levering.
+3. **Adapter nakijken op de echte bestanden:**
+   - TextGrid-formaat en tekencodering;
+   - de codes `*x`, `ggg` en `xxx`;
+   - overlap;
+   - de indeling in componenten (welke letter spontaan of voorgelezen is: nu een aanname);
+   - Vlaams en Nederlands gescheiden.
+
+   Daarna `controleer_set` met een steekproef voor jou.
+4. **Selectie:** ±10 u dev en ±3 u blind, per component en soort gescheiden; geen spreker in beide.
+   Overlappende spraak wordt niet gescoord.
+5. **Meting:** zelfde opzet als §5 (alleen dev; 15 doorgangen). Een nieuw kort plan met kosten volgt dan; bij
+   ±10 u dev schat ik nu ±$10–15.
+
+CGN-audio is één gemengd kanaal per opname. Het lekmodel (overspraak) is er dus niet mee te meten; daarvoor
+blijven opnames met één microfoon per spreker nodig.
+
 ## 6. Kosten en tijd
 
 | Post | Schatting |
