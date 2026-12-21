@@ -189,16 +189,17 @@ def laad_maskers(pad: Path) -> Dict[str, np.ndarray]:
     return {k: np.unpackbits(d[k])[: int(d[f"_n_{k}"][0])].astype(bool) for k in d.files if not k.startswith("_n_")}
 
 
-def echte_maskers(m: str, uit: Path) -> Dict[str, Dict[str, Dict[str, np.ndarray]]]:
+def echte_maskers(m: str, uit: Path, varianten=("trivias", "streng", "mild"),
+                  map_naam: str = "echt") -> Dict[str, Dict[str, Dict[str, np.ndarray]]]:
     """{soort: {variant: {agent: masker}}} op de echte dasspelden en headsets; bewaard in uit/echt/<m>/ (laden als
     ze er al zijn). Ook de invoer voor de ASR-meting op echte spraak."""
-    map_ = uit / "echt" / m
+    map_ = uit / map_naam / m
     map_.mkdir(parents=True, exist_ok=True)
     lap, hs, _, _ = _bron(m)
     res = {}
     for soort, audio in (("Lapel", lap), ("Headset", hs)):
         res[soort] = {}
-        for v in ("trivias", "streng", "mild"):
+        for v in varianten:
             p = map_ / f"masker_{soort}_{v}.npz"
             if not p.exists():
                 np.savez_compressed(p, **_pakken(VARIANTEN[v]().maskers(audio, ami.SR)))
@@ -210,6 +211,29 @@ def _maskers_los(a):
     m, uit = a
     echte_maskers(m, Path(uit))
     return m
+
+
+VALIDATIE_VARIANTEN = ("trivias", "streng", "grens")
+
+
+def _maskers_val_los(a):
+    """Productverbetering 1: maskers op de validatievergaderingen + de lekwinsten die het huidige model schat
+    (voor G2b: welke kanalen een paar tussen -7 en -4 dB ontvangen)."""
+    m, uit = a
+    echte_maskers(m, Path(uit), VALIDATIE_VARIANTEN, "validatie")
+    p = Path(uit) / "validatie" / m / "lekwinsten.json"
+    if not p.exists():
+        lap, hs, _, _ = _bron(m)
+        p.write_text(json.dumps({s: oorzaken.modelwinsten(TriviasLekmodel(), a_) for s, a_ in
+                                 (("Lapel", lap), ("Headset", hs))}, indent=1), encoding="utf-8")
+    return m
+
+
+def maskers_validatie_draai(uit: Path) -> None:
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=len(ami.VALIDATIE)) as ex:
+        for m in ex.map(_maskers_val_los, [(m, str(uit)) for m in ami.VALIDATIE]):
+            print("maskers validatie klaar", m, flush=True)
 
 
 def maskers_echt_draai(uit: Path) -> None:
@@ -444,7 +468,7 @@ def validatie_draai(uit: Path, werkers: int = 4) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("stap", choices=["maskers", "ijking", "validatie"])
+    ap.add_argument("stap", choices=["maskers", "maskers-validatie", "ijking", "validatie"])
     ap.add_argument("--uit", default=None)
     ap.add_argument("--werkers", type=int, default=8)
     a = ap.parse_args()
@@ -452,6 +476,8 @@ def main():
     uit = Path(a.uit) if a.uit else ami.bronmap().parent / "ami_resultaten" / f"{a.stap}_{stempel}"
     if a.stap == "maskers":
         maskers_echt_draai(uit)
+    elif a.stap == "maskers-validatie":
+        maskers_validatie_draai(uit)
     elif a.stap == "ijking":
         ijking_draai(uit, a.werkers)
     else:

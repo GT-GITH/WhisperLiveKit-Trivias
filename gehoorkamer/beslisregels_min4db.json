@@ -1,0 +1,21 @@
+{
+ "versie": 1,
+ "doel": "Productverbetering 1: anti-lekvariant -4 dB (MAX_GAIN_DB -4, TOLERANCE_DB 2) tegenover de huidige instelling (MAX_GAIN_DB -7, TOLERANCE_DB 4), met de volledige ASR-keten (Ververs-pad) op onafhankelijke echte opnames.",
+ "opnames": "AMI-validatievergaderingen ES2006a, ES2007a, IS1006a, IS1007a, volledige lengte (lukt de download niet: de eerste 10 minuten). Nooit gebruikt voor een keuze in anti-lek of ASR-keten.",
+ "armen": {"geen": "zonder anti-lek", "huidig": "trivias (-7 / 4)", "variant": "streng (-4 / 2)", "alleen_grens": "grens (-4 / 4), optioneel, informatief"},
+ "primair": "dasspeld (Lapel); headset ter informatie",
+ "leeswijzen": "elk criterium geldt in beide leeswijzen: in transcript (alle tekst) en met vinkje (alleen bevestigd)",
+ "criteria": {
+  "G1": {"omschrijving": "woorden van een andere spreker, variant t.o.v. huidig", "grens": "minstens 50 % minder"},
+  "G2a": {"omschrijving": "eigen woorden weg (procentpunt), variant - huidig", "grens": "hoogstens +1,0"},
+  "G2b": {"omschrijving": "eigen woorden weg (procentpunt), variant - huidig, alleen op kanalen die een paar ontvangen met geschatte lekwinst tussen -7 en -4 dB (volgens het huidige lekmodel)", "grens": "hoogstens +2,0"},
+  "G3": {"omschrijving": "gemiste uitingen (>= 3 woorden), variant t.o.v. huidig", "grens": "hoogstens +10 % (relatief)"},
+  "G4a": {"omschrijving": "ja/nee-reacties: aantal goed -> fout verstaan (huidig -> variant)", "grens": "niet meer dan fout -> goed"},
+  "G4b": {"omschrijving": "goed verstane ja/nee (huidig) die in de variant weg is terwijl de reactie zelf > 90 % gedempt is", "grens": "0; elk geval met audiofragment aan de opdrachtgever voorgelegd, die oordeelt"},
+  "G5": {"omschrijving": "WER, variant t.o.v. huidig", "grens": "niet hoger"}
+ },
+ "secundair": "vinkjes, verzinsels, rekentijd en hardware: alleen rapporteren",
+ "oordeel": "go als G1-G5 alle gehaald zijn (G4b: na oordeel opdrachtgever over voorgelegde gevallen); anders no-go of nader overleg",
+ "goedgekeurd_door": "opdrachtgever (akkoord G1-G5 en meting in chat 21-12-2026)",
+ "goedgekeurd_op": "2026-12-21"
+}

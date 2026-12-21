@@ -52,6 +52,20 @@ def taken_echt() -> List[dict]:
     return t
 
 
+def taken_validatie() -> List[dict]:
+    """Productverbetering 1 (docs/reviews/2026-12-21-voorstel-antilek-min4db.md): Ververs-pad op de onafhankelijke
+    validatievergaderingen, zonder anti-lek, huidig, variant (-4/2) en alleen de grens (-4/4); dasspeld en headset."""
+    t = []
+    for m in ami.VALIDATIE:
+        for a in sorted(ami.sprekers(m)):
+            for x, soort in (("D", "Lapel"), ("H", "Headset")):
+                for naam, var in ((f"{x}-L3-geen", None), (f"{x}-L3", "trivias"), (f"{x}-L3-streng", "streng"),
+                                  (f"{x}-L3-grens", "grens")):
+                    t.append({"bron": "validatie", "m": m, "kanaal": a, "naam": naam, "soort": soort, "laag": 3,
+                              "uit": [], "variant": var})
+    return t
+
+
 def taken_sim() -> List[dict]:
     t = []
     for m in ami.IJKING:
@@ -65,9 +79,9 @@ def taken_sim() -> List[dict]:
 
 def _audio_en_masker(taak: dict, uit: Path):
     m, a = taak["m"], taak["kanaal"]
-    if taak["bron"] == "echt":
+    if taak["bron"] in ("echt", "validatie"):
         x = ami.lees(ami.bronmap() / "audio" / m / f"{m}.{taak['soort']}-{ami.sprekers(m)[a].kanaal}.wav")
-        mp = uit / "echt" / m / f"masker_{taak['soort']}_{taak['variant']}.npz"
+        mp = uit / taak["bron"] / m / f"masker_{taak['soort']}_{taak['variant']}.npz"
         sleutel = a
     else:
         x = ami.lees(uit / "sim" / m / taak["soort"] / f"mic_{a}.wav")
@@ -116,7 +130,7 @@ def transcribeer(asr, audio: np.ndarray, laag: int, uit=(), masker: Optional[np.
 
 
 def draai(soort: str, uit: Path, deel: int = 0, delen: int = 1) -> None:
-    taken = taken_echt() if soort == "echt" else taken_sim()
+    taken = {"echt": taken_echt, "sim": taken_sim, "validatie": taken_validatie}[soort]()
     asr = L.maak_asr(MODEL, TAAL)
     for i, t in enumerate(taken):
         if i % delen != deel:
@@ -139,7 +153,7 @@ def draai(soort: str, uit: Path, deel: int = 0, delen: int = 1) -> None:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("soort", choices=["echt", "sim"])
+    ap.add_argument("soort", choices=["echt", "sim", "validatie"])
     ap.add_argument("--uit", required=True)
     ap.add_argument("--deel", type=int, default=0)
     ap.add_argument("--delen", type=int, default=1)

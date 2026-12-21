@@ -39,9 +39,12 @@ JA = {"yeah", "yes", "yep", "yup", "okay", "ok", "right", "sure", "mm-hmm", "mmh
 NEE = {"no", "nope", "not", "nah", "never"}
 VERGELIJK = {"echt": [("D-L3-geen", "D-L3"), ("D-L2", "D-L3-geen"), ("H-L3-geen", "H-L3"), ("D-L3-geen", "D-L3-streng"),
                       ("D-L3-geen", "D-L3-mild")],
-             "sim": [("O", "O1"), ("L0", "L1"), ("O", "L0"), ("L0", "L1-streng"), ("L0", "L1-mild")]}
+             "sim": [("O", "O1"), ("L0", "L1"), ("O", "L0"), ("L0", "L1-streng"), ("L0", "L1-mild")],
+             "validatie": [("D-L3", "D-L3-streng"), ("D-L3", "D-L3-grens"), ("D-L3-geen", "D-L3"), ("D-L3-geen", "D-L3-streng"),
+                           ("H-L3", "H-L3-streng"), ("H-L3", "H-L3-grens"), ("H-L3-geen", "H-L3")]}
 MASKER_VAN = {"D-L3": "trivias", "D-L3-streng": "streng", "D-L3-mild": "mild", "H-L3": "trivias",
-              "O1": "trivias", "L1": "trivias", "L1-streng": "streng", "L1-mild": "mild"}
+              "O1": "trivias", "L1": "trivias", "L1-streng": "streng", "L1-mild": "mild",
+              "D-L3-grens": "grens", "H-L3-streng": "streng", "H-L3-grens": "grens"}
 
 
 def tokens(woorden: List[Tuple[float, float, str]]) -> List[Tuple[float, float, str]]:
@@ -254,19 +257,19 @@ def analyseer_modus(map_: Path, alleen_bevestigd: bool) -> dict:
     for pad in sorted((map_ / "hyp").glob("*/*/*/*.json")):
         bron, m, naam, a = pad.parts[-4], pad.parts[-3], pad.parts[-2], pad.stem
         if (bron, m) not in waarheden:
-            waarheden[(bron, m)] = waarheid_echt(m) if bron == "echt" else waarheid_sim(map_ / "sim" / m)
+            waarheden[(bron, m)] = waarheid_sim(map_ / "sim" / m) if bron == "sim" else waarheid_echt(m)
         w = waarheden[(bron, m)]
         hyp = w.buiten_zones(hyp_tokens(pad, alleen_bevestigd))
         ref = w.buiten_zones(w.ref[a])
         mk = None
         if naam in MASKER_VAN:
-            soort = ("Headset" if naam.startswith("H") else "Lapel") if bron == "echt" else ("O" if naam.startswith("O") else "L")
+            soort = ("O" if naam.startswith("O") else "L") if bron == "sim" else ("Headset" if naam.startswith("H") else "Lapel")
             sleutel = (bron, m, soort, MASKER_VAN[naam])
             if sleutel not in maskers:
                 p = map_ / bron / m / f"masker_{soort}_{MASKER_VAN[naam]}.npz"
                 maskers[sleutel] = laad_maskers(p) if p.exists() else None
             mm = maskers[sleutel]
-            mk = None if mm is None else mm[a if bron == "echt" else f"mic_{a}"]
+            mk = None if mm is None else mm[f"mic_{a}" if bron == "sim" else a]
         wf = woordfouten(ref, hyp)
         tw = toewijzing(a, {b: w.buiten_zones(v) for b, v in w.ref.items()}, hyp)
         kr = korte_reacties(a, w, hyp, mk)

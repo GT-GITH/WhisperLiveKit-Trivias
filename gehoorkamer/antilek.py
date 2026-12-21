@@ -77,4 +77,5 @@ VARIANTEN = {
     "trivias": lambda: TriviasLekmodel(),
     "streng": lambda: TriviasLekmodel(instellingen={"MAX_GAIN_DB": -4.0, "TOLERANCE_DB": 2.0}),
     "mild": lambda: TriviasLekmodel(instellingen={"TOLERANCE_DB": 7.0, "BAND_TOLERANCE_DB": 10.0}),
+    "grens": lambda: TriviasLekmodel(instellingen={"MAX_GAIN_DB": -4.0}),     # productverbetering 1: alleen de grens
 }
