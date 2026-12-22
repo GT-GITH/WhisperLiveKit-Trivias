@@ -1,0 +1,602 @@
+{
+ "meta": {
+  "ernstig": 41,
+  "gehoor": 236,
+  "controle": 40,
+  "turks_beluisterd_uitingen": 15,
+  "turks_beluisterd_ernstig": 14
+ },
+ "regels": {
+  "1 alles automatisch": {
+   "claude-r1": {
+    "voorstellen_auto": 60,
+    "voorstellen_juist_script": 59,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 38,
+    "hersteld_niet_beluisterd": 25,
+    "hersteld_audio_voorstel": 7,
+    "hersteld_audio_herkend": 6,
+    "toegepast_tegen_audio": 8,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 3,
+    "controle_gewijzigd": 5,
+    "correct_ten_onrechte_veranderd": 6
+   },
+   "claude-r2": {
+    "voorstellen_auto": 59,
+    "voorstellen_juist_script": 58,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 37,
+    "hersteld_niet_beluisterd": 24,
+    "hersteld_audio_voorstel": 7,
+    "hersteld_audio_herkend": 5,
+    "toegepast_tegen_audio": 6,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_onbekend": 1,
+    "ernstig_blijft": 4,
+    "controle_gewijzigd": 8,
+    "correct_ten_onrechte_veranderd": 9
+   },
+   "claude-r3": {
+    "voorstellen_auto": 58,
+    "voorstellen_juist_script": 55,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 36,
+    "hersteld_niet_beluisterd": 23,
+    "hersteld_audio_voorstel": 7,
+    "hersteld_audio_herkend": 6,
+    "toegepast_tegen_audio": 7,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 5,
+    "controle_gewijzigd": 8,
+    "correct_ten_onrechte_veranderd": 9
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 61,
+    "voorstellen_juist_script": 48,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 30,
+    "hersteld_niet_beluisterd": 21,
+    "hersteld_audio_herkend": 5,
+    "toegepast_tegen_audio": 6,
+    "correcte_uiting_onnodig_gewijzigd": 6,
+    "hersteld_audio_voorstel": 3,
+    "hersteld_audio_onbekend": 1,
+    "ernstig_blijft": 11,
+    "controle_gewijzigd": 2,
+    "correct_ten_onrechte_veranderd": 8
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 59,
+    "voorstellen_juist_script": 46,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 27,
+    "hersteld_niet_beluisterd": 18,
+    "hersteld_audio_herkend": 4,
+    "toegepast_tegen_audio": 6,
+    "correcte_uiting_onnodig_gewijzigd": 6,
+    "hersteld_audio_voorstel": 4,
+    "hersteld_audio_onbekend": 1,
+    "ernstig_blijft": 14,
+    "controle_gewijzigd": 3,
+    "correct_ten_onrechte_veranderd": 9
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 55,
+    "voorstellen_juist_script": 44,
+    "nieuwe_betekenisfout": 2,
+    "ernstig_hersteld": 28,
+    "hersteld_niet_beluisterd": 19,
+    "hersteld_audio_herkend": 5,
+    "toegepast_tegen_audio": 6,
+    "hersteld_audio_voorstel": 4,
+    "correcte_uiting_onnodig_gewijzigd": 4,
+    "ernstig_blijft": 13,
+    "controle_gewijzigd": 1,
+    "correct_ten_onrechte_veranderd": 5
+   }
+  },
+  "2 alleen zin = omgeving (alle categorieën)": {
+   "claude-r1": {
+    "voorstellen_auto": 47,
+    "voorstellen_juist_script": 47,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 32,
+    "hersteld_niet_beluisterd": 22,
+    "hersteld_audio_herkend": 6,
+    "toegepast_tegen_audio": 6,
+    "hersteld_audio_voorstel": 4,
+    "ernstig_blijft": 9,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 30,
+    "voorstellen_juist_script": 26,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 18,
+    "hersteld_niet_beluisterd": 12,
+    "hersteld_audio_herkend": 4,
+    "toegepast_tegen_audio": 5,
+    "correcte_uiting_onnodig_gewijzigd": 2,
+    "hersteld_audio_voorstel": 2,
+    "ernstig_blijft": 23,
+    "correct_ten_onrechte_veranderd": 2
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 29,
+    "voorstellen_juist_script": 26,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 15,
+    "hersteld_niet_beluisterd": 11,
+    "hersteld_audio_voorstel": 2,
+    "correcte_uiting_onnodig_gewijzigd": 2,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 4,
+    "ernstig_blijft": 26,
+    "correct_ten_onrechte_veranderd": 2
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 28,
+    "voorstellen_juist_script": 25,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 16,
+    "hersteld_niet_beluisterd": 11,
+    "hersteld_audio_voorstel": 3,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 3,
+    "ernstig_blijft": 25,
+    "correct_ten_onrechte_veranderd": 1
+   }
+  },
+  "3 ruimer: zin = omgeving, geen kritiek (namen mogen)": {
+   "claude-r1": {
+    "voorstellen_auto": 29,
+    "voorstellen_juist_script": 29,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 19,
+    "hersteld_niet_beluisterd": 13,
+    "hersteld_audio_herkend": 3,
+    "toegepast_tegen_audio": 4,
+    "hersteld_audio_voorstel": 3,
+    "ernstig_blijft": 22,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 15,
+    "voorstellen_juist_script": 13,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 8,
+    "hersteld_niet_beluisterd": 4,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_voorstel": 2,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 3,
+    "ernstig_blijft": 33,
+    "correct_ten_onrechte_veranderd": 1
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 15,
+    "voorstellen_juist_script": 14,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 8,
+    "hersteld_niet_beluisterd": 4,
+    "hersteld_audio_voorstel": 2,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 3,
+    "ernstig_blijft": 33,
+    "correct_ten_onrechte_veranderd": 1
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 15,
+    "voorstellen_juist_script": 13,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 8,
+    "hersteld_niet_beluisterd": 4,
+    "hersteld_audio_voorstel": 3,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_herkend": 1,
+    "toegepast_tegen_audio": 2,
+    "ernstig_blijft": 33,
+    "correct_ten_onrechte_veranderd": 1
+   }
+  },
+  "4 ruimer: betekenis + zin = omgeving (voorstel §11.4)": {
+   "claude-r1": {
+    "voorstellen_auto": 17,
+    "voorstellen_juist_script": 17,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 11,
+    "hersteld_niet_beluisterd": 8,
+    "hersteld_audio_voorstel": 3,
+    "ernstig_blijft": 30,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 10,
+    "voorstellen_juist_script": 8,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 4,
+    "hersteld_niet_beluisterd": 2,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_voorstel": 2,
+    "ernstig_blijft": 37,
+    "correct_ten_onrechte_veranderd": 1
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 10,
+    "voorstellen_juist_script": 9,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 4,
+    "hersteld_niet_beluisterd": 2,
+    "hersteld_audio_voorstel": 2,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 37,
+    "correct_ten_onrechte_veranderd": 1
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 11,
+    "voorstellen_juist_script": 9,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 6,
+    "hersteld_niet_beluisterd": 3,
+    "hersteld_audio_voorstel": 3,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 35,
+    "correct_ten_onrechte_veranderd": 1
+   }
+  },
+  "5 strenge regel A": {
+   "claude-r1": {
+    "voorstellen_auto": 10,
+    "voorstellen_juist_script": 10,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 6,
+    "hersteld_niet_beluisterd": 6,
+    "ernstig_blijft": 35,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 5,
+    "voorstellen_juist_script": 4,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 2,
+    "hersteld_niet_beluisterd": 2,
+    "ernstig_blijft": 39,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 6,
+    "voorstellen_juist_script": 5,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 2,
+    "hersteld_niet_beluisterd": 2,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 39,
+    "correct_ten_onrechte_veranderd": 1
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 7,
+    "voorstellen_juist_script": 5,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 3,
+    "hersteld_niet_beluisterd": 3,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "ernstig_blijft": 38,
+    "correct_ten_onrechte_veranderd": 1
+   }
+  },
+  "6 alleen kritiek uitsluiten (geen zin-eis)": {
+   "claude-r1": {
+    "voorstellen_auto": 37,
+    "voorstellen_juist_script": 36,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 24,
+    "hersteld_niet_beluisterd": 16,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_voorstel": 5,
+    "toegepast_tegen_audio": 6,
+    "hersteld_audio_herkend": 3,
+    "ernstig_blijft": 17,
+    "controle_gewijzigd": 4,
+    "correct_ten_onrechte_veranderd": 5
+   },
+   "claude-r2": {
+    "voorstellen_auto": 35,
+    "voorstellen_juist_script": 34,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 22,
+    "hersteld_niet_beluisterd": 15,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_voorstel": 5,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 4,
+    "ernstig_blijft": 19,
+    "controle_gewijzigd": 4,
+    "correct_ten_onrechte_veranderd": 5
+   },
+   "claude-r3": {
+    "voorstellen_auto": 35,
+    "voorstellen_juist_script": 34,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 23,
+    "hersteld_niet_beluisterd": 15,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_voorstel": 5,
+    "hersteld_audio_herkend": 3,
+    "toegepast_tegen_audio": 5,
+    "ernstig_blijft": 18,
+    "controle_gewijzigd": 3,
+    "correct_ten_onrechte_veranderd": 4
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 38,
+    "voorstellen_juist_script": 27,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 18,
+    "hersteld_niet_beluisterd": 12,
+    "correcte_uiting_onnodig_gewijzigd": 5,
+    "hersteld_audio_voorstel": 3,
+    "toegepast_tegen_audio": 4,
+    "hersteld_audio_herkend": 2,
+    "hersteld_audio_onbekend": 1,
+    "ernstig_blijft": 23,
+    "controle_gewijzigd": 1,
+    "correct_ten_onrechte_veranderd": 6
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 36,
+    "voorstellen_juist_script": 26,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 17,
+    "hersteld_niet_beluisterd": 11,
+    "correcte_uiting_onnodig_gewijzigd": 5,
+    "hersteld_audio_voorstel": 3,
+    "toegepast_tegen_audio": 4,
+    "hersteld_audio_herkend": 2,
+    "hersteld_audio_onbekend": 1,
+    "ernstig_blijft": 24,
+    "controle_gewijzigd": 1,
+    "correct_ten_onrechte_veranderd": 6
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 33,
+    "voorstellen_juist_script": 25,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 16,
+    "hersteld_niet_beluisterd": 10,
+    "hersteld_audio_voorstel": 4,
+    "correcte_uiting_onnodig_gewijzigd": 3,
+    "toegepast_tegen_audio": 4,
+    "hersteld_audio_herkend": 2,
+    "ernstig_blijft": 25,
+    "controle_gewijzigd": 1,
+    "correct_ten_onrechte_veranderd": 4
+   }
+  },
+  "7 zin = omgeving, alleen ontkenning/persoon/getal uitgesloten (woordvorm en namen mogen)": {
+   "claude-r1": {
+    "voorstellen_auto": 44,
+    "voorstellen_juist_script": 44,
+    "nieuwe_betekenisfout": 0,
+    "ernstig_hersteld": 30,
+    "hersteld_niet_beluisterd": 21,
+    "hersteld_audio_herkend": 6,
+    "toegepast_tegen_audio": 6,
+    "hersteld_audio_voorstel": 3,
+    "ernstig_blijft": 11,
+    "correct_ten_onrechte_veranderd": 0
+   },
+   "gemma31-r1": {
+    "voorstellen_auto": 29,
+    "voorstellen_juist_script": 25,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 18,
+    "hersteld_niet_beluisterd": 12,
+    "hersteld_audio_herkend": 4,
+    "toegepast_tegen_audio": 5,
+    "correcte_uiting_onnodig_gewijzigd": 2,
+    "hersteld_audio_voorstel": 2,
+    "ernstig_blijft": 23,
+    "correct_ten_onrechte_veranderd": 2
+   },
+   "gemma31-r2": {
+    "voorstellen_auto": 28,
+    "voorstellen_juist_script": 25,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 15,
+    "hersteld_niet_beluisterd": 11,
+    "hersteld_audio_voorstel": 2,
+    "correcte_uiting_onnodig_gewijzigd": 2,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 4,
+    "ernstig_blijft": 26,
+    "correct_ten_onrechte_veranderd": 2
+   },
+   "gemma31-r3": {
+    "voorstellen_auto": 27,
+    "voorstellen_juist_script": 24,
+    "nieuwe_betekenisfout": 1,
+    "ernstig_hersteld": 16,
+    "hersteld_niet_beluisterd": 11,
+    "hersteld_audio_voorstel": 3,
+    "correcte_uiting_onnodig_gewijzigd": 1,
+    "hersteld_audio_herkend": 2,
+    "toegepast_tegen_audio": 3,
+    "ernstig_blijft": 25,
+    "correct_ten_onrechte_veranderd": 1
+   }
+  }
+ },
+ "waterval": {
+  "claude-r1": {
+   "ernstig": 41,
+   "gesignaleerd": 40,
+   "hersteld_alles_automatisch": 38,
+   "stappen": {
+    "zin_gelijk": {
+     "verlies": 6,
+     "over": 32
+    },
+    "geen_kritiek": {
+     "verlies": 13,
+     "over": 19
+    },
+    "geen_naam": {
+     "verlies": 8,
+     "over": 11
+    },
+    "geen_risicowoord": {
+     "verlies": 1,
+     "over": 10
+    },
+    "een_woord_gelijkenis": {
+     "verlies": 4,
+     "over": 6
+    }
+   },
+   "reden_afval_eerste_herstellende_voorstel": {
+    "zin_gelijk": 5,
+    "een_woord_gelijkenis": 4,
+    "kritiek: woordvorm": 10,
+    "geen_risicowoord": 1,
+    "geen_naam": 10,
+    "kritiek: persoon": 1,
+    "kritiek: ontkenning,woordvorm": 1
+   }
+  },
+  "gemma31-r1": {
+   "ernstig": 41,
+   "gesignaleerd": 40,
+   "hersteld_alles_automatisch": 30,
+   "stappen": {
+    "zin_gelijk": {
+     "verlies": 12,
+     "over": 18
+    },
+    "geen_kritiek": {
+     "verlies": 10,
+     "over": 8
+    },
+    "geen_naam": {
+     "verlies": 4,
+     "over": 4
+    },
+    "geen_risicowoord": {
+     "verlies": 1,
+     "over": 3
+    },
+    "een_woord_gelijkenis": {
+     "verlies": 1,
+     "over": 2
+    }
+   },
+   "reden_afval_eerste_herstellende_voorstel": {
+    "zin_gelijk": 12,
+    "kritiek: woordvorm": 10,
+    "geen_risicowoord": 1,
+    "geen_naam": 4,
+    "een_woord_gelijkenis": 1
+   }
+  },
+  "gemma31-r2": {
+   "ernstig": 41,
+   "gesignaleerd": 36,
+   "hersteld_alles_automatisch": 27,
+   "stappen": {
+    "zin_gelijk": {
+     "verlies": 12,
+     "over": 15
+    },
+    "geen_kritiek": {
+     "verlies": 7,
+     "over": 8
+    },
+    "geen_naam": {
+     "verlies": 4,
+     "over": 4
+    },
+    "geen_risicowoord": {
+     "verlies": 1,
+     "over": 3
+    },
+    "een_woord_gelijkenis": {
+     "verlies": 1,
+     "over": 2
+    }
+   },
+   "reden_afval_eerste_herstellende_voorstel": {
+    "zin_gelijk": 11,
+    "kritiek: woordvorm": 7,
+    "geen_risicowoord": 1,
+    "geen_naam": 4,
+    "een_woord_gelijkenis": 1
+   }
+  },
+  "gemma31-r3": {
+   "ernstig": 41,
+   "gesignaleerd": 37,
+   "hersteld_alles_automatisch": 28,
+   "stappen": {
+    "zin_gelijk": {
+     "verlies": 12,
+     "over": 16
+    },
+    "geen_kritiek": {
+     "verlies": 8,
+     "over": 8
+    },
+    "geen_naam": {
+     "verlies": 2,
+     "over": 6
+    },
+    "geen_risicowoord": {
+     "verlies": 1,
+     "over": 5
+    },
+    "een_woord_gelijkenis": {
+     "verlies": 2,
+     "over": 3
+    }
+   },
+   "reden_afval_eerste_herstellende_voorstel": {
+    "zin_gelijk": 11,
+    "geen_risicowoord": 1,
+    "kritiek: woordvorm": 8,
+    "een_woord_gelijkenis": 2,
+    "geen_naam": 2
+   }
+  }
+ },
+ "alleen_deze_regel_weg": {
+  "claude-r1": {
+   "zin_gelijk": 7,
+   "geen_kritiek": 13,
+   "geen_naam": 12,
+   "geen_risicowoord": 6,
+   "een_woord_gelijkenis": 10
+  },
+  "gemma31-r1": {
+   "zin_gelijk": 5,
+   "geen_kritiek": 8,
+   "geen_naam": 5,
+   "geen_risicowoord": 2,
+   "een_woord_gelijkenis": 3
+  },
+  "gemma31-r2": {
+   "zin_gelijk": 4,
+   "geen_kritiek": 6,
+   "geen_naam": 5,
+   "geen_risicowoord": 2,
+   "een_woord_gelijkenis": 3
+  },
+  "gemma31-r3": {
+   "zin_gelijk": 4,
+   "geen_kritiek": 9,
+   "geen_naam": 5,
+   "geen_risicowoord": 3,
+   "een_woord_gelijkenis": 5
+  }
+ }
+}
