@@ -257,6 +257,12 @@ afleiding centraal in `whisperlivekit/segment_status.py`.
   vijf kenmerken (ongemarkeerd, technisch onzeker, onbekend, menselijk bevestigd, menselijk
   gecorrigeerd). Onzekere tekst is herkenbaar en wordt nooit weggelaten of gladgestreken; een
   signalering die op onzekere tekst steunt, zegt dat zelf. Nooit ruwe of afgekeurde tekst.
+- **Spraak zonder tekst** (sinds 2026-12-22, alleen definitief transcript): waar spraak is gevonden
+  maar geen bruikbare tekst herkend, staat een regel "[geen betrouwbare tekst]" als gewoon
+  aandachtspunt ("Hier is mogelijk spraak gehoord, maar geen tekst herkend. Controleer de opname."),
+  terug te luisteren via Afspelen. Ververs voegt nabije tweede-luisterstukken samen tot één venster en
+  controleert daarna elk stuk afzonderlijk, zodat niets stil verdwijnt; live en het incrementele
+  transcript veranderen niet. Rapporten: `docs/reviews/2026-12-22-rca-*.md`.
 - **Benchmarks** spreken van "automatisch geaccepteerd", nooit van "bevestigd": dat woord is
   voorbehouden aan een menselijke handeling.
 

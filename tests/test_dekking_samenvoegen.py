@@ -48,7 +48,7 @@ def test_verlengen_en_samenvoegen_zonder_tekst_te_raken():
     assert len(clips) == 1, clips
     s, e = clips[0]
     assert s >= 5.0 + CV.COVERAGE_TEXT_MARGIN_S - 1e-9 and s <= 6.0, clips   # niet in de tekst
-    assert 10.9 <= e <= 11.0 + 1e-9, clips                                    # loopt door op energie
+    assert 10.9 <= e <= 11.0 + CV.COVERAGE_PAD_S + 1e-9, clips               # loopt door op energie (+ marge)
     # max 3 s verlengen
     far = CV.merged_coverage_clips([(12.0, 12.5)], [], 30.0, [(12.0, 19.0)])
     assert far[0][1] <= 12.5 + CV.COVERAGE_EXTEND_MAX_S + CV.COVERAGE_PAD_S + 1e-9, far

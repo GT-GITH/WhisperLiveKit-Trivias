@@ -66,8 +66,14 @@ Three separate things, each with one owner (`whisperlivekit/segment_status.py`; 
 - **`kwaliteit`** (segment, written by the automatic check): `{regels_versie, oordeel:
   geen_bijzonderheden|aandacht, reden, redenen, gevolg: tekst_gebruikt|tekst_vervangen, signalen}`.
   Missing = **onbekend**, never "fine". The check itself (`gate_batch_sentence`/`evaluate_batch_segment`)
-  is unchanged; reason codes: bekend_verzinsel, tweede_luisterronde, los_fragment, lege_uitvoer,
-  onzekere_herkenning, herhaling, te_weinig_tekst, geen_spraak_kans, overig.
+  is unchanged; reason codes: spraak_zonder_tekst, bekend_verzinsel, tweede_luisterronde, los_fragment, lege_uitvoer,
+  onzekere_herkenning, herhaling, te_weinig_tekst, geen_spraak_kans, overig. `regels_versie`
+  `kwaliteit-2` (since 2026-12-22) adds `spraak_zonder_tekst`: in the definitive transcript (Ververs,
+  manual and automatic after Stop) a stretch with speech for which no usable text was recognised gets
+  a marker row `[geen betrouwbare tekst]` (`herkomst_tekst: markering`, `text_batch: ""`) instead of
+  disappearing, so it stays listenable and countable. Ververs also merges nearby second-listen
+  (coverage) pieces into one decode window; settings, version and counters per channel in `meta.json`
+  → `refresh.models.<channel>.coverage` (`chunked_vad.coverage_merge_settings()` + `tellers`).
 - **Human review** lives only in the correction layer: `POST /sessions/{id}/corrections` with
   `kind: "akkoord"` (text unchanged, "listened, correct"), `"geen_spraak"`, or a corrected `new_text`.
   Each event stores `bij_beoordeling: {run_id, kwaliteit, kwaliteit_reden}`. Akkoord is refused on a

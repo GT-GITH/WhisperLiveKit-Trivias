@@ -284,7 +284,8 @@ class BatchFasterWhisperASR:
                     refine_segments(new, [], duration_s)
                 if merge_coverage:
                     new = self._guard_merged_coverage(run, segments, new, regions, voiced, duration_s,
-                                                      word_timestamps, placeholders, coverage_stats)
+                                                      word_timestamps, placeholders, coverage_stats,
+                                                      n_clips=len(clips_c))
                 coverage_ids = {id(s) for s in new}
                 logger.info(
                     f"[BATCH][COVERAGE] {len(regions)} onbedekt(e) stuk(ken) spraak-aanwijzing "
@@ -296,14 +297,14 @@ class BatchFasterWhisperASR:
 
     @staticmethod
     def _guard_merged_coverage(run, segments, new, regions, voiced, duration_s, word_timestamps,
-                               placeholders, stats):
+                               placeholders, stats, n_clips=0):
         """Beveiliging na samengevoegd decoderen (zie _decode, merge_coverage): niets van wat
         de tweede spraakdetectie vond mag ongemerkt verdwijnen. Geeft de dekkingssegmenten terug;
         aandachtspunten zonder tekst gaan naar `placeholders`."""
         def words(t):
             return re.findall(r"\w+", (t or "").lower())
 
-        st = {"dekkingsstukken": len(regions), "samengevoegde_clips": 0, "na_samenvoegen_onbedekt": 0,
+        st = {"dekkingsstukken": len(regions), "samengevoegde_clips": n_clips, "na_samenvoegen_onbedekt": 0,
               "apart_tekst": 0, "apart_dubbel": 0, "aandachtspunten": 0}
         new = [x for x in new if words(x.text)]
         left = unresolved_coverage(regions, [(x.start, x.end) for x in segments + new], voiced)
