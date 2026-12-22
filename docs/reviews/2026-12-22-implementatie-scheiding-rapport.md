@@ -138,9 +138,36 @@ studies zijn afgesloten en hun beslisregels zijn bevroren; alleen de labels zijn
 
 **Kosten.** L4 à $0,69/uur.
 
-### 2.2 E2E op de pod
+### 2.2 E2E op de pod: echte server, incrementeel + Ververs
 
-_(wordt ingevuld)_
+**Opzet.**
+- `tests/e2e/run_e2e.py` met nl_basis, tolk_tr, muziek_tr en gehoor_tr_3kanaal (6 kanalen),
+  gestreamd zoals de browser doet.
+- Server gestart met `init.sh --start` op f5017f9.
+
+**Uitkomst.**
+- Geen fouten in de run.
+- Live-achterstand mediaan 1,1–1,3 s.
+- Definitief transcript klaar 2,5–10 s na Stop.
+
+**Definitief transcript identiek.** Het transcript dat de echte server na Stop maakte, is voor alle
+6 kanalen identiek aan de nulmeting van 20-12 met de oude code: dezelfde segmenten, begin, eind en
+tekst.
+
+**Opgeslagen segmenten.**
+- Elk segment heeft `verwerking` en `kwaliteit`.
+- Het definitieve transcript heeft per sessie één `run_id`.
+- Markeringen bewaren de ruwe uitvoer in `text_batch`.
+
+**De run meldt zeven "regressies" ten opzichte van de basislijn van 15-11. Geen daarvan komt van
+deze wijziging.**
+- De vier meldingen over Ververs zijn met de oude code van 20-12 exact gelijk:
+  - muziek_tr: "Hoşçakalın." op 7710 ms, toen en nu niet automatisch geaccepteerd.
+  - gehoor_tr_3kanaal: dezelfde tijden.
+- De meldingen op het incrementele pad (nl_basis WER 0,044 → 0,079, ts_max 516 ms) gaan over live
+  timing. Die verschilt per run en wordt door deze wijziging niet geraakt; de keuring is gelijk.
+- De basislijn van november is dus verouderd. Ik heb hem niet overschreven, omdat dat een aparte
+  keuze is.
 
 ## 3. Afwijkingen van het voorstel
 
