@@ -47,12 +47,12 @@ stap_server() {
   cd $APP
   # testaccount voor de runner: wachtwoord alleen in een bestand op de pod, nooit in de uitvoer
   if [ ! -f /root/.proef_e2e ]; then
-    pw=$(openssl rand -hex 16); printf '%s' "$pw" | .venv/bin/wlk-user add proef --role admin --password-stdin > /dev/null
+    pw=$(openssl rand -hex 16); printf "%s" "$pw" | .venv/bin/wlk-user add proef --role admin --role user --password-stdin > /dev/null  # user = opnemen
     printf 'export TRIVIAS_E2E_USER=proef TRIVIAS_E2E_PASSWORD=%s\n' "$pw" > /root/.proef_e2e; chmod 600 /root/.proef_e2e
   fi
   CONTEXT_LLM_URL=http://127.0.0.1:$PORT_LLM/v1 CONTEXT_MODUS=automatisch LLM_ENABLED=0 NLLB_ENABLED=0 \
     REMOTE_BRANCH=feature/status-scheiding LOCAL_BRANCH=feature/status-scheiding bash scripts/init.sh --start > $UIT/init_start.log 2>&1 &
-  until curl -sf localhost:8000/ >/dev/null; do sleep 5; done
+  until curl -s -o /dev/null -w "%{http_code}" localhost:8000/ | grep -qE "^(200|30.|401)$"; do sleep 5; done  # / staat achter inloggen
   grep -h "CONTEXT" /workspace/trivias.log | tail -3 | tee -a $UIT/verloop.log
   echo SERVER-KLAAR
 }
