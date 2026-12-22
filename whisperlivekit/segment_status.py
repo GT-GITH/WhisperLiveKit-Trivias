@@ -32,7 +32,7 @@ from typing import Any, Dict, Iterable, List, Optional
 # Versie van de beoordelingsregels hieronder (de keuring zelf: simul_whisper.backend.
 # gate_batch_sentence + evaluate_batch_segment, ongewijzigd). Verhogen bij elke wijziging
 # van een drempel of reden, zodat elk oordeel herleidbaar blijft naar de regels die het gaven.
-REGELS_VERSIE = "kwaliteit-1"
+REGELS_VERSIE = "kwaliteit-2"  # 2: reden spraak_zonder_tekst (Ververs, dekking samenvoegen)
 
 STAP_LIVE_VOORLOPIG = "live_voorlopig"
 STAP_LIVE_AFGEROND = "live_afgerond"
@@ -60,12 +60,13 @@ BEOORDELING_GECORRIGEERD = "gecorrigeerd"
 BEOORDELING_CONFLICT = "conflict"
 
 # Redencodes, in volgorde van belang (de eerste is de hoofdreden).
-REDENEN = ("bekend_verzinsel", "tweede_luisterronde", "los_fragment", "lege_uitvoer",
+REDENEN = ("spraak_zonder_tekst", "bekend_verzinsel", "tweede_luisterronde", "los_fragment", "lege_uitvoer",
            "onzekere_herkenning", "herhaling", "te_weinig_tekst", "geen_spraak_kans", "overig")
 
 # Functionele uitleg voor de medewerker: wat te doen, geen interne verwerkingsstappen en
 # geen scores. Nooit de tolk of een persoon als oorzaak.
 UITLEG = {
+    "spraak_zonder_tekst": "Hier is mogelijk spraak gehoord, maar geen tekst herkend. Controleer de opname.",
     "bekend_verzinsel": "Hier is geen betrouwbare tekst herkend. Controleer de opname.",
     "tweede_luisterronde": "Mogelijk onduidelijke spraak. Controleer de opname.",
     "los_fragment": "Kort los geluid, mogelijk geen spraak. Controleer de opname.",
@@ -93,6 +94,8 @@ def _codes(why: str) -> List[str]:
     """Redencodes uit de reden van gate_batch_sentence()/evaluate_batch_segment(). De keuring
     zelf blijft daar (ongewijzigd); dit vertaalt alleen haar uitkomst naar vaste codes."""
     why = (why or "").strip()
+    if why.startswith("speech_without_text"):
+        return ["spraak_zonder_tekst"]
     if why.startswith("coverage_redecode"):
         return ["tweede_luisterronde"]
     if why.startswith("likely_noise"):
@@ -145,7 +148,10 @@ def kwaliteit_samen(delen: Iterable[Dict[str, Any]], gevolg: str) -> Optional[Di
 
 
 def ruwe_tekst(zin: Dict[str, Any]) -> str:
-    """De werkelijke batchuitvoer van een zin, ook als een markering haar vervangt."""
+    """De werkelijke batchuitvoer van een zin, ook als een markering haar vervangt. Een
+    aandachtspunt zonder tekst (placeholder) had geen batchuitvoer: leeg."""
+    if zin.get("placeholder"):
+        return ""
     return (zin.get("hallucination_text") or zin.get("text") or "").strip()
 
 

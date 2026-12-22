@@ -26,6 +26,7 @@ from pydantic import BaseModel
 from whisperlivekit import AudioProcessor, TranscriptionEngine, parse_args
 from whisperlivekit.timed_objects import SegmentUpdate
 from whisperlivekit.simul_whisper.backend import gate_batch_sentence, mark_unreliable
+from whisperlivekit.simul_whisper.chunked_vad import coverage_merge_settings
 from whisperlivekit import supported_languages
 from whisperlivekit.simul_whisper.config import get_channel_config, strip_dialect_suffix
 from whisperlivekit.leak_model import beschrijving as leak_model_beschrijving, leak_masks
@@ -776,12 +777,15 @@ def rebuild_channel_transcript(
     cuts = [c for c in cuts if 0 < c < len(asr_audio_f32)]
     bounds = [0] + cuts + [len(asr_audio_f32)]
     segments = []
+    coverage_stats: dict = {}
     for a, b in zip(bounds[:-1], bounds[1:]):
         if b - a <= 0:
             continue
         off_s = a / sr
+        # merge_coverage: alleen hier (definitief transcript), niet in het incrementele pad.
         for seg in batch_asr.transcribe_full(asr_audio_f32[a:b], language_override=lang,
-                                             multilingual=multilingual, language_pair=language_pair):
+                                             multilingual=multilingual, language_pair=language_pair,
+                                             merge_coverage=True, coverage_stats=coverage_stats):
             seg = dict(seg)
             seg["start"] = seg["start"] + off_s
             seg["end"] = seg["end"] + off_s
@@ -820,7 +824,8 @@ def rebuild_channel_transcript(
             "start_ms": start_ms,
             "end_ms": end_ms,
             "verwerking": {"stap": segstat.STAP_VERVERS, "run_id": run_id,
-                           "herkomst_tekst": (segstat.HERKOMST_MARKERING if seg.get("unreliable")
+                           "herkomst_tekst": (segstat.HERKOMST_MARKERING
+                                              if seg.get("unreliable") or seg.get("placeholder")
                                               else segstat.HERKOMST_VERVERS)},
             "kwaliteit": segstat.kwaliteit_uit_keuring(accepted, reason, seg),
         })
@@ -849,6 +854,8 @@ def rebuild_channel_transcript(
         "kwaliteit_regels": segstat.REGELS_VERSIE,
         # waarop geknipt is (tijdlijn): verandert dit later, dan is dit transcript verouderd
         "naden_ms": [round(c * 1000 / sr, 3) for c in cuts],
+        # dekkingsstukken samenvoegen + beveiliging: instellingen en wat het deed
+        "coverage": {**coverage_merge_settings(), "tellers": coverage_stats},
     }
 
     logger.info(

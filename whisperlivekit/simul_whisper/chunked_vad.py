@@ -246,6 +246,124 @@ def uncovered_regions(evidence: List[Tuple[float, float]], spans: List[Tuple[flo
     return out
 
 
+# --- Dekkingsstukken samenvoegen + beveiliging (alleen Ververs, 2026-12-22) ---
+# Oorzaakanalyse docs/reviews/2026-12-22-rca-zachte-spraak.md: zachte, afgewende spraak
+# ("…heel stroperig, kijk je mee in de logs?") viel in losse dekkingsstukken van ~1 s uiteen;
+# het eind werd afgekapt en ertussen bleef een onzichtbaar gat. Gevalideerd in
+# docs/reviews/2026-12-22-rca-validatie-variant2.md (0 geaccepteerde regels gewijzigd, geen
+# uiting stil verloren). Alleen de dekkingspass; de hoofdpass en wat Whisper daar hoort blijven
+# gelijk, en de uitvoer blijft altijd aandacht.
+COVERAGE_MERGE_VERSION = "dekking-samen-1"
+BAND_HZ = (300, 3400)           # spraakbereik voor de energie-aanwijzing
+BAND_SMOOTH_FRAMES = 8          # 256 ms
+BAND_FLOOR_WIN_S = 30.0         # ruisvloer = 20e percentiel binnen +-30 s
+BAND_FLOOR_PCT = 20
+BAND_FLOOR_MIN_DB = -85.0
+BAND_ACTIVE_DB = 6.0            # actief = >= vloer + 6 dB
+BAND_GAP_S = 0.3                # kortere gaten in de activiteit dichten
+BAND_MIN_S = 0.5                # kortere activiteit telt niet
+COVERAGE_EXTEND_MAX_S = 3.0     # een dekkingsstuk hooguit zoveel per kant verlengen
+COVERAGE_TEXT_MARGIN_S = 0.05   # verlengen stopt zoveel vóór bestaande tekst
+# Beveiliging: een oorspronkelijk dekkingsstuk is na het samengevoegde decoderen niet afgedekt
+# als er nog zoveel echte spraak (zonder VAD-marge) zonder tekst in ligt, of de helft van het stuk.
+COVERAGE_LEFT_VOICED_S = 0.1
+COVERAGE_LEFT_FRACTION = 0.5
+COVERAGE_DUP_WINDOW_S = 1.0     # apart gedecodeerde tekst die hier al staat = dubbel
+COVERAGE_PLACEHOLDER_GAP_S = 0.5  # aandachtspunten dichterbij dan dit worden er één
+
+
+def coverage_merge_settings() -> dict:
+    """Herkomst: de instellingen waarmee Ververs dekkingsstukken samenvoegt en beveiligt."""
+    return {"versie": COVERAGE_MERGE_VERSION, "vad_drempel": COVERAGE_VAD_THRESHOLD,
+            "samenvoeg_gat_s": MERGE_GAP_S, "verleng_max_s": COVERAGE_EXTEND_MAX_S,
+            "spraakbereik_hz": list(BAND_HZ), "vloer_percentiel": BAND_FLOOR_PCT,
+            "vloer_venster_s": BAND_FLOOR_WIN_S, "vloer_min_db": BAND_FLOOR_MIN_DB,
+            "actief_boven_vloer_db": BAND_ACTIVE_DB, "beveiliging": True,
+            "beveiliging_spraak_s": COVERAGE_LEFT_VOICED_S, "beveiliging_fractie": COVERAGE_LEFT_FRACTION,
+            "dubbel_venster_s": COVERAGE_DUP_WINDOW_S}
+
+
+def speech_band_activity(audio) -> List[Tuple[float, float]]:
+    """Stukken met energie in het spraakbereik boven de lokale ruisvloer (s). Alleen een
+    aanwijzing waar een dekkingsstuk mag doorlopen; nooit zelf een reden om te decoderen."""
+    import numpy as np
+
+    n = len(audio) // FRAME
+    if n < 2:
+        return []
+    x = np.asarray(audio[:n * FRAME], dtype=np.float32).reshape(n, FRAME)
+    spec = np.abs(np.fft.rfft(x * np.hanning(FRAME), axis=1)) ** 2
+    f = np.fft.rfftfreq(FRAME, 1 / SR)
+    p = spec[:, (f >= BAND_HZ[0]) & (f < BAND_HZ[1])].sum(1) / FRAME ** 2
+    p = np.convolve(p, np.ones(BAND_SMOOTH_FRAMES) / BAND_SMOOTH_FRAMES, mode="same")
+    db = 10 * np.log10(p + 1e-14)
+    fs = FRAME / SR
+    blk, half = int(1.0 / fs), int(BAND_FLOOR_WIN_S / fs)
+    floor = np.empty(n)
+    for i in range(0, n, blk):
+        floor[i:i + blk] = max(np.percentile(db[max(0, i - half):i + half], BAND_FLOOR_PCT), BAND_FLOOR_MIN_DB)
+    on = db >= floor + BAND_ACTIVE_DB
+    out: List[Tuple[float, float]] = []
+    start = None
+    for i, v in enumerate(on):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            out.append((start * fs, i * fs))
+            start = None
+    if start is not None:
+        out.append((start * fs, n * fs))
+    return [(s, e) for s, e in merge_intervals(out, max_gap=BAND_GAP_S) if e - s >= BAND_MIN_S]
+
+
+def merged_coverage_clips(regions: List[Tuple[float, float]], spans: List[Tuple[float, float]],
+                          duration_s: float, activity: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    """Variant van coverage_clips(): elk stuk loopt door zolang er energie in het spraakbereik
+    is (hooguit COVERAGE_EXTEND_MAX_S per kant, nooit over bestaande tekst heen), en stukken die
+    minder dan MERGE_GAP_S uit elkaar liggen zonder tekst ertussen worden één clip. Zo hoort
+    Whisper een afgewende zin als één uiting in plaats van losse snippers met afgekapt eind."""
+    text = sorted(spans)
+    clips: List[Tuple[float, float]] = []
+    for a, b in regions:
+        lo = max([e for _, e in text if e <= a + 1e-6], default=0.0) + COVERAGE_TEXT_MARGIN_S
+        hi = min([s for s, _ in text if s >= b - 1e-6], default=duration_s) - COVERAGE_TEXT_MARGIN_S
+        nb = b
+        for s, e in activity:
+            if s <= nb + BAND_GAP_S and e > nb:
+                nb = e
+        na = a
+        for s, e in reversed(activity):
+            if e >= na - BAND_GAP_S and s < na:
+                na = s
+        ea = min(a, max(na, a - COVERAGE_EXTEND_MAX_S, lo))
+        eb = max(b, min(nb, b + COVERAGE_EXTEND_MAX_S, hi))
+        for s, e in coverage_clips([(ea, eb)], spans, duration_s):
+            # verlengde kant nooit in bestaande tekst (anders dubbele woorden)
+            clips.append((max(s, lo) if ea < a else s, min(e, hi) if eb > b else e))
+    clips.sort()
+    merged: List[Tuple[float, float]] = []
+    for s, e in clips:
+        if merged and s - merged[-1][1] < MERGE_GAP_S and \
+                not any(ts < s and te > merged[-1][1] for ts, te in text):
+            merged[-1] = (merged[-1][0], max(e, merged[-1][1]))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def unresolved_coverage(regions: List[Tuple[float, float]], spans: List[Tuple[float, float]],
+                        voiced: List[Tuple[float, float]]) -> List[Tuple[float, float]]:
+    """Beveiliging: de delen van de oorspronkelijke dekkingsstukken waar na decoderen nog
+    spraak zonder tekst ligt, ongeacht de duur. Leeg = alles afgedekt."""
+    out: List[Tuple[float, float]] = []
+    for r in regions:
+        for ps, pe in uncovered_regions([r], spans, min_s=0.0):
+            if speech_after(voiced, ps, pe) >= COVERAGE_LEFT_VOICED_S or \
+                    (pe - ps) >= COVERAGE_LEFT_FRACTION * (r[1] - r[0]):
+                out.append((ps, pe))
+    return out
+
+
 def to_clip_timestamps(clips: List[Tuple[float, float]]) -> List[float]:
     """[(s, e), ...] -> [s, e, s, e, ...] zoals faster-whisper's clip_timestamps verwacht."""
     flat: List[float] = []

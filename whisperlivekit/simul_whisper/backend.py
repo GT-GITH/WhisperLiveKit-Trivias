@@ -3,6 +3,7 @@ import gc
 import logging
 import os
 import platform
+import re
 import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -18,8 +19,9 @@ from whisperlivekit.backend_support import (faster_backend_available,
 from whisperlivekit.model_paths import detect_model_format, resolve_model_path
 from whisperlivekit.simul_whisper.config import AlignAttConfig
 from whisperlivekit.simul_whisper.chunked_vad import (
-    COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech, coverage_clips, frame_probs, intervals_from_probs,
-    speech_after, to_clip_timestamps, uncovered_regions, uncovered_tails)
+    COVERAGE_DUP_WINDOW_S, COVERAGE_PLACEHOLDER_GAP_S, COVERAGE_VAD_THRESHOLD, SPEECH_PAD_S, clips_from_speech,
+    coverage_clips, frame_probs, intervals_from_probs, merge_intervals, merged_coverage_clips, speech_after,
+    speech_band_activity, to_clip_timestamps, unresolved_coverage, uncovered_regions, uncovered_tails)
 
 # Uitschakelaar dekkingscontrole: TRIVIAS_COVERAGE=0 -> exact de werking van vóór
 # de dekkingscontrole (alleen de standaard-VAD bepaalt wat Whisper hoort).
@@ -134,7 +136,9 @@ class BatchFasterWhisperASR:
 
     def _decode(self, audio_f32: np.ndarray, lang: str | None, word_timestamps: bool,
                 coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None,
-                multilingual: bool = False, language_pair: tuple | None = None):
+                multilingual: bool = False, language_pair: tuple | None = None,
+                merge_coverage: bool = False, placeholders: list | None = None,
+                coverage_stats: dict | None = None):
         """Decodeer alleen de spraakstukken, bepaald met chunked_vad (frisse VAD-toestand
         per kort stuk) i.p.v. faster-whisper's vad_filter (één VAD-pass met opgebouwde
         toestand die na lange muziek/stilte spraak mist -- zie chunked_vad.py).
@@ -148,7 +152,13 @@ class BatchFasterWhisperASR:
         2026-12-06: Turkse tolkzinnen als verzonnen Nederlands in de Ververs).
 
         language_pair: gaat vóór lang/multilingual. Per spraakstukje de taal bepalen en nooit
-        twee talen in één decodeerblok (zie language_turns.py)."""
+        twee talen in één decodeerblok (zie language_turns.py).
+
+        merge_coverage (alleen Ververs, zie chunked_vad.merged_coverage_clips): dekkingsstukken
+        verlengd en samengevoegd decoderen, met beveiliging. Een oorspronkelijk dekkingsstuk dat
+        daarna nog spraak zonder tekst heeft, wordt apart gedecodeerd zoals zonder samenvoegen;
+        levert ook dat niets op, dan komt (start, eind) in `placeholders` (een aandachtspunt
+        zonder tekst). coverage_stats: tellers voor de herkomst."""
         probs = frame_probs(audio_f32)
         duration_s = len(audio_f32) / 16000
         speech = intervals_from_probs(probs, duration_s)
@@ -258,14 +268,23 @@ class BatchFasterWhisperASR:
                 return [(max(a - ctx_s, coverage_start_s), b - ctx_s) for a, b in found
                         if b - ctx_s > coverage_start_s]
 
+            voiced = spans_at(0.0)
             regions = uncovered_regions(spans_at(SPEECH_PAD_S), [(s.start, s.end) for s in segments],
-                                        voiced=spans_at(0.0))
+                                        voiced=voiced)
             if regions:
-                new = run(coverage_clips(regions, [(s.start, s.end) for s in segments], duration_s))
+                main_spans = [(s.start, s.end) for s in segments]
+                if merge_coverage:
+                    clips_c = merged_coverage_clips(regions, main_spans, duration_s, speech_band_activity(audio_f32))
+                else:
+                    clips_c = coverage_clips(regions, main_spans, duration_s)
+                new = run(clips_c)
                 if word_timestamps:
                     # Zonder pauzes: juist hier is de spraakdetectie onzeker. "Atatürk!" (yt3)
                     # schoof zo ruim een seconde te ver door.
                     refine_segments(new, [], duration_s)
+                if merge_coverage:
+                    new = self._guard_merged_coverage(run, segments, new, regions, voiced, duration_s,
+                                                      word_timestamps, placeholders, coverage_stats)
                 coverage_ids = {id(s) for s in new}
                 logger.info(
                     f"[BATCH][COVERAGE] {len(regions)} onbedekt(e) stuk(ken) spraak-aanwijzing "
@@ -274,6 +293,49 @@ class BatchFasterWhisperASR:
                 )
                 segments = sorted(segments + new, key=lambda s: s.start)
         return segments, coverage_ids, isolated_noise_ids(segments)
+
+    @staticmethod
+    def _guard_merged_coverage(run, segments, new, regions, voiced, duration_s, word_timestamps,
+                               placeholders, stats):
+        """Beveiliging na samengevoegd decoderen (zie _decode, merge_coverage): niets van wat
+        de tweede spraakdetectie vond mag ongemerkt verdwijnen. Geeft de dekkingssegmenten terug;
+        aandachtspunten zonder tekst gaan naar `placeholders`."""
+        def words(t):
+            return re.findall(r"\w+", (t or "").lower())
+
+        st = {"dekkingsstukken": len(regions), "samengevoegde_clips": 0, "na_samenvoegen_onbedekt": 0,
+              "apart_tekst": 0, "apart_dubbel": 0, "aandachtspunten": 0}
+        new = [x for x in new if words(x.text)]
+        left = unresolved_coverage(regions, [(x.start, x.end) for x in segments + new], voiced)
+        st["na_samenvoegen_onbedekt"] = len(left)
+        if left:
+            solo = run(coverage_clips(left, [(x.start, x.end) for x in segments + new], duration_s))
+            if word_timestamps:
+                refine_segments(solo, [], duration_s)
+            keep = []
+            for x in solo:
+                w = words(x.text)
+                if not w:
+                    continue
+                near = {t for y in segments + new
+                        if y.end >= x.start - COVERAGE_DUP_WINDOW_S and y.start <= x.end + COVERAGE_DUP_WINDOW_S
+                        for t in words(y.text)}
+                if all(t in near for t in w):
+                    st["apart_dubbel"] += 1
+                    continue
+                keep.append(x)
+            st["apart_tekst"] = len(keep)
+            new = sorted(new + keep, key=lambda x: x.start)
+            ph = merge_intervals(unresolved_coverage(left, [(x.start, x.end) for x in segments + new], voiced),
+                                 max_gap=COVERAGE_PLACEHOLDER_GAP_S)
+            st["aandachtspunten"] = len(ph)
+            if placeholders is not None:
+                placeholders.extend(ph)
+        logger.info("[BATCH][COVERAGE][SAMEN] %s", st)
+        if stats is not None:
+            for k, v in st.items():
+                stats[k] = stats.get(k, 0) + v
+        return new
 
     def transcribe(self, audio_f32: np.ndarray, word_timestamps: bool = False, language_override: str | None = None,
                    coverage_start_s: float = 0.0, vad_context_f32: np.ndarray | None = None,
@@ -327,7 +389,8 @@ class BatchFasterWhisperASR:
         }
 
     def transcribe_full(self, audio_f32: np.ndarray, language_override: str | None = None,
-                        multilingual: bool = False, language_pair: tuple | None = None) -> list[dict]:
+                        multilingual: bool = False, language_pair: tuple | None = None,
+                        merge_coverage: bool = False, coverage_stats: dict | None = None) -> list[dict]:
         """Transcribeer een heel bestand in één keer en geef PER SEGMENT het eigen
         vertrouwen terug, i.p.v. het over het hele venster gemiddelde `transcribe()`
         hierboven levert.
@@ -342,8 +405,11 @@ class BatchFasterWhisperASR:
         doorgeven (i.p.v. ze te middelen) maakt een latere gate-beslissing per zin
         mogelijk, preciezer dan de huidige per-venster aanpak."""
         lang = language_override if language_override is not None else self.language
+        placeholders: list = []
         segments, coverage_ids, noise_ids = self._decode(audio_f32, lang, word_timestamps=True,
-                                              multilingual=multilingual, language_pair=language_pair)
+                                              multilingual=multilingual, language_pair=language_pair,
+                                              merge_coverage=merge_coverage, placeholders=placeholders,
+                                              coverage_stats=coverage_stats)
 
         result = []
         for s in segments:
@@ -365,6 +431,13 @@ class BatchFasterWhisperASR:
                     "coverage": id(s) in coverage_ids,
                     "likely_noise": id(s) in noise_ids,
                 })
+        # Spraak gevonden, geen bruikbare tekst (beveiliging bij merge_coverage): een
+        # aandachtspunt met de bestaande markering, zodat de plek zichtbaar en terug te luisteren is.
+        for start, end in placeholders:
+            result.append({"text": UNRELIABLE_TEXT_MARKER, "hallucination_text": "", "start": start, "end": end,
+                           "avg_logprob": None, "compression_ratio": None, "no_speech_prob": None,
+                           "coverage": True, "likely_noise": False, "unreliable": True, "placeholder": True})
+        result.sort(key=lambda r: r["start"])
         return result
 
 
@@ -413,6 +486,8 @@ def gate_batch_sentence(seg: dict) -> tuple[bool, str]:
 
     coverage=True (tekst uit de dekkingscontrole, zie BatchFasterWhisperASR._decode):
     nooit automatisch bevestigd -- zichtbaar en terugluisterbaar, maar zonder vinkje."""
+    if seg.get("placeholder"):
+        return False, "speech_without_text (spraak gevonden, geen bruikbare tekst herkend)"
     if seg.get("unreliable"):
         return False, "hallucination_pattern"
     if seg.get("coverage"):
