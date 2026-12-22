@@ -56,12 +56,12 @@ def check(cond, label):
 
 def text_segments(sid):
     _, t, _ = call("GET", f"/sessions/{sid}/transcript?channel_id=all")
-    return t, [s for s in t["segments"] if (s.get("text_batch") or s.get("text_final")) and not str(s["id"]).startswith("gap_")]
+    return t, [s for s in t["segments"] if s.get("text_final") and not str(s["id"]).startswith("gap_")]
 
 
 def effective(s):
     c = s.get("correction") or {}
-    return s["text_corrected"] if c.get("status") == "toegepast" else (s.get("text_batch") or s.get("text_final")).strip()
+    return s["text_corrected"] if c.get("status") == "toegepast" else s["text_final"].strip()
 
 
 def main():
@@ -92,7 +92,8 @@ def main():
     _, segs = text_segments(sid)
     s = next(x for x in segs if x["id"] == seg["id"])
     check(s["correction"]["status"] == "toegepast" and effective(s) == orig + " (A)", "correctie A toegepast")
-    check((s.get("text_batch") or s.get("text_final")).strip() == orig, "machinetekst ongewijzigd")
+    check("text_batch" not in s, "ruwe batchtekst niet in de schermweergave")
+    check(s["text_final"].strip() == orig, "machinetekst ongewijzigd")
 
     st, r, _ = call("POST", f"/sessions/{sid}/corrections", {**base, "expected_text": orig + " (A)", "new_text": orig + " (B)"})
     check(st == 200, "correctie B (keten) opgeslagen")

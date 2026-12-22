@@ -27,6 +27,7 @@ from whisperlivekit.ffmpeg_manager import FFmpegManager, FFmpegState
 from whisperlivekit.silero_vad_iterator import FixedVADIterator, OnnxWrapper, load_jit_vad
 from whisperlivekit.simul_whisper.backend import (
     HALLUCINATION_PATTERNS, UNRELIABLE_TEXT_MARKER, gate_batch_sentence, mark_unreliable)
+from whisperlivekit import segment_status as segstat
 from whisperlivekit.simul_whisper.config import strip_dialect_suffix
 from whisperlivekit.timed_objects import (ASRToken, ChangeSpeaker, FrontData,
                                           Segment, Silence, State, Transcript)
@@ -1999,10 +2000,14 @@ class AudioProcessor:
                     # voor bestond (zichtbaar in de GUI met [1], maar nooit gepersisteerd
                     # -- de gebruiker zag het live, maar het was bij het opvragen van de
                     # sessie later spoorloos). Val net als bij een afgewezen batch terug op
-                    # live_text -- zonder text_batch, dus zonder vinkje in de UI, maar wél
+                    # live_text -- zonder batchuitvoer (kwaliteit onbekend), maar wél
                     # bewaard en terugluisterbaar (start_ms/end_ms verwijzen naar de altijd
                     # volledige WAV, onafhankelijk van batch-status).
                     if live_text:
+                        # Geen batch mogelijk: verwerking zegt waarom, kwaliteit ontbreekt (= onbekend).
+                        verw_fallback = {"stap": segstat.STAP_LIVE_AFGEROND, "herkomst_tekst": segstat.HERKOMST_LIVE,
+                                         "batch_job": job["job_id"],
+                                         "fout": {"stap": segstat.STAP_BATCH, "reden": "venster_buiten_wav"}}
                         async with self.lock:
                             group_id = self.tokens_alignment.apply_batch_group(
                                 window_start_ms=start_ms,
@@ -2010,6 +2015,7 @@ class AudioProcessor:
                                 text_final=live_text,
                                 text_batch=None,
                                 speaker=-1,
+                                verwerking=verw_fallback,
                             )
                         logger.info(
                             f"[BATCH][SKIP][LIVE_FALLBACK] job={job['job_id']} "
@@ -2024,6 +2030,7 @@ class AudioProcessor:
                                 text_batch=None,
                                 text_final=live_text,
                                 is_final=(reason == "end_of_stream"),
+                                verwerking=verw_fallback,
                             )
                             await self.emit_segment_update(upd)
                         except Exception as emit_err:
@@ -2111,14 +2118,15 @@ class AudioProcessor:
                 # Voorheen: één oordeel over het hele venster (gemiddelde no_speech_prob);
                 # in een live-test (2026-11-15) ging zo een venster van 31 s met 10 prima
                 # zinnen volledig verloren door een paar korte, onduidelijke fragmenten.
-                # Net als bij "Ververs Transcriptie": een goedgekeurde zin krijgt een
-                # vinkje (text_batch), een afgekeurde zin blijft zichtbaar maar
-                # onbevestigd (text_batch=None); bekende hallucinatiepatronen zijn
-                # hierboven al per zin verwijderd.
+                # Net als bij "Ververs Transcriptie": elke zin blijft zichtbaar; de uitkomst
+                # van de keuring gaat als `kwaliteit` mee (segment_status.py), niet als vinkje.
+                # Bekende hallucinatiepatronen zijn hierboven al per zin gemarkeerd.
                 sentence_decisions = []  # [(sent, accepted, reason)]
                 for sent in sentence_segments:
                     ok, why = gate_batch_sentence(sent)
                     sentence_decisions.append((sent, ok, why))
+                    # vastleggen wat de keuring zag (segment_status.py); de beslissing blijft gelijk
+                    sent["_kwaliteit"] = segstat.kwaliteit_uit_keuring(ok, why, sent)
                     if not ok:
                         logger.warning(
                             f"[BATCH][REJECTED] job={job['job_id']} zin "
@@ -2134,6 +2142,16 @@ class AudioProcessor:
                     final_txt = " ".join(s_["text"] for s_, _, _ in sentence_decisions).strip()
                 else:
                     final_txt = live_text
+                # text_batch = de werkelijke batchuitvoer (ook afgekeurde zinnen en wat een
+                # markering vervangt); text_final blijft precies zoals hierboven bepaald.
+                raw_batch_txt = " ".join(segstat.ruwe_tekst(s_) for s_, _, _ in sentence_decisions).strip()
+                group_verwerking = {"stap": segstat.STAP_BATCH, "batch_job": job["job_id"],
+                                    "herkomst_tekst": segstat.HERKOMST_BATCH if sentence_decisions
+                                    else segstat.HERKOMST_LIVE}
+                group_kwaliteit = (segstat.kwaliteit_samen([s_["_kwaliteit"] for s_, _, _ in sentence_decisions],
+                                                           segstat.GEVOLG_GEBRUIKT)
+                                   if sentence_decisions else
+                                   segstat.kwaliteit_uit_keuring(False, "empty_text", {}, segstat.GEVOLG_VERVANGEN))
 
                 logger.debug(
                     f"[BATCH][GATE][DBG] job={job['job_id']} "
@@ -2150,8 +2168,10 @@ class AudioProcessor:
                         window_start_ms=start_ms,
                         window_end_ms=real_window_end_ms,
                         text_final=final_txt,
-                        text_batch=(accepted_txt or None),
+                        text_batch=(raw_batch_txt or None),
                         speaker=-1,
+                        verwerking=group_verwerking,
+                        kwaliteit=group_kwaliteit,
                     )
                     # Het geplande end_ms lag verder dan wat er echt gedecodeerd is
                     # (WAV liep nog niet bij op decodeermoment). Het volgende venster
@@ -2198,9 +2218,13 @@ class AudioProcessor:
                                 state="FINAL",
                                 start_ms=sent_start_ms,
                                 end_ms=sent_end_ms,
-                                text_batch=(sent["text"] if ok else None),
+                                text_batch=segstat.ruwe_tekst(sent),
                                 text_final=sent["text"],
                                 is_final=(reason == "end_of_stream"),
+                                verwerking={"stap": segstat.STAP_BATCH, "batch_job": job["job_id"],
+                                            "herkomst_tekst": (segstat.HERKOMST_MARKERING if sent.get("unreliable")
+                                                               else segstat.HERKOMST_BATCH)},
+                                kwaliteit=sent["_kwaliteit"],
                             )
                             await self.emit_segment_update(upd)
                     else:
@@ -2210,9 +2234,11 @@ class AudioProcessor:
                             state="FINAL",
                             start_ms=start_ms,
                             end_ms=real_window_end_ms,
-                            text_batch=(accepted_txt or None),
+                            text_batch=(raw_batch_txt or None),
                             text_final=final_txt,
                             is_final=(reason == "end_of_stream"),
+                            verwerking=group_verwerking,
+                            kwaliteit=group_kwaliteit,
                         )
                         await self.emit_segment_update(upd)
                 except Exception as emit_err:

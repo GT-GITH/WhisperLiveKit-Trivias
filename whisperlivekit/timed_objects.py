@@ -128,7 +128,9 @@ class Segment(TimedText):
     id: Optional[str] = None
     state: str = "FINAL"  # LIVE | FINAL
     text_live: Optional[str] = None
-    text_batch: Optional[str] = None
+    text_batch: Optional[str] = None  # werkelijke batchuitvoer (ook afgekeurd), zie segment_status.py
+    verwerking: Optional[dict] = None  # None = alleen live (afgeleid in to_dict)
+    kwaliteit: Optional[dict] = None   # None = onbekend
 
     tokens: Optional[ASRToken] = None
     translation: Optional[Translation] = None
@@ -197,7 +199,12 @@ class Segment(TimedText):
             'end_ms': _to_ms(self.end),
             'text_live': self.text_live,
             'text_batch': self.text_batch,
+            # verwerkingsstap (segment_status.py); live-segmenten hebben nog geen batch gehad
+            'verwerking': self.verwerking or {
+                "stap": "live_voorlopig" if self.state == "LIVE" else "live_afgerond", "herkomst_tekst": "live"},
         }
+        if self.kwaliteit:
+            _dict['kwaliteit'] = self.kwaliteit
         if self.translation:
             _dict['translation'] = self.translation
         if self.detected_language:
@@ -214,9 +221,11 @@ class SegmentUpdate:
     start_ms: Optional[int] = None
     end_ms: Optional[int] = None
     is_final: bool = False
+    verwerking: Optional[dict] = None
+    kwaliteit: Optional[dict] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        d = {
             "type": "segment_update",
             "id": self.id,
             "text_batch": self.text_batch,
@@ -226,6 +235,11 @@ class SegmentUpdate:
             "end_ms": self.end_ms,
             "is_final": self.is_final,
         }
+        if self.verwerking is not None:
+            d["verwerking"] = self.verwerking
+        if self.kwaliteit is not None:
+            d["kwaliteit"] = self.kwaliteit
+        return d
 
 @dataclass
 class PuncSegment(Segment):

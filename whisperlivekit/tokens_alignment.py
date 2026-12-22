@@ -62,29 +62,10 @@ class TokensAlignment:
         self._dbg_last_log_t: float = 0.0
         self._dbg_min_interval_s: float = 0.75  # max ~1x per 0.75s
         
-        self.segment_overrides = {}  # id -> dict(state,text_batch,text_final,start_ms,end_ms)
         # A1: canonical batch groups (server-side)
         # We store these as segments and suppress any normal segments inside the refined window.
         self.batch_groups: List[Segment] = []
         self.suppressed_ranges_ms: List[Tuple[int, int]] = []  # list of (start_ms,end_ms)
-
-    def set_segment_override(
-        self,
-        seg_id: str,
-        *,
-        state: str = "FINAL",
-        text_batch: Optional[str] = None,
-        text_final: Optional[str] = None,
-        start_ms: Optional[int] = None,
-        end_ms: Optional[int] = None
-    ) -> None:
-        self.segment_overrides[seg_id] = {
-            "state": state,
-            "text_batch": text_batch,
-            "text_final": text_final,
-            "start_ms": start_ms,
-            "end_ms": end_ms,
-        }
 
     def apply_batch_group(
         self,
@@ -94,6 +75,8 @@ class TokensAlignment:
         text_final: str,
         text_batch: Optional[str] = None,
         speaker: int = -1,
+        verwerking: Optional[dict] = None,
+        kwaliteit: Optional[dict] = None,
     ) -> str:
         """
         A1: Maak één canonical BatchGroup-segment voor dit window, en suppress alle bestaande
@@ -172,6 +155,8 @@ class TokensAlignment:
         grp.text = (text_final or "").strip()
         grp.text_batch = (text_batch or "").strip() if text_batch else None
         grp.text_live = None
+        grp.verwerking = verwerking
+        grp.kwaliteit = kwaliteit
 
         self.batch_groups.append(grp)
 
@@ -226,7 +211,7 @@ class TokensAlignment:
 
         Tokens die nog niet zijn verwerkt tot een validated_segment worden
         beschermd via current_line_tokens en unvalidated_tokens.
-        validated_segments, batch_groups, segment_overrides en
+        validated_segments, batch_groups en
         suppressed_ranges_ms worden met dezelfde cutoff gesnoeid.
         """
         if not self.all_tokens:
@@ -292,12 +277,6 @@ class TokensAlignment:
                 g for g in self.batch_groups
                 if (getattr(g, 'end', None) is None or g.end >= cutoff)
             ]
-
-        if self.segment_overrides:
-            self.segment_overrides = {
-                seg_id: ov for seg_id, ov in self.segment_overrides.items()
-                if (ov.get('end_ms') is None or ov['end_ms'] >= cutoff_ms)
-            }
 
         if self.suppressed_ranges_ms:
             self.suppressed_ranges_ms = [
@@ -578,39 +557,18 @@ class TokensAlignment:
         if translation:
             [self.add_translation(segment) for segment in segments if not segment.is_silence()]
 
-        # Apply batch overrides (persistently)
-        for seg in segments:
-            ov = self.segment_overrides.get(seg.id)
-            if not ov:
-                continue
-
-            if ov.get("state"):
-                seg.state = ov["state"]
-
-            if ov.get("text_batch") is not None:
-                seg.text_batch = ov["text_batch"]
-
-            if ov.get("text_final") is not None:
-                seg.text = ov["text_final"]      # 'text' is what UI shows as final
-                seg.text_live = None             # optional: hide live after final
-
-            # Optional: align boundaries to batch window
-            if ov.get("start_ms") is not None:
-                seg.start = ov["start_ms"] / 1000.0
-            if ov.get("end_ms") is not None:
-                seg.end = ov["end_ms"] / 1000.0
-
         # --- Live-regels met een bekende hallucinatie weglaten ---
         # Zelfde lijst als de batch-paden (hallucination_patterns.py), per hele regel:
         # live is een fragmentenstroom, dus een patroon als "İzlediğiniz için" is pas in
         # de samengevoegde regel herkenbaar. Live-test 2026-11-15: "İzlediğiniz için
         # teşekkür ederim" (3x) als live-regel tussen het transcript, terwijl het
-        # definitieve transcript die al wegfilterde. Batch-groepen (bg_*) blijven buiten
-        # beschouwing; die zijn al per zin gefilterd.
+        # definitieve transcript die al wegfilterde. Wat al door de batch-keuring ging
+        # (batch-groepen bg_*, of een segment met een kwaliteitsoordeel) blijft buiten
+        # beschouwing: daar is per zin al gefilterd en gemarkeerd (segment_status.py).
         segments = [
             s for s in segments
             if (isinstance(getattr(s, "id", None), str) and s.id.startswith("bg_"))
-            or getattr(s, "text_batch", None)
+            or getattr(s, "kwaliteit", None) is not None
             or not contains_hallucination(getattr(s, "text", "") or "")
         ]
 

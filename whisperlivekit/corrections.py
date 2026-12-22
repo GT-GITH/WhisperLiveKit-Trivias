@@ -12,8 +12,11 @@ recordings/session_<id>.corrections.jsonl (alleen toevoegen):
     {"event_id", "type": "undo", "ts", "user", "role", "target"}
 
 kind: null = andere tekst; "geen_spraak" = hier is niets gezegd (new_text leeg, de regel
-valt weg uit het verslag maar staat in de bijlage); "bevestigd" = een regel zonder
-batch-bevestiging is beluisterd en klopt (new_text = de machinetekst).
+valt weg uit het verslag maar staat in de bijlage); "akkoord" = beluisterd, de tekst klopt
+(new_text = de machinetekst). Optioneel "bij_beoordeling" {run_id, kwaliteit, kwaliteit_reden}:
+wat de medewerker op dat moment voor zich had (de technische bevinding blijft zo herleidbaar,
+ook als een latere Ververs het segment vervangt). Menselijke beoordeling staat ALLEEN hier;
+het segment zelf draagt verwerking + technische kwaliteit (segment_status.py).
 
 Een correctie gaat over een fout t.o.v. de AUDIO ("de audio zegt X, het systeem
 schreef Y"), niet over redactie voor het verslag (dat is een latere, aparte laag).
@@ -51,8 +54,9 @@ from typing import Any, Dict, List, Optional, Tuple
 RECORDINGS_DIR = Path("recordings")
 VERSIONS_DIR = RECORDINGS_DIR / "versions"
 
-KIND_NO_SPEECH = "geen_spraak"
-KIND_CONFIRMED = "bevestigd"
+from whisperlivekit.segment_status import (  # noqa: E402  (gedeelde afleiding)
+    KIND_AKKOORD, KIND_NO_SPEECH, effective_text, is_text_segment, machine_text, segment_status, tel,
+)
 
 # Minimale overlap (aandeel van het kortste van beide tijdvakken) om een correctie
 # na een Ververs aan een segment te koppelen.
@@ -67,15 +71,6 @@ def _now_iso() -> str:
 
 def corrections_path(session_id: str) -> Path:
     return RECORDINGS_DIR / f"session_{session_id}.corrections.jsonl"
-
-
-def machine_text(seg: Dict[str, Any]) -> str:
-    """De tekst die het systeem voor dit segment toont (zelfde regel als de UI)."""
-    return (seg.get("text_batch") or seg.get("text_final") or "").strip()
-
-
-def is_text_segment(seg: Dict[str, Any]) -> bool:
-    return not str(seg.get("id", "")).startswith("gap_") and bool(machine_text(seg))
 
 
 # ---------- gebeurtenissen ----------
@@ -168,7 +163,7 @@ def apply_corrections(segments: List[Dict[str, Any]], events: List[Dict[str, Any
             if ov > best_ov:
                 best_i, best_ov = i, ov
         info = {k: c.get(k) for k in ("event_id", "chain", "user", "ts", "original_text", "new_text",
-                                      "reason", "channel_id", "start_ms", "end_ms", "kind")}
+                                      "reason", "channel_id", "start_ms", "end_ms", "kind", "bij_beoordeling")}
         if best_i is None or best_ov < MIN_OVERLAP_FRACTION:
             unmatched.append({**info, "status": "conflict", "conflict": "segment niet meer gevonden"})
             continue
@@ -185,14 +180,6 @@ def apply_corrections(segments: List[Dict[str, Any]], events: List[Dict[str, Any
             seg["correction"] = {**info, "status": "conflict", "current_machine_text": current,
                                  "conflict": "de onderliggende tekst is na een Ververs veranderd"}
     return out, unmatched
-
-
-def effective_text(seg: Dict[str, Any]) -> str:
-    """Wat er nu geldt voor dit segment: de toegepaste correctie, anders de machinetekst."""
-    corr = seg.get("correction") or {}
-    if corr.get("status") == "toegepast":
-        return seg.get("text_corrected") or ""
-    return machine_text(seg)
 
 
 # ---------- vaststellen ----------
@@ -244,11 +231,14 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
                      # 16 kHz mono s16le, 44-byte header (ADR-001: ms x 32 = byte-offset)
                      "duration_ms": max(0, size - 44) // 32}
     frozen = []
+    statussen = []
     # volgorde zoals aangeleverd (al op sessietijd), niet opnieuw op kanaaltijd sorteren
     for s in segments:
         if not is_text_segment(s):
             continue
         corr = s.get("correction") or {}
+        st = segment_status(s)
+        statussen.append(st)
         frozen.append({
             "channel_id": s.get("channel_id"), "id": s.get("id"),
             "start_ms": s.get("start_ms"), "end_ms": s.get("end_ms"),
@@ -256,13 +246,18 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
             "tijd_onzekerheid_ms": s.get("tijd_onzekerheid_ms"), "tijd_bron": s.get("tijd_bron"),
             "tijd_onbekend": bool(s.get("tijd_onbekend")),
             "machine_text": machine_text(s), "text": effective_text(s),
-            "batch_confirmed": bool(s.get("text_batch")),
+            # technisch (automatisch) en menselijk apart; nooit de ruwe batchtekst
+            "verwerking": (s.get("verwerking") or {}).get("stap"),
+            "kwaliteit": st["kwaliteit"], "kwaliteit_reden": st["kwaliteit_reden"],
+            "kwaliteit_regels": (s.get("kwaliteit") or {}).get("regels_versie"),
+            "run_id": (s.get("verwerking") or {}).get("run_id"),
+            "beoordeling": st["beoordeling"], "aandachtspunt": st["aandachtspunt"],
             "correction_event_id": corr.get("event_id") if corr.get("status") == "toegepast" else None,
             "correction_kind": corr.get("kind") if corr.get("status") == "toegepast" else None,
         })
     corr_file = corrections_path(session_id)
     manifest = {
-        "schema": "trivias.vaststelling/1",
+        "schema": "trivias.vaststelling/2",
         "session_id": session_id,
         "version": version,
         "vastgesteld_at": _now_iso(),
@@ -274,6 +269,8 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
         "models": models or {},
         "corrections_file_sha256": sha256_file(corr_file) if corr_file.exists() else None,
         "tijdlijn": tijdlijn,
+        # Vaststellen = de hele versie; het zegt NIET dat elk segment door een mens is beluisterd.
+        "beoordeling": tel(statussen),
         "segments": frozen,
     }
     manifest["manifest_sha256"] = canonical_hash(manifest)

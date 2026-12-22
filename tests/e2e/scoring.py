@@ -12,8 +12,9 @@ Wat er gemeten wordt, per kanaal en per transcriptpad:
 - ts_*_ms: afwijking tussen segment-start en de start van de dichtstbijzijnde
   overlappende referentie-uiting. Tijdstempels zijn de primaire sleutel van dit
   project (CLAUDE.md), dus drift hier is een echte fout, geen cosmetiek.
-- live_fallback: opgeslagen segmenten zonder batch-tekst (text_batch leeg).
-  Die zijn niet citeerbaar (CLAUDE.md: alleen batch is citeerbaar).
+- live_fallback: opgeslagen segmenten die de automatische controle niet zonder
+  bijzonderheden doorkwamen (technisch_geaccepteerd() is onwaar). Dat is GEEN
+  menselijk oordeel: automatisch geaccepteerd heet hier nooit "bevestigd".
 """
 
 from __future__ import annotations
@@ -71,13 +72,36 @@ UNRELIABLE_TEXT_MARKER = "[geen betrouwbare tekst]"  # = whisperlivekit.simul_wh
 
 
 def segment_text(seg: dict) -> str:
-    """Citeerbare tekst van een opgeslagen segment: batch indien aanwezig,
-    anders wat er als final staat (live-fallback)."""
-    return (seg.get("text_batch") or seg.get("text_final") or seg.get("text") or "").strip()
+    """De tekst van een opgeslagen segment zoals het product hem gebruikt: text_final
+    (segment_status.py). Nooit text_batch: dat is de ruwe batchuitvoer, ook als die is
+    afgekeurd of door een markering vervangen."""
+    return (seg.get("text_final") or seg.get("text") or "").strip()
+
+
+def technisch_geaccepteerd(seg: dict) -> bool:
+    """Kwam de automatische controle zonder bijzonderheden door (kwaliteit.oordeel)? Dit is
+    een technisch oordeel, nooit een menselijke bevestiging. Opgeslagen meetresultaten van
+    vóór 2026-12-22 hebben geen kwaliteitsveld; daar betekende een gevulde text_batch
+    'automatisch geaccepteerd' (zo blijven oude metingen opnieuw te scoren)."""
+    k = seg.get("kwaliteit")
+    if isinstance(k, dict):
+        return k.get("oordeel") == "geen_bijzonderheden"
+    if seg.get("verwerking"):
+        return False  # nieuw formaat zonder oordeel = onbekend, nooit geaccepteerd
+    return bool((seg.get("text_batch") or "").strip())
+
+
+def is_live_regel(line: dict) -> bool:
+    """Een regel in de live-weergave die (nog) alleen live verwerkt is. Oudere opnames van
+    berichten zonder `verwerking`: regels zonder batchtekst."""
+    v = line.get("verwerking")
+    if isinstance(v, dict):
+        return str(v.get("stap") or "").startswith("live")
+    return not line.get("text_batch")
 
 
 def is_live_fallback(seg: dict) -> bool:
-    return not (seg.get("text_batch") or "").strip() and bool(segment_text(seg))
+    return not technisch_geaccepteerd(seg) and bool(segment_text(seg))
 
 
 def _overlaps(seg: dict, utt: dict, tol: int = OVERLAP_TOLERANCE_MS) -> bool:
@@ -118,10 +142,10 @@ LIVE_LAG_FAIL_S = 10.0         # p90 van live-tijdstempel-achterstand boven dit 
 
 def live_signature(msg: dict):
     """Wat de gebruiker LIVE ziet bewegen: de live-buffer plus de tekst van regels
-    zonder batch-tekst. Verandert dit, dan doet live iets. (Batch-vervangingen
-    vallen erbuiten: regels met text_batch tellen niet mee.)"""
+    die nog alleen live verwerkt zijn. Verandert dit, dan doet live iets. (Batch-
+    vervangingen vallen erbuiten.)"""
     lines = msg.get("lines") or []
-    live_lines = tuple((l.get("text") or "") for l in lines if not l.get("text_batch"))
+    live_lines = tuple((l.get("text") or "") for l in lines if is_live_regel(l))
     return (msg.get("buffer_transcription") or "", live_lines)
 
 
@@ -176,7 +200,7 @@ def score_live(utterances: List[dict], messages: List[dict]) -> Dict[str, object
         if msg.get("type") != "front_data":
             continue
         for l in msg.get("lines") or []:
-            if l.get("text_batch") or not (l.get("text") or "").strip() or l.get("speaker") == -2:
+            if not is_live_regel(l) or not (l.get("text") or "").strip() or l.get("speaker") == -2:
                 continue
             key = (l.get("id"), l.get("start_ms"))
             if key in seen or l.get("end_ms") is None:
@@ -195,7 +219,7 @@ def score_live(utterances: List[dict], messages: List[dict]) -> Dict[str, object
         if msg.get("type") != "front_data":
             continue
         for l in msg.get("lines") or []:
-            if l.get("text_batch") or not (l.get("text") or "").strip() or l.get("speaker") == -2:
+            if not is_live_regel(l) or not (l.get("text") or "").strip() or l.get("speaker") == -2:
                 continue
             last_live[l.get("id") if l.get("id") is not None else l.get("start_ms")] = l
     live_text = " ".join(l["text"].strip() for l in sorted(last_live.values(), key=lambda l: l.get("start_ms") or 0))
@@ -220,7 +244,7 @@ def score_batch_latency(utterances: List[dict], messages: List[dict]) -> Dict[st
     batch = []
     for m in messages:
         msg = m.get("msg") or {}
-        if msg.get("type") == "segment_update" and (msg.get("text_batch") or "").strip():
+        if msg.get("type") == "segment_update" and technisch_geaccepteerd(msg):
             batch.append((float(m["t"]), msg.get("start_ms") or 0, msg.get("end_ms") or 0))
     lat, none = [], 0
     for u in utterances:

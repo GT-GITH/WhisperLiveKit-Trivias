@@ -61,16 +61,19 @@ def main(root: Path, sid: str) -> None:
             f.writeframes(bytes(w.wav[ch]))
         stukken = tl["kanalen"][ch]["stukken"]
         segs = []
+        status = {"verwerking": {"stap": "ververs", "run_id": "rtest", "herkomst_tekst": "ververs"},
+                  "kwaliteit": {"regels_versie": "kwaliteit-1", "oordeel": "geen_bijzonderheden", "reden": None,
+                                "redenen": [], "gevolg": "tekst_gebruikt", "signalen": {}}}
         # per stuk: een segment dat precies op het einde van het stuk eindigt en een segment
         # dat precies op het begin begint -- de grensgevallen
         for i, st in enumerate(stukken):
             van, tot = st["kanaal_van_ms"], st["kanaal_tot_ms"]
             segs.append({"id": f"refresh_{int(van) + 1000}", "type": "segment_update", "state": "FINAL",
                          "start_ms": int(van), "end_ms": int(van) + 2000,
-                         "text_final": f"{ch} begin stuk {i}", "text_batch": f"{ch} begin stuk {i}"})
+                         "text_final": f"{ch} begin stuk {i}", "text_batch": f"{ch} begin stuk {i}", **status})
             segs.append({"id": f"refresh_{int(tot) - 2000}", "type": "segment_update", "state": "FINAL",
                          "start_ms": int(tot) - 2000, "end_ms": int(tot),
-                         "text_final": f"{ch} eind stuk {i}", "text_batch": f"{ch} eind stuk {i}"})
+                         "text_final": f"{ch} eind stuk {i}", "text_batch": f"{ch} eind stuk {i}", **status})
         for o in tl["kanalen"][ch]["onderbrekingen"]:
             if o["soort"] == "ontbreekt":
                 ms = int(round(o["kanaal_ms"]))

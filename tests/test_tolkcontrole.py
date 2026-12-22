@@ -7,9 +7,14 @@ Laadt de module los van het pakket; het taalmodel is een nep-object (geen netwer
 import importlib.util
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# leeg pakket-omhulsel: whisperlivekit.segment_status laden zonder whisperlivekit/__init__.py (torch)
+_pkg = types.ModuleType("whisperlivekit")
+_pkg.__path__ = [str(ROOT / "whisperlivekit")]
+sys.modules.setdefault("whisperlivekit", _pkg)
 spec = importlib.util.spec_from_file_location("tolkcontrole", ROOT / "whisperlivekit" / "tolkcontrole.py")
 T = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(T)
@@ -279,6 +284,33 @@ def test_bouw_llm_cloud_alleen_met_opt_in():
     assert T.bouw_llm(A()) is None
     A.llm_provider = "openai"
     assert T.bouw_llm(A()) is None  # niets ingesteld
+
+
+def test_onzekere_tekst_herkenbaar_niet_weggelaten():
+    """Technische onzekerheid gaat gestructureerd mee: de tekst blijft in de vraag (niet
+    uitgesloten), herkenbaar tussen ⟦ ⟧; een markering als ⟦onverstaanbaar⟧; een melding die op
+    onzekere tekst steunt, zegt dat zelf (bepaald door ons, niet door het model)."""
+    g = [dict(seg("employee", 0, 3000, "Waar bent u geboren?"), ai_kenmerk="technisch_ongemarkeerd"),
+         dict(seg("interpreter", 3500, 6000, "Nerede doğdunuz?"), ai_kenmerk="technisch_onzeker"),
+         dict(seg("foreign_tr", 6500, 8000, "İzmir'de."), ai_kenmerk="kwaliteit_onbekend"),
+         dict(seg("interpreter", 8500, 9000, "[geen betrouwbare tekst]"), ai_kenmerk="technisch_onzeker",
+              markering=True),
+         dict(seg("employee", 9500, 11000, "Dank u wel voor het antwoord."), ai_kenmerk="menselijk_bevestigd")]
+    b = T.bouw_beurten(g, TALEN)
+    assert [x["onzeker"] for x in b] == [False, True, True, True, False], b
+    p = T.maak_prompt(b)
+    assert "⟦Nerede doğdunuz?⟧" in p and "⟦İzmir'de.⟧" in p and T.ONVERSTAANBAAR in p
+    assert "[geen betrouwbare tekst]" not in p
+    assert "Waar bent u geboren?" in p and "⟦Waar" not in p
+    assert T.ONZEKER_UITLEG.strip() in p
+    m = T.lees_antwoord("2 | weglating | Waar bent u geboren | ontbreekt |", b)
+    assert m[0]["transcriptie_onzeker"] == ["tolkbeurt"], m
+    # menselijk gecorrigeerd/bevestigd is niet onzeker; zonder onzekere tekst geen uitleg in de vraag
+    schoon = [dict(x, ai_kenmerk="menselijk_gecorrigeerd") for x in GEHOOR]
+    p2 = T.maak_prompt(T.bouw_beurten(schoon, TALEN))
+    assert T.ONZEKER_UITLEG.strip() not in p2 and "⟦" not in p2
+    m2 = T.lees_antwoord("2 | weglating | Kunt u de tolk verstaan | ontbreekt |", T.bouw_beurten(schoon, TALEN))
+    assert m2[0]["transcriptie_onzeker"] == []
 
 
 if __name__ == "__main__":

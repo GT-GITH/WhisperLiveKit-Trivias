@@ -29,6 +29,17 @@ Alles in recordings/session_<id>.tolkcontrole.jsonl (alleen toevoegen):
 Elke melding draagt beide beurten (kanaal + start/eind-ms), dus het audiofragment is
 altijd af te spelen en na te gaan.
 
+Technische onzekerheid (2026-12-22, segment_status.py)
+------------------------------------------------------
+De invoer is segment_status.ai_invoer(): de effectieve tekst (met menselijke correcties) plus
+per segment het kenmerk technisch_ongemarkeerd / technisch_onzeker / kwaliteit_onbekend /
+menselijk_bevestigd / menselijk_gecorrigeerd. Nooit de ruwe batchtekst. Onzekere tekst gaat
+gewoon mee (niets wordt uitgesloten of onderdrukt), maar staat in de vraag tussen ⟦ ⟧, met
+de opdracht die niet aan te vullen of te verbeteren. Of een melding op onzekere tekst steunt,
+bepalen wij zelf, niet het model: `transcriptie_onzeker` noemt welke kant (tolkbeurt en/of de
+beurt die vertaald wordt) onzekere tekst bevat, zodat een verschil dat ook uit de
+spraakherkenning kan komen nooit zonder voorbehoud als inhoudelijk verschil verschijnt.
+
 Verouderd
 ---------
 Een vergelijking geldt voor de tekst waarop zij is gedaan. Bij het opvragen wordt die tekst
@@ -52,6 +63,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from whisperlivekit.segment_status import is_onzeker_voor_ai
 
 logger = logging.getLogger("whisperlivekit.tolkcontrole")
 
@@ -78,7 +91,14 @@ KOP = ("Hieronder staat de automatische spraakherkenning (Whisper) van een asiel
        "Antwoord als lijst, per melding één regel: tolkbeurt | weglating of toevoeging | het ontbrekende "
        "of toegevoegde stuk letterlijk | in het Nederlands kort wat dat stuk zegt | latere tolkbeurt waarin het alsnog vertaald is, "
        "of leeg. Is er niets, zeg dan \"geen\".\n\n")
-PROMPT_VERSIE = hashlib.sha256(KOP.encode("utf-8")).hexdigest()[:12]
+# Alleen in de vraag als er onzekere tekst in het gehoor staat; zonder onzekere tekst is de
+# vraag woordelijk de gemeten opdracht.
+ONZEKER_UITLEG = ("Tekst tussen ⟦ en ⟧ heeft de spraakherkenning als onzeker aangemerkt en is nog niet door "
+                  "een mens nagekeken; ⟦onverstaanbaar⟧ is spraak waarvan geen betrouwbare tekst is herkend. "
+                  "Vul die stukken niet aan en verbeter ze niet. Meld een ontbrekend of toegevoegd stuk ook als "
+                  "het in of naast zo'n onzeker stuk ligt; neem het stuk dan letterlijk over zoals het er staat.\n\n")
+PROMPT_VERSIE = hashlib.sha256((KOP + ONZEKER_UITLEG).encode("utf-8")).hexdigest()[:12]
+ONVERSTAANBAAR = "⟦onverstaanbaar⟧"
 
 _file_lock = threading.Lock()
 
@@ -133,15 +153,21 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List
         if not tekst:
             continue
         ch = seg["channel_id"]
+        # kenmerk uit segment_status.ai_invoer(); ontbreekt het, dan geen markering in de vraag
+        deel = {"text": tekst, "onzeker": is_onzeker_voor_ai(seg.get("ai_kenmerk") or ""),
+                "markering": bool(seg.get("markering"))}
         if beurten and beurten[-1]["channel_id"] == ch:
             b = beurten[-1]
             b["text"] += " " + tekst
             b["end_ms"] = max(b["end_ms"], seg.get("end_ms") or b["end_ms"])
+            b["delen"].append(deel)
+            b["onzeker"] = b["onzeker"] or deel["onzeker"] or deel["markering"]
             continue
         beurten.append({"n": len(beurten) + 1, "channel_id": ch, "rol": rol(ch),
                         "start_ms": seg.get("start_ms") or 0, "end_ms": seg.get("end_ms") or 0,
                         "sessie_ms": _sessietijd(seg), "onz_ms": seg.get("tijd_onzekerheid_ms"),
-                        "text": tekst, "taal": talen.get(ch), "bron": None})
+                        "text": tekst, "taal": talen.get(ch), "bron": None,
+                        "delen": [deel], "onzeker": deel["onzeker"] or deel["markering"]})
     for i, b in enumerate(beurten):
         b["volgorde_onzeker"] = i > 0 and not _zeker_na(beurten[i - 1], b)
     vreemd = next((talen.get(b["channel_id"]) for b in beurten if b["rol"] == "foreign"), None)
@@ -158,6 +184,15 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List
         if vreemd:
             b["taal"] = "nl" if bron["taal"] == vreemd else vreemd
     return beurten
+
+
+def _prompttekst(b: Dict[str, Any]) -> str:
+    """De tekst van een beurt in de vraag: onzekere stukken tussen ⟦ ⟧, markeringen als
+    ⟦onverstaanbaar⟧. Zonder kenmerken (oudere aanroepers): de platte tekst."""
+    if not b.get("delen"):
+        return b["text"]
+    return " ".join(ONVERSTAANBAAR if d["markering"] else f"⟦{d['text']}⟧" if d["onzeker"] else d["text"]
+                    for d in b["delen"])
 
 
 def maak_prompt(beurten: List[Dict[str, Any]]) -> str:
@@ -177,8 +212,9 @@ def maak_prompt(beurten: List[Dict[str, Any]]) -> str:
             kop += f", vertaalt beurt {b['bron']}"
         if b.get("volgorde_onzeker"):
             kop += ", volgorde t.o.v. de vorige beurt niet zeker"
-        regels.append(f"{kop}: {b['text']}")
-    return KOP.format(deelnemers=deelnemers) + "\n".join(regels) + "\n"
+        regels.append(f"{kop}: {_prompttekst(b)}")
+    uitleg = ONZEKER_UITLEG if any(b.get("onzeker") for b in beurten) else ""
+    return KOP.format(deelnemers=deelnemers) + uitleg + "\n".join(regels) + "\n"
 
 
 # ---------- antwoord lezen ----------
@@ -229,6 +265,11 @@ def lees_antwoord(antwoord: str, beurten: List[Dict[str, Any]]) -> List[Dict[str
             # volgorde niet zeker (tijdlijn): de koppeling of 'alsnog' is dan geen vaststaand feit
             "volgorde_onzeker": bool(tolk and tolk.get("bron_onzeker")),
             "alsnog_onzeker": _fragment(alsnog_onzeker) if alsnog_onzeker else None,
+            # Steunt de melding op tekst die de spraakherkenning onzeker vond (of die niemand
+            # nog nakeek)? Door ons bepaald uit de kenmerken, niet door het model. De melding
+            # blijft altijd staan; dit voorbehoud hoort erbij.
+            "transcriptie_onzeker": [k for k, b in (("tolkbeurt", tolk), ("vertaalde_beurt", bron))
+                                     if b is not None and b.get("onzeker")],
         })
     if not meldingen:
         # "geen" als eerste regel (opmaak als **geen** of "Geen." mag), eventueel met uitleg erna.
@@ -426,6 +467,8 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
                          "tijdlijn_sha256": tijdlijn_sha256,
                          "volgorde_sha256": volgorde_hash(beurten),
                          "volgorde_onzeker": sum(1 for b in beurten if b.get("volgorde_onzeker")),
+                         # beurten met technisch onzekere of niet nagekeken tekst (segment_status.py)
+                         "onzekere_beurten": sum(1 for b in beurten if b.get("onzeker")),
                          "weggelaten_tijd_onbekend": sum(1 for sg in segmenten if sg.get("tijd_onbekend")
                                                          and str(sg.get("text") or "").strip()),
                          "prompt": prompt})
@@ -461,7 +504,7 @@ def vergelijkingen(session_id: str, lopend: bool = False, huidig: Optional[Huidi
     for i, g in enumerate(gestart):
         uit = {k: g.get(k) for k in ("run_id", "ts", "user", "aanbieder", "model", "extern", "effort",
                                      "prompt_versie", "transcript_sha256", "tijdlijn_sha256",
-                                     "volgorde_onzeker", "weggelaten_tijd_onbekend")}
+                                     "volgorde_onzeker", "weggelaten_tijd_onbekend", "onzekere_beurten")}
         if huidig is not None:
             uit["verouderd"] = huidig.verouderd(g)
         einde = eindes.get(g["run_id"])

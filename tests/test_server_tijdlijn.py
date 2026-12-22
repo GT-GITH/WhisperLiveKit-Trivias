@@ -314,8 +314,11 @@ def test_ververs_herkomst_lekmodel():
     gezien = {}
     echt_rebuild, echt_engine, echt_masks = S.rebuild_channel_transcript, S.transcription_engine, S.leak_masks
 
-    def nep_rebuild(sid, ch, wav, eng, audio=None, mask=None, anti_leak=None):
+    runs = set()
+
+    def nep_rebuild(sid, ch, wav, eng, audio=None, mask=None, anti_leak=None, run_id=None):
         gezien[ch] = anti_leak
+        runs.add(run_id)
         return [], {"segments": 1, "anti_leak": anti_leak}
 
     class E:
@@ -330,6 +333,9 @@ def test_ververs_herkomst_lekmodel():
             _schrijf_wav(REC / f"session_{sid2}_{ch}_20261221T100000Z.wav", rng.standard_normal(32000) * 0.01)
         asyncio.run(S._run_refresh_inner(sid1))
         assert gezien["employee"] == {"toegepast": False, "reden": "één kanaal, niets gedempt"}, gezien
+        # één Ververs = één run_id voor alle kanalen (herkomst van de tekst, segment_status.py)
+        assert len(runs) == 1 and next(iter(runs)).startswith("r"), runs
+        runs.clear()
         gezien.clear()
         asyncio.run(S._run_refresh_inner(sid2))
         for ch in ("employee", "interpreter"):

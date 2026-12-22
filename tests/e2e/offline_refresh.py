@@ -22,7 +22,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent.parent)]
 
-from scoring import score_channel  # noqa: E402
+from scoring import score_channel, technisch_geaccepteerd  # noqa: E402
 from whisperlivekit.simul_whisper import backend  # noqa: E402
 
 
@@ -48,7 +48,8 @@ def decode(asr, path, lang, multilingual, pair=None):
             ok, reason = backend.gate_batch_sentence(seg)
             rows.append({
                 "start_ms": int(start * 1000), "end_ms": int(end * 1000), "text_final": seg["text"],
-                "text_batch": seg["text"] if ok else None, "state": "FINAL", "reason": reason,
+                "text_batch": seg.get("hallucination_text") or seg["text"], "state": "FINAL", "reason": reason,
+                "kwaliteit": {"oordeel": "geen_bijzonderheden" if ok else "aandacht"},
                 "seek": s.seek, "logprob": round(s.avg_logprob, 3), "no_speech": round(s.no_speech_prob, 3),
                 "words": [(w.word, round(w.probability, 2)) for w in s.words or []
                           if start - 0.01 <= w.start < end + 0.01]})
@@ -90,7 +91,7 @@ def main() -> None:
             result[f"{name}/{ch}"] = {"score": m, "segments": rows}
             print(f"{name}/{ch}: WER {m['wer']:.1%} gemist {m['missed']}/{m['n_ref_utterances']} "
                   f"{m.get('missed_utterances', [])} spurious {m['spurious']} "
-                  f"segmenten {len(rows)} onbevestigd {sum(not r['text_batch'] for r in rows)}", flush=True)
+                  f"segmenten {len(rows)} technisch_aandacht {sum(not technisch_geaccepteerd(r) for r in rows)}", flush=True)
     for item in args.wav:
         lang, path = item.split("=", 1)
         rows = decode(asr, path, lang, False)

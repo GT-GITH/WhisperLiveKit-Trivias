@@ -875,18 +875,18 @@ select:focus-visible,
   font-weight: 400;
 }
 
-/* Zelfde uiterlijk als .seg-final: klanten lazen wit-vs-groen als "werkt niet goed".
-   Batch-bevestiging wordt nu alleen via het .seg-confirmed vinkje getoond. */
-.seg-batch {
-  color: var(--text);
-  font-weight: 400;
+/* Vinkje = ALLEEN een menselijke handeling (akkoord of correctie), nooit de automatische
+   controle (segment_status.py). Klein en grijs. */
+.seg-human-check {
+  color: var(--text-soft);
+  display: inline-flex;
+  align-items: center;
 }
+.seg-human-check .icon { width: 13px; height: 13px; }
 
-.seg-confirmed {
-  color: var(--success); /* alleen voor het vinkje zelf */
-  font-weight: normal;
-  font-size: 0.8em; /* klein, secundair statussymbool i.p.v. decoratief accent */
-}
+/* Open aandachtspunt: alleen een dunne, gedempte amberkleurige lijn in de marge. Inset-schaduw,
+   zodat er niets verschuift. Geen achtergrond, geen niveaus. */
+.seg-aandacht { box-shadow: inset 3px 0 0 #d9a648; }
 
 /* === Rechten (body.perm-*, gezet na /me) -- alleen weergave, de server dwingt af === */
 body:not(.perm-session-delete) .session-item-delete { display: none; }
@@ -898,27 +898,47 @@ body:not(.perm-session-refresh) #refreshButton { display: none !important; }
 body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorverslagButton { display: none !important; }
 
 /* === Correctielaag + vaststellen === */
-.seg-edit, .seg-corr-badge { cursor: pointer; }
-.seg-edit { color: var(--text-soft); }
-.seg-edit:hover { color: var(--accent); }
-.seg-edit .icon { width: 14px; height: 14px; }
-.seg-corr-badge {
-  font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent-strong); white-space: nowrap;
+/* Actie-iconen (vertalen, corrigeren): een vaste plek rechts, alleen zichtbaar bij aanwijzen of
+   toetsenbordfocus -- visibility i.p.v. display, zodat tekst en regelhoogte niet verschuiven. */
+.seg-act {
+  visibility: hidden;
+  background: none; border: 0; padding: 2px; margin: 0; line-height: 0;
+  color: var(--text-soft); cursor: pointer; border-radius: 4px;
 }
-.seg-corr-badge.conflict { background: var(--danger-soft, #fbeaea); color: var(--danger); }
-.seg-corrected .seg-text { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
-/* Alleen bij terugluisteren: tekst waar het systeem niet zeker van is, moet opvallen. */
-.seg-unconfirmed .seg-text { color: var(--text-muted); font-style: italic; }
-.seg-unconfirmed-badge {
-  font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px;
-  background: #fff4d6; color: #6b5200; white-space: nowrap;
-}
+.seg-act .icon { width: 14px; height: 14px; }
+.seg-act:hover { color: var(--accent); }
+.seg-act:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 1px; }
+.seg:hover .seg-act, .seg:focus-within .seg-act, .seg-detail-open .seg-act { visibility: visible; }
 .seg-no-speech .seg-text { color: var(--text-soft); font-style: italic; }
 .seg-editor { font-style: normal; }
-.doc-view .seg-unconfirmed .seg-actions, .doc-view .seg-no-speech .seg-actions { opacity: 1; }
-.doc-view .seg-corrected .seg-actions, .doc-view .seg-conflict .seg-actions { opacity: 1; }
 .seg-editor { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.seg-editor.hidden { display: none; }
+
+/* Detailvenster onder de regel (geen dialoog): uitleg, acties, technische details ingeklapt. */
+.seg-detail {
+  grid-column: 1 / -1;
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  cursor: default;
+  font-size: 14px;
+}
+.seg-detail-status { color: var(--text-muted); margin-bottom: 6px; }
+.seg-detail-status.aandacht { color: var(--warning); }
+.seg-detail-acties { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seg-detail-acties .refresh-button { padding: 4px 10px; font-size: 13px; }
+.seg-detail-close {
+  margin-left: auto; background: none; border: 0; font-size: 18px; line-height: 1;
+  color: var(--text-soft); cursor: pointer; padding: 2px 6px;
+}
+.seg-detail-tech { margin-top: 6px; font-size: 12px; color: var(--text-soft); }
+.seg-detail-tech summary { cursor: pointer; }
+.seg-detail-tech dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 6px 0 0; }
+.seg-detail-tech dt { color: var(--text-muted); }
+.seg-detail-tech dd { margin: 0; }
+.seg-detail .seg-editor-error:empty { display: none; }
 .seg-editor-orig { font-size: 12px; color: var(--text-soft); }
 .seg-editor textarea, .seg-editor input {
   width: 100%; font: inherit; font-size: 14px; padding: 6px 8px; color: var(--text);
@@ -945,9 +965,15 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .vaststelling-pill.heropend { background: #fde9d9; color: #8a3b0c; }
 .vaststelling-conflicts { color: var(--danger); font-weight: 600; cursor: pointer; }
 .vaststelling-conflicts.hidden { display: none; }
-.vaststelling-unconfirmed { color: #6b5200; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .vaststelling-warning { background: #fff4d6; color: #6b5200; padding: 8px 10px; border-radius: 4px; }
-.vaststelling-unconfirmed.hidden { display: none; }
+.aandacht-teller { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: 500; }
+.aandacht-teller.hidden { display: none; }
+.aandacht-nav {
+  border: 1px solid var(--border-strong); background: var(--bg-elevated); color: var(--text);
+  border-radius: var(--radius-control); width: 26px; height: 24px; line-height: 1; cursor: pointer; font-size: 15px;
+}
+.aandacht-nav:hover { background: var(--bg-subtle); }
+.tolk-onzeker { color: var(--warning); font-size: 13px; margin: 2px 0; }
 .vaststelling-actions { margin-left: auto; display: flex; gap: 8px; }
 
 .trivias-modal {
@@ -1087,29 +1113,18 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   /* Geen eigen color/font-weight hier -- .doc-view geldt nu ook tijdens live
      opnemen, en een vaste donkere kleur zou de gedempte .seg-live-tint
      (voorlopige tekst) overschrijven. Erft dus gewoon over van de bestaande
-     .seg-live/.seg-final/.seg-batch-klasse op de buitenste .seg, die het
+     .seg-live/.seg-final-klasse op de buitenste .seg, die het
      LIVE/FINAL-onderscheid al correct regelt. */
 }
 .doc-view .seg-actions {
   grid-column: 4;
   display: flex;
   align-items: center;
-  gap: 6px;
-  opacity: 0.55;
+  justify-content: flex-end;
+  gap: 4px;
+  width: 64px; /* vaste plek: verschijnende iconen verschuiven niets */
 }
-.doc-view .seg:hover .seg-actions,
-.doc-view .seg:focus-within .seg-actions {
-  opacity: 1;
-}
-.doc-view .seg-confirmed,
-.doc-view .seg-translate {
-  color: var(--text-soft);
-}
-.doc-view .seg-confirmed .icon,
-.doc-view .seg-translate .icon {
-  width: 14px;
-  height: 14px;
-}
+.doc-view .seg-clickable:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; }
 /* Tabelrij-hover i.p.v. de globale link-achtige underline/opacity-fade van
    .seg-clickable:hover hierboven -- die leest hier als een lopende tekstlink,
    niet als een rij in een dossier. */

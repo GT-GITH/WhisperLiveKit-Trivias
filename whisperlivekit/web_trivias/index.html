@@ -230,8 +230,13 @@
                Zie whisperlivekit/corrections.py en renderVaststellingBar() in app.js. -->
           <div id="vaststellingBar" class="vaststelling-bar hidden">
             <span id="vaststellingStatus" class="vaststelling-status"></span>
-            <span id="vaststellingUnconfirmed" class="vaststelling-unconfirmed hidden" role="button" tabindex="0" title="Ga naar de volgende niet-bevestigde regel"></span>
-        <span id="vaststellingConflicts" class="vaststelling-conflicts hidden"></span>
+            <!-- Eén teller voor de open aandachtspunten (segment_status.py), met vorige/volgende -->
+            <span id="aandachtTeller" class="aandacht-teller hidden">
+              <span id="aandachtAantal"></span>
+              <button id="aandachtVorige" type="button" class="aandacht-nav" title="Vorig aandachtspunt" aria-label="Vorig aandachtspunt">‹</button>
+              <button id="aandachtVolgende" type="button" class="aandacht-nav" title="Volgend aandachtspunt" aria-label="Volgend aandachtspunt">›</button>
+            </span>
+            <span id="vaststellingConflicts" class="vaststelling-conflicts hidden" role="button" tabindex="0" title="Correcties waarvan de regel na Ververs niet meer bestaat"></span>
             <span id="tolkcontroleStatus" class="tolk-status hidden" role="button" tabindex="0" title="Naar de signaleringen van de vertaalvergelijking"></span>
             <span class="vaststelling-actions">
               <button id="tolkcontroleHistorie" class="refresh-button button-secondary hidden" type="button" title="Alle vertaalvergelijkingen van deze sessie, ook verouderde">Alle vergelijkingen</button>

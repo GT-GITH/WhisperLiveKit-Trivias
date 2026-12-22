@@ -26,7 +26,7 @@ from scipy.signal import butter, fftconvolve, sosfilt
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent.parent)]
 
-from scoring import UNRELIABLE_TEXT_MARKER, normalize, score_channel  # noqa: E402
+from scoring import UNRELIABLE_TEXT_MARKER, normalize, score_channel, technisch_geaccepteerd  # noqa: E402
 
 SR = 16000
 BASE = HERE / "stress"
@@ -174,9 +174,9 @@ def score(utts, rows):
     starts = {s["start_ms"] for s in m["spurious_segments"]}
     return {"woorden": len(ref), "weg": dele, "fout": sub, "extra": ins, "gemist": m["missed"],
             "verzonnen": m["spurious"],
-            "verzonnen_vinkje": sum(bool(r["text_batch"]) for r in rows if r["start_ms"] in starts
+            "verzonnen_geaccepteerd": sum(technisch_geaccepteerd(r) for r in rows if r["start_ms"] in starts
                                     and r["text_final"] != UNRELIABLE_TEXT_MARKER),
-            "regels": len(rows), "onbevestigd": sum(not r["text_batch"] for r in rows)}
+            "regels": len(rows), "technisch_aandacht": sum(not technisch_geaccepteerd(r) for r in rows)}
 
 
 def write_wav(path, audio):

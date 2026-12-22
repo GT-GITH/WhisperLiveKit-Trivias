@@ -170,7 +170,8 @@ def draai(args):
 def meet(ref, tekst, taal):
     """-> (afwijkingen, aantal tokens) van een tekst tegenover de bekende tekst."""
     kan = {"taal": [taal, None], "uitingen": [{"start_ms": 0, "end_ms": 1000, "text": ref, "meta": {"lang": taal}}], "woorden": [],
-           "regels": [{"start_ms": 0, "end_ms": 1000, "text_final": tekst, "text_batch": tekst, "avg_logprob": 0}]}
+           "regels": [{"start_ms": 0, "end_ms": 1000, "text_final": tekst, "text_batch": tekst,
+                       "kwaliteit": {"oordeel": "geen_bijzonderheden"}, "avg_logprob": 0}]}
     return analyseer("x", "x", kan)[2]
 
 

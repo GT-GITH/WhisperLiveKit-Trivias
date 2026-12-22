@@ -1729,7 +1729,7 @@ function handleFrontData(data, channelId) {
   for (const [pid, upd] of pending.entries()) {
     const l = lbid.get(pid);
     if (!l) continue;
-    if (upd.text_batch  !== undefined) l.text_batch = upd.text_batch;
+    applySegmentStatusFields(l, upd);
     if (upd.text_final  !== undefined) l.text = upd.text_final;
     if (upd.state       !== undefined) l.state = upd.state;
     pending.delete(pid);
@@ -1742,6 +1742,14 @@ function handleFrontData(data, channelId) {
   renderAllChannels();
 }
 
+// Verwerkingsstap en technische kwaliteit van een segment (zie whisperlivekit/segment_status.py).
+// De ruwe batchtekst (text_batch) gebruikt het scherm nooit: alleen text_final.
+function applySegmentStatusFields(line, data) {
+  if (data.verwerking !== undefined) line.verwerking = data.verwerking;
+  if (data.kwaliteit  !== undefined) line.kwaliteit  = data.kwaliteit;
+  return line;
+}
+
 function handleSegmentUpdate(data, channelId) {
   if (data.is_final) resolveFinalTailChannel(channelId);
 
@@ -1752,7 +1760,7 @@ function handleSegmentUpdate(data, channelId) {
   // kan toevoegen/bijwerken buiten een volledige front_data-snapshot om. Van belang: of
   // dit pad na een correctie alsnog een reeds-ingetrokken regel terugzet.
   console.log("[DIAG][SEGMENT_UPDATE]", channelId, "id=" + id,
-    "text_final=" + JSON.stringify(data.text_final), "text_batch=" + JSON.stringify(data.text_batch),
+    "text_final=" + JSON.stringify(data.text_final),
     "state=" + data.state, "isPlaybackMode=" + isPlaybackMode);
 
   ensureChannelMaps(channelId);
@@ -1763,21 +1771,21 @@ function handleSegmentUpdate(data, channelId) {
   let line = lbid.get(id);
 
   if (!line) {
-    if (data.text_final || data.text_batch) {
+    if (data.text_final) {
       const sentMatch = id.match(/^(.+)_s(\d+)$/);
       if (sentMatch) {
         const parentId = sentMatch[1];
         if (!sentMap.has(parentId)) {
           sentMap.set(parentId, []);
           if (!lbid.has(parentId)) {
-            const parent = { id: parentId, text: "", text_batch: null, state: "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId };
+            const parent = { id: parentId, text: "", state: "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId };
             lines.push(parent);
             lbid.set(parentId, parent);
           }
         }
-        sentMap.get(parentId).push({ id, text: data.text_final || data.text_batch || "", text_batch: data.text_batch || null, state: data.state || "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId });
+        sentMap.get(parentId).push(applySegmentStatusFields({ id, text: data.text_final || "", state: data.state || "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId }, data));
       } else {
-        const newLine = { id, text: data.text_final || data.text_batch || "", text_batch: data.text_batch || null, state: data.state || "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId };
+        const newLine = applySegmentStatusFields({ id, text: data.text_final || "", state: data.state || "FINAL", start_ms: data.start_ms || 0, end_ms: data.end_ms || 0, speaker: -1, channelId }, data);
         lines.push(newLine);
         lbid.set(id, newLine);
       }
@@ -1788,7 +1796,7 @@ function handleSegmentUpdate(data, channelId) {
     return;
   }
 
-  if (data.text_batch  !== undefined) line.text_batch = data.text_batch;
+  applySegmentStatusFields(line, data);
   if (data.text_final  !== undefined) line.text = data.text_final;
   if (data.state       !== undefined) {
     if (data.start_ms != null) line.start_ms = data.start_ms;
@@ -1858,7 +1866,7 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
   // presentaties op hetzelfde scherm. Alle bijbehorende CSS staat nog steeds
   // onder .doc-view; deze klasse blijft dus altijd aan i.p.v. voorwaardelijk.
   // Het LIVE/FINAL-onderscheid (kleur/gewicht) komt nog steeds volledig uit
-  // .seg-live/.seg-final/.seg-batch, ongewijzigd -- .doc-view regelt alleen
+  // .seg-live/.seg-final, ongewijzigd -- .doc-view regelt alleen
   // de kolomindeling eromheen, niet welke staat een regel heeft.
   liveTranscriptDiv.classList.add("doc-view");
 
@@ -1882,7 +1890,8 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
   for (const item of safeLines) {
     // Correctielaag: een toegepaste correctie vervangt de getoonde tekst (de machinetekst
     // blijft in de data en in de geschiedenis). Alleen bij terugluisteren.
-    const machineTxt = (item?.text_batch || item?.text || item?.text_live || "").trim();
+    // Machinetekst = text_final (bij live: de voorlopige tekst); nooit text_batch.
+    const machineTxt = (item?.text || item?.text_live || "").trim();
     const applied = isPlaybackMode && item?.correction?.status === "toegepast" ? item.correction : null;
     const isNoSpeech = applied?.kind === "geen_spraak";
     const rawTxt = isNoSpeech ? `[geen spraak${applied.reason ? `: ${applied.reason}` : ""}]`
@@ -1892,16 +1901,8 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     const sp = item?.speaker ?? item?.speaker_id ?? item?.spk;
     const st = (item?.state || "FINAL").toUpperCase();
 
-    let cls = "seg";
-    const isBatchConfirmed = st !== "LIVE" && !!item.text_batch;
-    if (st === "LIVE") {
-      cls += " seg-live";
-    } else if (isBatchConfirmed) {
-      cls += " seg-batch";
-    } else {
-      cls += " seg-final";
-    }
-
+    // Alleen het LIVE/FINAL-onderscheid (voorlopig vs. afgerond) is zichtbaar in de stijl.
+    let cls = "seg" + (st === "LIVE" ? " seg-live" : " seg-final");
     const prefix = (sp === undefined || sp === null || sp === "" || sp === -1)
       ? "" : `[${escapeHtml(sp)}] `;
 
@@ -1934,52 +1935,42 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     const roleDot   = `<span class="seg-role-dot" style="background:${roleColor}"></span>`;
     const roleLabel = `<span class="seg-role" style="color:${roleColor}">${roleDot}${escapeHtml(getRoleLabel(roleId))}</span> `;
 
-    // Wit vs. groen oogde voor klanten als "werkt niet goed" -- FINAL en batch-bevestigde
-    // tekst zien er nu identiek uit; alleen een klein vinkje geeft aan dat de batch-pass
-    // dit segment heeft bevestigd. Het onderscheid blijft intact in de data (text_batch),
-    // alleen de live-weergave is verzacht.
-    const confirmedBadge = isBatchConfirmed ? `<span class="seg-confirmed" title="Bevestigd door batch-pass"><svg class="icon"><use href="#icon-check"></use></svg></span>` : "";
-
-    // Vertaalicoontje: bij bevestigde (batch) tekst van elk kanaal behalve medewerker/
-    // advocaat (die zijn per ontwerp altijd Nederlands) -- ook de tolk kan soms iets in
-    // de brontaal van de vreemdeling zeggen, zie features/vertaling-niet-nl-tekst.md.
-    // data-raw-text ipv de al-geëscapete regeltekst, zodat de klik-handler de
-    // ongewijzigde brontekst naar /translate stuurt.
-    const translateIcon = (isBatchConfirmed && roleId !== "employee" && roleId !== "lawyer")
-      ? `<span class="seg-translate" title="Vertaal naar het Nederlands" data-raw-text="${escapeHtml(rawTxt)}"><svg class="icon"><use href="#icon-globe"></use></svg></span>`
-      : "";
-
-    // .seg-text/.seg-actions zijn no-op wrappers (display:inline, geen eigen
-    // CSS) buiten .doc-view -- alleen daar krijgen ze grid-kolommen, zie
-    // style.css. Live-scherm-markup/opmaak blijft zo ongewijzigd.
-    const corr = isPlaybackMode ? item?.correction : null;
-    const isConfirmedByUser = applied?.kind === "bevestigd";
-    const isUnconfirmed = isPlaybackMode && st !== "LIVE" && isUnconfirmedLine(item);
-    if (isUnconfirmed) cls += " seg-unconfirmed";
+    // Status van dit segment (server: segment_status.py; alleen bij terugluisteren).
+    // Een open aandachtspunt krijgt een dunne lijn in de marge; een vinkje komt ALLEEN na een
+    // menselijke handeling (akkoord of correctie) -- nooit van de automatische controle.
+    const status = isPlaybackMode ? (item?.status || null) : null;
+    if (status?.aandachtspunt) cls += " seg-aandacht";
     if (isNoSpeech) cls += " seg-no-speech";
-    else if (applied && !isConfirmedByUser) cls += " seg-corrected";
-    const unconfirmedBadge = isUnconfirmed
-      ? `<span class="seg-unconfirmed-badge" title="Het systeem is niet zeker van deze tekst. Luister terug.">niet bevestigd</span>` : "";
-    if (corr?.status === "conflict") cls += " seg-conflict";
-    const corrBadge = !corr ? "" : corr.status === "conflict"
-      ? `<span class="seg-corr-badge conflict" title="Correctie moet opnieuw beoordeeld worden">conflict</span>`
-      : `<span class="seg-corr-badge" title="Gecorrigeerd door ${escapeHtml(corr.user || "")} -- klik voor de geschiedenis">${isNoSpeech ? "geen spraak" : isConfirmedByUser ? "beluisterd" : "gecorrigeerd"}</span>`;
+    const humanCheck = status?.vinkje
+      ? `<span class="seg-human-check" title="${escapeHtml(status.beoordeling === "akkoord" ? "Beluisterd en akkoord" : "Gecorrigeerd")}${status.beoordeeld_door ? " door " + escapeHtml(status.beoordeeld_door) : ""}"><svg class="icon"><use href="#icon-check"></use></svg></span>` : "";
+
+    // Actie-iconen: alleen bij aanwijzen of toetsenbordfocus zichtbaar, op een vaste plek
+    // rechts (geen verschuiving van tekst of regelhoogte). Vertalen kan bij elke daarvoor in
+    // aanmerking komende definitieve regel, los van de automatische controle; de
+    // kanaalrestrictie (medewerker/advocaat zijn per ontwerp Nederlands) blijft.
+    // data-raw-text = de tekst zoals hij nu geldt (met correctie), nooit de ruwe batchtekst.
+    const translateIcon = isTranslatable(item, roleId, isNoSpeech)
+      ? `<button type="button" class="seg-act seg-translate" title="Vertaal naar het Nederlands" aria-label="Vertaal naar het Nederlands" data-raw-text="${escapeHtml(rawTxt)}"><svg class="icon"><use href="#icon-globe"></use></svg></button>`
+      : "";
     const editIcon = (isPlaybackMode && canCorrect() && item?.id && !String(item.id).startsWith("gap_"))
-      ? `<span class="seg-edit" title="Corrigeren (op basis van de audio)"><svg class="icon"><use href="#icon-pencil"></use></svg></span>` : "";
+      ? `<button type="button" class="seg-act seg-edit" title="Corrigeren (op basis van de audio)" aria-label="Corrigeren"><svg class="icon"><use href="#icon-pencil"></use></svg></button>` : "";
 
     const textSpan    = `<span class="seg-text">${prefix}${escapeHtml(rawTxt)}</span>`;
-    const actionsSpan = (confirmedBadge || translateIcon || corrBadge || editIcon || unconfirmedBadge)
-      ? `<span class="seg-actions">${unconfirmedBadge}${corrBadge}${confirmedBadge}${translateIcon}${editIcon}</span>` : "";
+    const actionsSpan = `<span class="seg-actions">${translateIcon}${editIcon}${humanCheck}</span>`;
+    const tabAttr = isPlaybackMode ? ` tabindex="0"` : "";
 
-    htmlParts.push(`<div class="${cls} seg-clickable"${idAttr}${audioAttr}>${timeLabel}${roleLabel}${textSpan}${actionsSpan}</div>`);
+    htmlParts.push(`<div class="${cls} seg-clickable"${idAttr}${audioAttr}${tabAttr}>${timeLabel}${roleLabel}${textSpan}${actionsSpan}</div>`);
   }
 
-  const hasLiveContent = (lines || []).some(item => (item?.text || item?.text_live) && !item?.text_batch && item?.speaker !== -2);
+  // "Spreekt…": er is nog tekst die alleen live verwerkt is (nog geen batch).
+  const hasLiveContent = (lines || []).some(item => (item?.text || item?.text_live) && item?.speaker !== -2
+    && (item?.state === "LIVE" || String(item?.verwerking?.stap || "").startsWith("live")));
   if (!isPlaybackMode && (hasLiveContent || (bufferTranscription && bufferTranscription.trim()))) {
     htmlParts.push(`<div class="live-indicator"><span class="live-dot"></span> Spreekt…</div>`);
   }
 
   liveTranscriptDiv.innerHTML = htmlParts.join("") || "Nog geen tekst ontvangen";
+  restoreSegmentDetail();
 
   if (isAtBottom) scrollParent.scrollTop = scrollParent.scrollHeight;
 
@@ -2407,7 +2398,9 @@ async function loadSessionTranscript(sessionId) {
     playbackLines       = [];
     playbackLineById    = new Map();
     playbackSentenceMap = new Map();
-    lastUnconfirmedMs = -1;
+    openDetailId = null;
+    openDetailCh = null;
+    detailViaNavigatie = false;
     playbackTijdlijn = data.tijdlijn || null;
 
     for (const seg of (data.segments || [])) {
@@ -2420,18 +2413,18 @@ async function loadSessionTranscript(sessionId) {
         if (!playbackSentenceMap.has(parentId)) {
           playbackSentenceMap.set(parentId, []);
           if (!playbackLineById.has(parentId)) {
-            const parent = { id: parentId, text: "", text_batch: null, state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId };
+            const parent = { id: parentId, text: "", state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId };
             playbackLines.push(parent);
             playbackLineById.set(parentId, parent);
           }
         }
         playbackSentenceMap.get(parentId).push({
-          id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null,
+          id, text: seg.text_final || "", verwerking: seg.verwerking || null,
           state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId,
           ...correctionFields(seg),
         });
       } else {
-        const line = { id, text: seg.text_final || seg.text_batch || "", text_batch: seg.text_batch || null, state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId, ...correctionFields(seg) };
+        const line = { id, text: seg.text_final || "", verwerking: seg.verwerking || null, state: "FINAL", ...tijdVelden(seg), speaker: -1, channelId, ...correctionFields(seg) };
         playbackLines.push(line);
         playbackLineById.set(id, line);
       }
@@ -3196,11 +3189,10 @@ if (liveTranscriptDiv) {
       await handleTranslateClick(translateIcon);
       return;
     }
-    if (e.target.closest(".seg-editor")) return; // klikken in de editor speelt niets af
+    if (e.target.closest(".seg-detail")) return; // het detailvenster regelt zijn eigen knoppen
+    // Actie-icoon: alleen de actie, niet ook de normale klik op de regel (afspelen).
     const editBtn = e.target.closest(".seg-edit");
-    if (editBtn) { e.stopPropagation(); openSegmentEditor(editBtn.closest(".seg")); return; }
-    const corrBadge = e.target.closest(".seg-corr-badge");
-    if (corrBadge) { e.stopPropagation(); showCorrectionDetails(corrBadge.closest(".seg")); return; }
+    if (editBtn) { e.stopPropagation(); openSegmentDetail(editBtn.closest(".seg"), { editor: true }); return; }
 
     const seg = e.target.closest(".seg-clickable");
     if (!seg) return;
@@ -3218,6 +3210,7 @@ if (liveTranscriptDiv) {
     // gekoppeld aan de kanaalbanden en met transcript-highlight tijdens afspelen.
     if (isPlaybackMode) {
       playMixAt(startMs);
+      openSegmentDetail(seg); // handmatig geopend: na afhandelen blijft de medewerker hier
       return;
     }
 
@@ -3226,6 +3219,25 @@ if (liveTranscriptDiv) {
     playLiveSegmentAt(session, channel, kStartMs, kEndMs, seg); // eigen WAV: kanaaltijd
   });
 }
+
+// Toetsenbord: Enter/spatie op een regel opent het detailvenster; Esc sluit het.
+if (liveTranscriptDiv) {
+  liveTranscriptDiv.addEventListener("keydown", e => {
+    if (!isPlaybackMode) return;
+    if (e.key === "Escape" && openDetailId) {
+      const id = openDetailId, ch = openDetailCh;
+      closeSegmentDetail();
+      playbackRowEl(id, ch)?.focus();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList?.contains("seg-clickable")) {
+      e.preventDefault();
+      openSegmentDetail(e.target);
+    }
+  });
+}
+document.getElementById("aandachtVorige")?.addEventListener("click", () => gotoAandachtspunt(-1));
+document.getElementById("aandachtVolgende")?.addEventListener("click", () => gotoAandachtspunt(1));
 
 // Klik op de tijdlijn zelf (niet op een transcriptsegment) -- springt naar
 // dat moment (mix van de getoonde kanalen, ongeacht op welke baan geklikt).
@@ -3516,41 +3528,77 @@ function correctionFields(seg) {
   return {
     correction: c,
     text_corrected: (c && c.status === "toegepast") ? (seg.text_corrected ?? null) : null,
+    // afgeleid door de server (segment_status.py): aandachtspunt, beoordeling, uitleg, vinkje
+    status: seg.status || null,
+    kwaliteit: seg.kwaliteit || null,
   };
 }
 
-// Regel zonder vinkje die nog niemand beoordeeld heeft.
-function isUnconfirmedLine(l) {
-  return !l.text_batch && !!(l.text || "").trim() && l.correction?.status !== "toegepast"
-    && !String(l.id || "").startsWith("gap_");
+// === Aandachtspunten: één teller met vorige/volgende (status komt van de server) ===
+let openDetailId = null;        // regel waarvan het detailvenster open is (id + kanaal)
+let openDetailCh = null;
+let detailViaNavigatie = false; // geopend via ‹ ›: na afhandelen door naar het volgende punt
+
+function allPlaybackItems() {
+  return playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]);
 }
 
-function unconfirmedCount() {
-  return playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(isUnconfirmedLine).length;
+function aandachtspunten() {
+  return allPlaybackItems().filter(l => l.status?.aandachtspunt)
+    .sort((a, b) => getStartMs(a) - getStartMs(b));
 }
 
-// Loop de niet-bevestigde regels langs: elke klik opent de volgende (na de laatste weer de eerste).
-let lastUnconfirmedMs = -1;
-function gotoNextUnconfirmed() {
-  const els = [...(liveTranscriptDiv?.querySelectorAll(".seg-unconfirmed") || [])];
-  if (!els.length) { alert("Zet alle sprekers aan om de niet-bevestigde regels te zien."); return; }
-  const el = els.find(e => Number(e.dataset.startMs) > lastUnconfirmedMs) || els[0];
-  lastUnconfirmedMs = Number(el.dataset.startMs);
-  el.scrollIntoView({ block: "center" });
-  if (canCorrect()) openSegmentEditor(el);
+// Spring naar het vorige/volgende open aandachtspunt (dir = +1 / -1), vanaf de open regel.
+function gotoAandachtspunt(dir) {
+  const els = [...(liveTranscriptDiv?.querySelectorAll(".seg-aandacht") || [])];
+  if (!els.length) {
+    if (aandachtspunten().length) alert("Zet alle sprekers aan om de aandachtspunten te zien.");
+    return;
+  }
+  const cur = openDetailId ? els.findIndex(e => e.dataset.id === openDetailId && e.dataset.channel === openDetailCh) : -1;
+  let i;
+  if (cur >= 0) i = (cur + dir + els.length) % els.length;
+  else {
+    const fromMs = openDetailId ? (getStartMs(findPlaybackLine(openDetailId, openDetailCh) || {}) || 0) : -1;
+    i = dir > 0 ? els.findIndex(e => Number(e.dataset.startMs) > fromMs) : -1;
+    if (dir < 0) { for (let j = els.length - 1; j >= 0; j--) if (Number(els[j].dataset.startMs) < fromMs) { i = j; break; } }
+    if (i < 0) i = dir > 0 ? 0 : els.length - 1;
+  }
+  openSegmentDetail(els[i], { viaNavigatie: true });
+}
+
+// Na een afgehandeld punt: via de navigatie door naar het volgende open punt; anders
+// blijft de medewerker op dezelfde regel.
+function naAfhandelen(lineId, ch) {
+  if (!detailViaNavigatie) return;
+  const open = aandachtspunten();
+  if (!open.length) { closeSegmentDetail(); return; }
+  const ms = getStartMs(findPlaybackLine(lineId, ch) || {}) || 0;
+  const next = open.find(l => getStartMs(l) > ms) || open[0];
+  const el = playbackRowEl(next.id, next.channelId);
+  if (el) openSegmentDetail(el, { viaNavigatie: true });
 }
 
 function canCorrect() {
   return hasPerm("transcript.correct") && playbackVaststelling?.status !== "vastgesteld";
 }
 
-function findPlaybackLine(id) {
+// Een segment-id (refresh_<start_ms>) is alleen PER KANAAL uniek: twee sprekers die op
+// dezelfde milliseconde beginnen hebben hetzelfde id. Daarom altijd op id + kanaal zoeken.
+function findPlaybackLine(id, ch) {
   for (const l of playbackLines) {
+    if (ch && l.channelId !== ch) continue;
     if (l.id === id) return l;
     const sents = playbackSentenceMap.get(l.id);
     if (sents) { const s = sents.find(x => x.id === id); if (s) return s; }
   }
   return null;
+}
+
+function playbackRowEl(id, ch) {
+  if (!liveTranscriptDiv || !id) return null;
+  return liveTranscriptDiv.querySelector(
+    `.seg-clickable[data-id="${CSS.escape(id)}"]${ch ? `[data-channel="${CSS.escape(ch)}"]` : ""}`);
 }
 
 // --- dialoog ---
@@ -3598,7 +3646,7 @@ async function reloadPlaybackCorrections() {
   playbackRefreshStatus = data.refresh_status || null;
   let missing = false;
   for (const seg of (data.segments || [])) {
-    const line = findPlaybackLine(seg.id);
+    const line = findPlaybackLine(seg.id, seg.channel_id || "default");
     if (!line) { missing = true; continue; }
     Object.assign(line, correctionFields(seg));
   }
@@ -3613,101 +3661,205 @@ const FRAGMENT_MARGIN_MS = 250;
 let editorFragmentAudio = null;
 let editorFragmentButton = null;
 
+const AFSPELEN_LABEL = "▶ Afspelen";
+
 function stopEditorFragment() {
   if (editorFragmentAudio) { editorFragmentAudio.pause(); editorFragmentAudio = null; }
-  if (editorFragmentButton) { editorFragmentButton.textContent = "Beluister fragment"; editorFragmentButton = null; }
+  if (editorFragmentButton) { editorFragmentButton.textContent = AFSPELEN_LABEL; editorFragmentButton = null; }
 }
 
-function openSegmentEditor(segEl) {
-  if (!segEl || segEl.querySelector(".seg-editor")) return;
-  const line = findPlaybackLine(segEl.dataset.id);
+// Vertalen kan bij elke daarvoor in aanmerking komende definitieve regel, los van de
+// automatische controle. Niet: live/voorlopig, markering, "geen spraak", onderbreking, en de
+// kanalen die per ontwerp Nederlands zijn (medewerker, advocaat).
+function isTranslatable(item, roleId, isNoSpeech) {
+  if (!item || isNoSpeech || roleId === "employee" || roleId === "lawyer") return false;
+  if ((item.state || "FINAL").toUpperCase() === "LIVE" || String(item.id || "").startsWith("gap_")) return false;
+  if (isPlaybackMode) return !!item.status?.definitief && !item.status?.markering;
+  const v = item.verwerking || {};
+  return (v.stap === "batch" || v.stap === "ververs") && v.herkomst_tekst !== "markering";
+}
+
+const VERWERKING_TEKST = {
+  ververs: "Definitief transcript (Ververs)", batch: "Tijdens het gehoor (batch)",
+  live_afgerond: "Alleen live-herkenning", live_voorlopig: "Live, voorlopig",
+};
+const HERKOMST_TEKST = { ververs: "herkende tekst", batch: "herkende tekst", live: "live-tekst",
+  markering: "vervangen door een markering" };
+
+function closeSegmentDetail() {
+  stopEditorFragment();
+  liveTranscriptDiv?.querySelectorAll(".seg-detail").forEach(d => d.remove());
+  liveTranscriptDiv?.querySelectorAll(".seg-detail-open").forEach(d => d.classList.remove("seg-detail-open"));
+  openDetailId = null;
+  openDetailCh = null;
+  detailViaNavigatie = false;
+}
+
+// Na een nieuwe weergave (bv. na een correctie) het open detailvenster terugzetten.
+function restoreSegmentDetail() {
+  if (!isPlaybackMode || !openDetailId) return;
+  const el = playbackRowEl(openDetailId, openDetailCh);
+  if (!el) { openDetailId = null; openDetailCh = null; detailViaNavigatie = false; return; }
+  buildSegmentDetail(el, findPlaybackLine(openDetailId, openDetailCh), {});
+}
+
+// Het detailvenster: onder de regel, in het transcript zelf (geen extra dialoog). Afspelen,
+// Tekst klopt, Corrigeren, Geen spraak, Vertalen; technische details ingeklapt.
+// Openen of beluisteren levert NOOIT een vinkje op: alleen een expliciete handeling.
+function openSegmentDetail(segEl, { viaNavigatie = false, editor = false } = {}) {
+  if (!segEl || !isPlaybackMode) return;
+  const line = findPlaybackLine(segEl.dataset.id, segEl.dataset.channel);
   if (!line) return;
-  const applied = line.correction?.status === "toegepast";
-  const current = ((applied ? line.text_corrected : null) ?? (line.text_batch || line.text || "")).trim();
-  const machine = (line.text_batch || line.text || "").trim();
-  const textEl = segEl.querySelector(".seg-text");
-  const original = textEl.innerHTML;
-  textEl.innerHTML = `
-    <div class="seg-editor">
-      ${applied ? `<div class="seg-editor-orig">Automatisch: ${escapeHtml(machine)}</div>` : ""}
+  const alOpen = openDetailId === line.id && openDetailCh === line.channelId && segEl.querySelector(".seg-detail");
+  if (!alOpen) {
+    closeSegmentDetail();
+    openDetailId = line.id;
+    openDetailCh = line.channelId;
+    buildSegmentDetail(segEl, line, { editor });
+  } else if (editor) {
+    segEl.querySelector(".seg-detail [data-act=edit]")?.click();
+  }
+  detailViaNavigatie = viaNavigatie;
+  if (viaNavigatie) {
+    segEl.scrollIntoView({ block: "center" });
+    playMixAt(getStartMs(line));
+    segEl.querySelector(".seg-detail button")?.focus({ preventScroll: true });
+  }
+}
+
+function buildSegmentDetail(segEl, line, { editor = false }) {
+  if (!segEl || !line) return;
+  segEl.querySelector(".seg-detail")?.remove();
+  segEl.classList.add("seg-detail-open");
+  const st = line.status || {};
+  const corr = line.correction || null;
+  const applied = corr?.status === "toegepast";
+  const isNoSpeech = applied && corr.kind === "geen_spraak";
+  const current = ((applied ? line.text_corrected : null) ?? (line.text || "")).trim();
+  const roleId = channelIdToRoleId(line.channelId);
+  const isGap = String(line.id || "").startsWith("gap_");
+  const kan = canCorrect() && !isGap;
+
+  let statusHtml = "";
+  if (st.aandachtspunt && st.uitleg) {
+    statusHtml = `<div class="seg-detail-status aandacht">${escapeHtml(st.uitleg)}</div>`;
+  } else if (st.vinkje) {
+    const wat = st.beoordeling === "akkoord" ? "Beluisterd en akkoord" : isNoSpeech ? "Gecorrigeerd: geen spraak" : "Gecorrigeerd";
+    statusHtml = `<div class="seg-detail-status">${wat}${st.beoordeeld_door ? ` · ${escapeHtml(st.beoordeeld_door)}` : ""}${st.beoordeeld_op ? ` · ${escapeHtml(formatIso(st.beoordeeld_op))}` : ""}</div>`;
+  }
+
+  const knoppen = [
+    `<button type="button" class="refresh-button button-secondary" data-act="listen" title="Alleen dit stuk, alleen de microfoon van deze spreker">${AFSPELEN_LABEL}</button>`,
+    kan && (st.beoordeling === "niet_beoordeeld" || st.beoordeling === "conflict") && !st.markering && !isNoSpeech
+      ? `<button type="button" class="refresh-button button-secondary" data-act="confirm" title="Beluisterd: de tekst klopt">Tekst klopt</button>` : "",
+    kan ? `<button type="button" class="refresh-button button-secondary" data-act="edit">Corrigeren</button>` : "",
+    kan && !isNoSpeech ? `<button type="button" class="refresh-button button-secondary" data-act="nospeech" title="Hier is niets gezegd: de regel komt niet in het verslag, wel in de correctiebijlage">Geen spraak</button>` : "",
+    isTranslatable(line, roleId, isNoSpeech)
+      ? `<button type="button" class="refresh-button button-secondary seg-translate" data-raw-text="${escapeHtml(current)}">Vertalen</button>` : "",
+    corr?.status === "conflict" ? `<button type="button" class="refresh-button button-secondary" data-act="conflict">Conflict bekijken</button>` : "",
+    applied ? `<button type="button" class="refresh-button button-secondary" data-act="history">Geschiedenis</button>` : "",
+  ].join("");
+
+  const v = line.verwerking || {};
+  const k = line.kwaliteit || null;
+  const kwal = st.kwaliteit === "aandacht" ? `aandacht (${escapeHtml(st.kwaliteit_reden || "")})`
+    : st.kwaliteit === "geen_bijzonderheden" ? "geen bijzonderheden" : "onbekend (niet automatisch gecontroleerd)";
+  const beo = { niet_beoordeeld: "niet beoordeeld", akkoord: "akkoord", gecorrigeerd: "gecorrigeerd", conflict: "conflict" }[st.beoordeling] || "niet beoordeeld";
+  const tech = `
+    <details class="seg-detail-tech"><summary>Technische details</summary><dl>
+      <dt>Verwerking</dt><dd>${escapeHtml(VERWERKING_TEKST[v.stap] || v.stap || "onbekend")}${v.herkomst_tekst ? `, ${escapeHtml(HERKOMST_TEKST[v.herkomst_tekst] || v.herkomst_tekst)}` : ""}</dd>
+      <dt>Automatische controle</dt><dd>${kwal}${k?.regels_versie ? ` · regels ${escapeHtml(k.regels_versie)}` : ""}${st.uitleg && !st.aandachtspunt ? ` · ${escapeHtml(st.uitleg)}` : ""}</dd>
+      <dt>Menselijke beoordeling</dt><dd>${beo}</dd>
+      ${v.run_id ? `<dt>Run</dt><dd>${escapeHtml(v.run_id)}</dd>` : ""}
+      <dt>Fragment</dt><dd>${escapeHtml(line.channelId || "")} · ${formatMs(line.k_start_ms ?? line.start_ms ?? 0)}–${formatMs(line.k_end_ms ?? line.end_ms ?? 0)} (kanaaltijd)</dd>
+    </dl></details>`;
+
+  const panel = document.createElement("div");
+  panel.className = "seg-detail";
+  panel.setAttribute("role", "region");
+  panel.setAttribute("aria-label", "Details van deze regel");
+  panel.innerHTML = `
+    ${statusHtml}
+    <div class="seg-detail-acties">${knoppen}
+      <button type="button" class="seg-detail-close" data-act="close" title="Sluiten (Esc)" aria-label="Sluiten">×</button></div>
+    <div class="seg-editor hidden">
       <textarea aria-label="Verbeterde tekst">${escapeHtml(current)}</textarea>
       <input type="text" placeholder="Toelichting (optioneel), bv. 'getal verkeerd verstaan' of 'deur'" aria-label="Toelichting">
       <div class="seg-editor-row">
         <button type="button" class="refresh-button" data-act="save">Opslaan</button>
-        <button type="button" class="refresh-button button-secondary" data-act="listen">Beluister fragment</button>
-        ${!line.text_batch && !applied ? `<button type="button" class="refresh-button button-secondary" data-act="confirm" title="Beluisterd: de tekst klopt">Tekst klopt</button>` : ""}
-        ${line.correction?.kind === "geen_spraak" && applied ? "" : `<button type="button" class="refresh-button button-secondary" data-act="nospeech" title="Hier is niets gezegd: de regel komt niet in het verslag, wel in de correctiebijlage">Geen spraak</button>`}
         <button type="button" class="refresh-button button-secondary" data-act="cancel">Annuleren</button>
         <span class="seg-editor-hint">Corrigeer alleen wat er volgens de audio gezegd is.</span>
       </div>
-      <div class="seg-editor-error"></div>
-    </div>`;
-  const ta = textEl.querySelector("textarea");
-  ta.focus();
-  ta.setSelectionRange(ta.value.length, ta.value.length);
-  const errEl = textEl.querySelector(".seg-editor-error");
-  const close = () => { stopEditorFragment(); textEl.innerHTML = original; };
-  textEl.querySelector("[data-act=cancel]").addEventListener("click", close);
-  // Beluister fragment: alleen DIT stuk, alleen het kanaal van deze spreker (de tekst
-  // wordt tegen diens microfoon getoetst), met wat marge omdat de tijdstempels niet op
-  // de ms kloppen -- en dan stoppen (user 2026-12-06: doorspelen voelde onnatuurlijk).
-  const listenBtn = textEl.querySelector("[data-act=listen]");
-  listenBtn.addEventListener("click", () => {
+    </div>
+    <div class="seg-editor-error"></div>
+    ${tech}`;
+  segEl.appendChild(panel);
+
+  const errEl = panel.querySelector(".seg-editor-error");
+  const ed = panel.querySelector(".seg-editor");
+  const ta = ed.querySelector("textarea");
+  const on = (act, fn) => panel.querySelector(`[data-act=${act}]`)?.addEventListener("click", fn);
+
+  on("close", () => { closeSegmentDetail(); playbackRowEl(line.id, line.channelId)?.focus(); });
+  // Afspelen: alleen DIT stuk, alleen het kanaal van deze spreker (de tekst wordt tegen diens
+  // microfoon getoetst), met wat marge -- en dan stoppen (user 2026-12-06).
+  const listenBtn = panel.querySelector("[data-act=listen]");
+  on("listen", () => {
     if (editorFragmentAudio && !editorFragmentAudio.paused) { stopEditorFragment(); return; }
     stopEditorFragment();
     document.getElementById("playbackAudioPlayer")?.pause();
-    // fragment uit de eigen WAV: kanaaltijd
     const k0 = line.k_start_ms ?? line.start_ms ?? 0, k1 = line.k_end_ms ?? line.end_ms ?? k0;
-    const startMs = Math.max(0, k0 - FRAGMENT_MARGIN_MS);
-    const endMs = (k1 || k0) + FRAGMENT_MARGIN_MS;
-    const audio = new Audio(`/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${startMs}&end_ms=${endMs}`);
+    const audio = new Audio(`/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${Math.max(0, k0 - FRAGMENT_MARGIN_MS)}&end_ms=${(k1 || k0) + FRAGMENT_MARGIN_MS}`);
     editorFragmentAudio = audio;
     editorFragmentButton = listenBtn;
-    listenBtn.textContent = "Stop";
+    listenBtn.textContent = "■ Stop";
     audio.addEventListener("ended", stopEditorFragment);
     audio.addEventListener("error", stopEditorFragment);
     audio.play().catch(stopEditorFragment);
   });
-  ta.addEventListener("keydown", ev => {
-    if (ev.key === "Escape") close();
-    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) textEl.querySelector("[data-act=save]").click();
-  });
+  const openEditor = () => { ed.classList.remove("hidden"); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
+  on("edit", openEditor);
+  on("cancel", () => { ed.classList.add("hidden"); ta.value = current; errEl.textContent = ""; });
+  on("conflict", () => showConflictDialog(corr, line));
+  on("history", () => showCorrectionDetails(segEl));
+
   const submit = async (newText, kind) => {
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
       channel_id: line.channelId, segment_id: line.id, expected_text: current,
-      new_text: newText, reason: textEl.querySelector("input").value.trim() || null, kind,
+      new_text: newText, reason: ed.querySelector("input").value.trim() || null, kind,
     });
     if (!r.ok) {
       errEl.textContent = r.data.error || `Opslaan mislukt (HTTP ${r.status})`;
-      if (r.status === 409 && r.data.current_text !== undefined) {
-        errEl.textContent += ` Huidige tekst: "${r.data.current_text}"`;
-      }
+      if (r.status === 409 && r.data.current_text !== undefined) errEl.textContent += ` Huidige tekst: "${r.data.current_text}"`;
       return;
     }
     stopEditorFragment();
     await reloadPlaybackCorrections();
+    naAfhandelen(line.id, line.channelId);
   };
-  textEl.querySelector("[data-act=save]").addEventListener("click", () => {
+  on("save", () => {
     const newText = ta.value.trim();
     if (!newText) { errEl.textContent = "De tekst mag niet leeg zijn. Is er niets gezegd, kies dan \"Geen spraak\"."; return; }
-    if (newText === current) { close(); return; }
+    if (newText === current) { ed.classList.add("hidden"); return; }
     return submit(newText, null);
   });
-  textEl.querySelector("[data-act=nospeech]")?.addEventListener("click", () => submit("", "geen_spraak"));
-  textEl.querySelector("[data-act=confirm]")?.addEventListener("click", () => {
-    if (ta.value.trim() !== current) { errEl.textContent = "Je hebt de tekst gewijzigd; kies Opslaan."; return; }
-    return submit(current, "bevestigd");
+  on("nospeech", () => submit("", "geen_spraak"));
+  on("confirm", () => submit(current, "akkoord"));
+  ta.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") { ev.stopPropagation(); panel.querySelector("[data-act=cancel]").click(); }
+    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) panel.querySelector("[data-act=save]").click();
   });
+  if (editor) openEditor();
 }
 
 // Wat een correctie inhoudt, als leesbare tekst (geschiedenis en conflicten).
 function correctionResultText(c) {
-  return c.kind === "geen_spraak" ? "[geen spraak]" : c.kind === "bevestigd" ? "[beluisterd en bevestigd]" : (c.new_text || "");
+  return c.kind === "geen_spraak" ? "[geen spraak]" : c.kind === "akkoord" ? "[beluisterd, akkoord]" : (c.new_text || "");
 }
 
 // --- geschiedenis / conflict ---
 async function showCorrectionDetails(segEl) {
-  const line = segEl && findPlaybackLine(segEl.dataset.id);
+  const line = segEl && findPlaybackLine(segEl.dataset.id, segEl.dataset.channel);
   const corr = line?.correction;
   if (!corr) return;
   if (corr.status === "conflict") { showConflictDialog(corr, line); return; }
@@ -3734,7 +3886,7 @@ async function showCorrectionDetails(segEl) {
 }
 
 function showConflictDialog(corr, line) {
-  const current = corr.current_machine_text ?? (line ? (line.text_batch || line.text || "") : null);
+  const current = corr.current_machine_text ?? (line ? (line.text || "") : null);
   const body = `
     <p>${escapeHtml(corr.conflict || "Deze correctie past niet meer op het transcript.")}
        De correctie is daarom <strong>niet</strong> toegepast; beoordeel hem opnieuw aan de hand van de audio.</p>
@@ -3749,7 +3901,7 @@ function showConflictDialog(corr, line) {
       await reloadPlaybackCorrections();
     } });
     // "Beluisterd" gold voor andere tekst: niet ongezien overnemen.
-    if (line && corr.kind !== "bevestigd") {
+    if (line && corr.kind !== "akkoord") {
       buttons.unshift({ label: "Correctie opnieuw toepassen", primary: true, onClick: async () => {
         const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
           channel_id: line.channelId, segment_id: line.id, expected_text: (current || "").trim(),
@@ -3786,21 +3938,26 @@ function renderVaststellingBar() {
   } else {
     statusEl.innerHTML = `<span class="vaststelling-pill">Concept</span> Nog niet vastgesteld`;
   }
-  const conflicts = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l])
-    .filter(l => l.correction?.status === "conflict").length + (playbackUnmatchedCorrections || []).length;
+  // Eén teller voor alle open aandachtspunten (incl. correcties met conflict op een regel).
+  // Losse conflicten (segment bestaat na Ververs niet meer) houden hun eigen melding.
+  const loose = (playbackUnmatchedCorrections || []).length;
+  const items = allPlaybackItems();
+  const nietDefinitief = items.some(l => l.status) && !items.some(l => l.status?.definitief);
+  if (nietDefinitief && vs.status !== "vastgesteld") {
+    statusEl.innerHTML += ` · <span class="vaststelling-pill heropend" title="Aandachtspunten verschijnen zodra het definitieve transcript er is">Nog geen definitief transcript</span>`;
+  }
   if (playbackVerversVerouderd && vs.status !== "vastgesteld") {
     statusEl.innerHTML += ` · <span class="vaststelling-pill heropend" title="${escapeHtml(playbackVerversVerouderd)}">Transcript verouderd: opnieuw Ververs</span>`;
   }
   const cEl = document.getElementById("vaststellingConflicts");
-  cEl.textContent = conflicts ? `${conflicts} correctie(s) met conflict` : "";
-  cEl.classList.toggle("hidden", !conflicts);
+  cEl.textContent = loose ? `${loose} losse correctie(s) met conflict` : "";
+  cEl.classList.toggle("hidden", !loose);
   cEl.onclick = () => showUnmatchedConflicts();
-  const open = unconfirmedCount();
-  const uEl = document.getElementById("vaststellingUnconfirmed");
-  uEl.textContent = open ? `${open} niet bevestigd` : "";
-  uEl.classList.toggle("hidden", !open || vs.status === "vastgesteld");
-  uEl.onclick = gotoNextUnconfirmed;
-  uEl.onkeydown = e => { if (e.key === "Enter") gotoNextUnconfirmed(); };
+  const open = aandachtspunten().length;
+  const teller = document.getElementById("aandachtTeller");
+  document.getElementById("aandachtAantal").textContent = open
+    ? `${open} ${open === 1 ? "aandachtspunt" : "aandachtspunten"}` : "";
+  teller.classList.toggle("hidden", !open || vs.status === "vastgesteld");
 
   const isHm = hasPerm("transcript.vaststellen");
   document.getElementById("vaststellenButton").classList.toggle("hidden", !isHm || vs.status === "vastgesteld");
@@ -3830,15 +3987,15 @@ function showUnmatchedConflicts() {
 async function vaststellenClicked() {
   const nCorr = playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]).filter(l => l.correction?.status === "toegepast").length;
   const next = (playbackVaststelling?.version || 0) + 1;
-  const open = unconfirmedCount();
-  const warning = open ? `<p class="vaststelling-warning"><strong>Let op: ${open} ${open === 1 ? "regel is" : "regels zijn"} niet bevestigd.</strong>
-      Het systeem is daar niet zeker van de tekst. Vaststellen kan, maar in het verslag staat er dan
-      "niet bevestigd" achter.</p>` : "";
-  const review = open ? [{ label: "Eerst langslopen", onClick: () => { setTimeout(gotoNextUnconfirmed, 0); } }] : [];
+  const open = aandachtspunten().length;
+  const warning = open ? `<p class="vaststelling-warning"><strong>Let op: ${open} ${open === 1 ? "aandachtspunt is" : "aandachtspunten zijn"} niet beoordeeld.</strong>
+      Vaststellen kan; in het verslag staat er dan "[controleer de audio]" bij.</p>` : "";
+  const review = open ? [{ label: "Eerst langslopen", onClick: () => { setTimeout(() => gotoAandachtspunt(1), 0); } }] : [];
   showModal(`Gehoor vaststellen (versie ${next})`,
     `${warning}<p>Hiermee wordt het transcript met ${nCorr} correctie(s) vastgelegd als <strong>versie ${next}</strong>,
       inclusief een vingerafdruk (SHA-256) van de audio. Daarna zijn correcties en Ververs niet meer
       mogelijk, tenzij iemand het gehoor met opgave van reden heropent.</p>
+     <p class="meta">Vaststellen geldt voor het hele gehoor; het betekent niet dat elke regel door een medewerker is beluisterd.</p>
      <p class="meta">Wordt vastgelegd op naam van ${escapeHtml(currentUser?.full_name || currentUser?.username || "")}.</p>`,
     [{ label: "Annuleren" }, ...review, { label: "Vaststellen", primary: true, onClick: async () => {
       const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/vaststellen`);
@@ -3993,6 +4150,7 @@ function tolkSignalering(m, st, sid) {
       <div class="tolk-sig-kop"><strong>${titel}${m.alsnog ? " · alsnog vertaald" : ""}</strong></div>
       ${st.verouderd ? `<div class="tolk-verouderd">${TOLK_VEROUDERD[st.verouderd] || TOLK_VEROUDERD.onbekend}</div>` : ""}
       <div>${kop}</div>
+      ${(m.transcriptie_onzeker || []).length ? `<div class="tolk-onzeker">Mogelijk een verschil in de herkende tekst, niet in wat er gezegd is: de tekst van ${m.transcriptie_onzeker.map(k => k === "tolkbeurt" ? "deze vertaling" : "de beurt die vertaald wordt").join(" en ")} was bij deze vergelijking onzeker of nog niet nagekeken. Controleer eerst de opname.</div>` : ""}
       ${m.uitleg ? `<div class="meta">Strekking (taalmodel, ter oriëntatie): ${escapeHtml(m.uitleg)}</div>` : ""}
       ${m.alsnog ? `<div class="meta">Kwam terug in de tolkbeurt van ${fragTijd(m.alsnog)}.</div>` : ""}
       ${m.alsnog_onzeker ? `<div class="meta">Het taalmodel noemt een tolkbeurt van ${fragTijd(m.alsnog_onzeker)} waarin dit terugkomt, maar de volgorde in de tijd staat niet vast; daarom niet als "alsnog vertaald" geteld. Luister zelf.</div>` : ""}

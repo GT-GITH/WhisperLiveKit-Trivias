@@ -156,8 +156,23 @@ def een(browser, rate, poort, bron="apparaat"):
             br.wait(10)
         except subprocess.TimeoutExpired:
             br.kill()
+        _stop_browser_met_profiel(profiel)
         srv.should_exit = True
         shutil.rmtree(profiel, ignore_errors=True)
+
+
+def _stop_browser_met_profiel(profiel):
+    """Edge (en soms Chrome) laat op Windows na terminate() processen draaien die de debugpoort
+    bezet houden; de volgende run krijgt dan "browser niet bereikbaar". Stop alleen de processen
+    met DIT testprofiel."""
+    if os.name != "nt":
+        return
+    filt = str(profiel).replace("'", "''")
+    subprocess.run(["powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe' OR Name='chrome.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -like '*{filt}*' }} | "
+                    "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
 
 
 def _hulzen_voor_ontbrekende_modules():
@@ -255,6 +270,17 @@ def _schrijf_patroon(pad, rate=48000, seconden=300):
         w.writeframes(x.tobytes())
 
 
+def _ververs_status(n):
+    """verwerking + kwaliteit zoals Ververs ze schrijft (segment_status.py); elke 3e regel vraagt
+    aandacht van de automatische controle."""
+    aandacht = n % 3 == 1
+    return {"verwerking": {"stap": "ververs", "run_id": "rtest", "herkomst_tekst": "ververs"},
+            "kwaliteit": {"regels_versie": "kwaliteit-1", "oordeel": "aandacht" if aandacht else "geen_bijzonderheden",
+                          "reden": "onzekere_herkenning" if aandacht else None,
+                          "redenen": ["onzekere_herkenning"] if aandacht else [], "gevolg": "tekst_gebruikt",
+                          "signalen": {}}}
+
+
 def _nep_asr(rec, stop):
     """Nagebootste ASR: per WAV een transcript met een regel per 2 s kanaalaudio."""
     while not stop.wait(1.0):
@@ -264,7 +290,8 @@ def _nep_asr(rec, stop):
                 ch = w.stem.split("_")[2]
                 segs = [{"id": f"refresh_{a}", "type": "segment_update", "state": "FINAL", "start_ms": a,
                          "end_ms": min(a + 1500, n), "text_final": f"{ch} toon {a // 2000}",
-                         "text_batch": f"{ch} toon {a // 2000}"} for a in range(0, max(0, n - 1500), 2000)]
+                         "text_batch": f"{ch} toon {a // 2000}", **_ververs_status(a // 2000)}
+                        for a in range(0, max(0, n - 1500), 2000)]
                 tmp = w.with_suffix(".json.tmp")
                 tmp.write_text(json.dumps(segs), encoding="utf-8")
                 os.replace(tmp, w.with_suffix(".json"))
@@ -640,6 +667,42 @@ async def _ui(cdp, url, sid):
     await cdp.js("document.querySelector('.session-item').click()")
     await cdp.tot("document.querySelectorAll('.tijdlijn-markering').length > 0", 15)
     mark = await cdp.js("[...document.querySelectorAll('.tijdlijn-markering')].map(e => e.textContent)")
+    # Beoordeling (segment_status.py): geen vinkje zonder menselijke handeling; aandachtspunten
+    # alleen bij regels die de automatische controle aanmerkte; teller = aantal lijnen.
+    await cdp.tot("document.querySelectorAll('.seg-clickable').length > 0", 15)
+    uit["geen_vinkje_zonder_mens"] = await cdp.js("document.querySelectorAll('.seg-human-check').length === 0")
+    n_aandacht = await cdp.js("document.querySelectorAll('.seg-aandacht').length")
+    teller = await cdp.js("document.getElementById('aandachtAantal').textContent")
+    uit["aandachtspunten_zichtbaar"] = n_aandacht > 0 and teller.startswith(str(n_aandacht) + " ")
+    uit["aandacht_alleen_bij_keuring"] = await cdp.js(
+        "[...document.querySelectorAll('.seg-aandacht .seg-text')].every(e => +e.textContent.trim().split(' ').pop() % 3 === 1)")
+    # volgende-knop opent het detailvenster bij het eerste aandachtspunt; "Tekst klopt" geeft
+    # een grijs vinkje, haalt het aandachtspunt weg en gaat door naar het volgende
+    await cdp.js("document.getElementById('aandachtVolgende').click()")
+    await cdp.tot("!!document.querySelector('.seg-aandacht .seg-detail')", 10)
+    uit["detail_via_navigatie"] = True
+    sleutel = "(e => e ? e.dataset.channel + '/' + e.dataset.id : null)(document.querySelector('.seg-detail') && document.querySelector('.seg-detail').closest('.seg'))"
+    eerste = await cdp.js(sleutel)
+    heeft_klopt = await cdp.js("!!document.querySelector('.seg-detail [data-act=confirm]')")
+    if heeft_klopt:
+        await cdp.js("document.querySelector('.seg-detail [data-act=confirm]').click()")
+        try:
+            await cdp.tot("document.querySelectorAll('.seg-human-check').length === 1", 10)
+        except AssertionError:
+            uit["akkoord_geeft_vinkje"] = False
+            uit["akkoord_fout"] = await cdp.js("(document.querySelector('.seg-editor-error')||{}).textContent || '(geen melding)'")
+            uit["akkoord_api"] = await cdp.js(
+                f"fetch(location.origin + '/sessions/{sid}/transcript?channel_id=all').then(r => r.json())"
+                f".then(d => JSON.stringify([(d.segments.find(x => x.channel_id + '/' + x.id === {json.dumps(eerste)}) || {{}}).status, d.unmatched_corrections]))")
+            uit["akkoord_dom"] = await cdp.js("JSON.stringify([document.querySelectorAll('.seg-human-check').length, document.querySelectorAll('.seg-aandacht').length, !!document.querySelector('.seg-detail')])")
+            return uit
+        uit["akkoord_geeft_vinkje"] = await cdp.js(f"document.querySelectorAll('.seg-aandacht').length === {n_aandacht - 1}")
+        volgende = await cdp.js(sleutel)
+        uit["na_akkoord_naar_volgende"] = n_aandacht < 2 or (volgende and volgende != eerste)
+        await cdp.js("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))")
+        await cdp.js("document.querySelector('.seg-detail [data-act=close]') && document.querySelector('.seg-detail [data-act=close]').click()")
+    else:
+        uit["akkoord_geeft_vinkje"] = "geen rechten"
     uit["markering_pauze"] = any("Pauze" in m for m in mark)
     uit["markering_gestopt_en_hervat"] = any("gestopt en later hervat" in m for m in mark)
     uit["baan_pauze"] = await cdp.js("document.querySelectorAll('.vak-pauze').length > 0")

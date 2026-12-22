@@ -11,7 +11,8 @@ fragmenten na voorvallen, zonder de verwijderde-overlapzones):
   ander sprak, hoeveel het masker ervan dempte (0, ≤ 30 %, 30–90 %, > 90 %), en ja/nee-betekenis;
 - gemiste uitingen: eigen stukken van ≥ 3 woorden waarvan niets herkend is.
 Overgangen tussen varianten per korte reactie (bv. D-L3-geen → D-L3): wat verdwijnt of verandert door de
-anti-lek, en wat er juist bij komt. Alles twee keer: alle tekst en alleen bevestigde tekst (vinkje). Uitvoer: analyse.json +
+anti-lek, en wat er juist bij komt. Alles twee keer: alle tekst en alleen automatisch geaccepteerde tekst (modus-sleutel "bevestigd" blijft
+voor de vergelijkbaarheid met afgesloten metingen; het is GEEN menselijke bevestiging). Uitvoer: analyse.json +
 korte_reacties_<modus>.csv (bevat corpustekst: buiten git).
 """
 
@@ -99,7 +100,8 @@ def waarheid_sim(map_: Path) -> Waarheid:
 
 
 def hyp_tokens(pad: Path, alleen_bevestigd: bool = False) -> List[Tuple[float, float, str]]:
-    """alleen_bevestigd: alleen segmenten met vinkje (geaccepteerd); L2 heeft geen vinkje en telt dan helemaal."""
+    """alleen_bevestigd: alleen automatisch geaccepteerde segmenten (geen menselijk oordeel); L2 heeft geen
+    automatische keuring en telt dan helemaal."""
     d = json.loads(pad.read_text(encoding="utf-8"))
     ws = [tuple(w) for s in d["segmenten"] if not alleen_bevestigd or s.get("geaccepteerd") is not False
           for w in s.get("woorden", [])]
@@ -240,8 +242,8 @@ def richting(sv: dict) -> dict:
 
 
 def analyseer(map_: Path) -> dict:
-    """Twee keer: alle herkende tekst (zoals hij in het transcript staat, onbevestigd gemarkeerd) en alleen de
-    bevestigde tekst (met vinkje)."""
+    """Twee keer: alle herkende tekst (zoals hij in het transcript staat) en alleen de automatisch
+    geaccepteerde tekst (sleutel "bevestigd", historisch; geen menselijke bevestiging)."""
     res = {m: analyseer_modus(map_, m == "bevestigd") for m in ("alle", "bevestigd")}
     for x in res.values():
         x["richting"] = richting(x["samenvatting"])

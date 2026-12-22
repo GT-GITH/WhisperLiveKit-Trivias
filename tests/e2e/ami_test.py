@@ -22,6 +22,7 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent.parent)]
+from scoring import technisch_geaccepteerd  # noqa: E402  (automatisch, nooit menselijk)
 SR = 16000
 
 
@@ -92,7 +93,7 @@ def main():
                         s["eigen"] = any(a < s["end_ms"] / 1000 + 0.3 and b > s["start_ms"] / 1000 - 0.3 for a, b, _ in ws[c])
                     cover = [(s["start_ms"] / 1000 - 0.3, s["end_ms"] / 1000 + 0.3) for s in segs]
                     row |= {"regels": len(segs), "regels_van_ander": sum(not s["eigen"] for s in segs),
-                            "idem_vinkje": sum(not s["eigen"] and bool(s["text_batch"]) for s in segs),
+                            "idem_geaccepteerd": sum(not s["eigen"] and technisch_geaccepteerd(s) for s in segs),
                             "asr_woorden": sum(len(s["text_final"].split()) for s in segs),
                             "eigen_zonder_regel": sum(not any(x <= (a + b) / 2 <= y for x, y in cover) for a, b, _ in ws[c])}
                 print(f"{name}/{variant}/{c}", row, flush=True)

@@ -1,7 +1,8 @@
 """Tests voor whisperlivekit/corrections.py (correctielaag + vaststellen).
 
 Standalone (geen pytest), zoals de andere tests: python tests/test_corrections.py
-Laadt de module los van het pakket, zodat torch e.d. niet nodig zijn.
+Laadt de module los van het pakket, zodat torch e.d. niet nodig zijn (een leeg pakket-omhulsel
+laat `whisperlivekit.segment_status` laden zonder whisperlivekit/__init__.py).
 """
 
 import importlib.util
@@ -9,9 +10,13 @@ import json
 import os
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+_pkg = types.ModuleType("whisperlivekit")
+_pkg.__path__ = [str(ROOT / "whisperlivekit")]
+sys.modules.setdefault("whisperlivekit", _pkg)
 spec = importlib.util.spec_from_file_location("corrections", ROOT / "whisperlivekit" / "corrections.py")
 C = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(C)
@@ -20,8 +25,13 @@ SID = "0000aaaa-1111-2222-3333-444455556666"
 
 
 def seg(ch, start, end, text, batch=True, sid=None):
+    """Een definitief (Ververs-)segment; batch=False = de automatische controle vond iets."""
     return {"id": sid or f"refresh_{start}", "channel_id": ch, "start_ms": start, "end_ms": end,
-            "text_final": text, "text_batch": text if batch else None}
+            "text_final": text, "text_batch": text,
+            "verwerking": {"stap": "ververs", "run_id": "r1", "herkomst_tekst": "ververs"},
+            "kwaliteit": {"regels_versie": "kwaliteit-1", "oordeel": "geen_bijzonderheden" if batch else "aandacht",
+                          "reden": None if batch else "onzekere_herkenning", "redenen": [] if batch else ["onzekere_herkenning"],
+                          "gevolg": "tekst_gebruikt", "signalen": {}}}
 
 
 def setup_dir():
@@ -167,6 +177,47 @@ def test_manifest_and_verify():
     mm["segments"][0]["text"] = "Iets anders."; p.write_text(json.dumps(mm), encoding="utf-8")
     r = C.verify_version(SID, 1, lookup)
     assert not r["manifest_ok"] and not r["ok"]
+
+
+def test_machine_text_is_text_final_never_raw_batch():
+    s = seg("employee", 0, 1000, "[geen betrouwbare tekst]")
+    s["text_batch"] = "Ondertiteld door de Amara.org gemeenschap"  # afgekeurd/vervangen
+    assert C.machine_text(s) == "[geen betrouwbare tekst]"
+    assert C.effective_text(s) == "[geen betrouwbare tekst]"
+
+
+def test_akkoord_is_a_human_review_not_a_text_change():
+    setup_dir()
+    s = seg("employee", 0, 1000, "Ik ben in Izmir geboren.", batch=False)
+    C.append_event(SID, {
+        "type": "correction", "user": "hm1", "channel_id": "employee", "start_ms": 0, "end_ms": 1000,
+        "segment_id": s["id"], "original_text": C.machine_text(s), "new_text": C.machine_text(s), "reason": None,
+        "supersedes": None, "kind": C.KIND_AKKOORD,
+        "bij_beoordeling": {"run_id": "r1", "kwaliteit": "aandacht", "kwaliteit_reden": "onzekere_herkenning"}})
+    out, unmatched = C.apply_corrections([s], C.load_events(SID))
+    assert not unmatched and out[0]["correction"]["status"] == "toegepast"
+    assert out[0]["correction"]["bij_beoordeling"]["kwaliteit"] == "aandacht"
+    assert C.effective_text(out[0]) == "Ik ben in Izmir geboren."
+    # het technische oordeel blijft staan naast het menselijke
+    assert out[0]["kwaliteit"]["oordeel"] == "aandacht"
+    m = C.build_manifest(SID, 1, {"username": "hm1"}, out, {}, {}, {}, None)
+    f = m["segments"][0]
+    assert f["kwaliteit"] == "aandacht" and f["beoordeling"] == "akkoord" and f["aandachtspunt"] is False
+    assert m["beoordeling"]["akkoord"] == 1 and m["beoordeling"]["aandachtspunten_open"] == 0
+
+
+def test_manifest_counts_open_attention_points_and_unknown():
+    setup_dir()
+    a = seg("employee", 0, 1000, "Goed.")
+    b = seg("employee", 1000, 2000, "Onzeker.", batch=False)
+    c = seg("employee", 2000, 3000, "Geen oordeel.")
+    del c["kwaliteit"]
+    out, _ = C.apply_corrections([a, b, c], C.load_events(SID))
+    m = C.build_manifest(SID, 1, {"username": "hm1"}, out, {}, {}, {}, None)
+    assert [x["aandachtspunt"] for x in m["segments"]] == [False, True, True]
+    assert [x["kwaliteit"] for x in m["segments"]] == ["geen_bijzonderheden", "aandacht", "onbekend"]
+    assert m["beoordeling"]["aandachtspunten_open"] == 2 and m["beoordeling"]["kwaliteit_onbekend"] == 1
+    assert "batch_confirmed" not in m["segments"][0]
 
 
 if __name__ == "__main__":

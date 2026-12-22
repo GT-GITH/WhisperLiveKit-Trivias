@@ -331,7 +331,7 @@ def test_trouw_aan_server():
             for m in (None, mask):
                 res = TS.rebuild_channel_transcript("s", "employee", Path("x.wav"), eng, audio_f32=x, gate_mask=m)
                 entries = res[0] if isinstance(res, tuple) else res
-                srv = [(e["start_ms"], e["text_final"], e["text_batch"] is not None) for e in entries]
+                srv = [(e["start_ms"], e["text_final"], e["kwaliteit"]["oordeel"] == "geen_bijzonderheden") for e in entries]
                 bm = [(int(round(s["start"] * 1000)), s["text"], s["geaccepteerd"]) for s in L.laag3(asr, x, "nl", (), m)]
                 assert srv == sorted(bm, key=lambda r: r[0]), (srv, bm)
         print(f"OK   trouw: laag L3 = Ververs van de server (rebuild_channel_transcript), ook met hallucinatie en lekmasker "

@@ -32,6 +32,7 @@ from whisperlivekit.leak_model import beschrijving as leak_model_beschrijving, l
 from whisperlivekit.gehoorverslag import build_gehoorverslag_docx
 from whisperlivekit import auth
 from whisperlivekit import corrections
+from whisperlivekit import segment_status as segstat
 from whisperlivekit import tijdlijn, tijdlijn_log
 from whisperlivekit.opname_ontvangst import KanaalOntvangst
 from whisperlivekit import session_files
@@ -687,6 +688,7 @@ def rebuild_channel_transcript(
     audio_f32: Optional[np.ndarray] = None,
     gate_mask: Optional[np.ndarray] = None,
     anti_leak: Optional[dict] = None,
+    run_id: Optional[str] = None,
 ) -> list[dict]:
     """"Ververs Transcriptie": herbouw het transcript van één kanaal helemaal
     opnieuw, rechtstreeks vanaf de opgenomen WAV -- los van elke incrementele
@@ -703,6 +705,13 @@ def rebuild_channel_transcript(
 
     anti_leak: herkomst van de anti-lekstap (welk lekmodel, welke versie en instellingen, of
     waarom het niet is toegepast); komt ongewijzigd in de provenance van dit kanaal.
+
+    run_id: deze Ververs-run; staat in `verwerking` van elk segment en in meta.refresh, zodat
+    elk segment herleidbaar is naar de run (model, instellingen, anti-lek) die het maakte.
+
+    Per segment (segment_status.py): text_batch = de werkelijke batchuitvoer (ook afgekeurd,
+    ook als een markering haar vervangt), text_final = de machinetekst, `verwerking` en
+    `kwaliteit` (oordeel + reden + signalen + regelversie). De keuring zelf is ongewijzigd.
 
     gate_mask: optionele boolean keep-mask van leak_masks()
     (cross-kanaal akoestisch-lek-onderdrukking), zelfde lengte als audio_f32.
@@ -805,11 +814,15 @@ def rebuild_channel_transcript(
         entries.append({
             "type": "segment_update",
             "id": f"refresh_{start_ms}",
-            "text_batch": seg["text"] if accepted else None,
+            "text_batch": segstat.ruwe_tekst(seg),
             "text_final": seg["text"],
             "state": "FINAL",
             "start_ms": start_ms,
             "end_ms": end_ms,
+            "verwerking": {"stap": segstat.STAP_VERVERS, "run_id": run_id,
+                           "herkomst_tekst": (segstat.HERKOMST_MARKERING if seg.get("unreliable")
+                                              else segstat.HERKOMST_VERVERS)},
+            "kwaliteit": segstat.kwaliteit_uit_keuring(accepted, reason, seg),
         })
 
     # Markeringen van onderbrekingen met ontbrekende audio blijven staan (plan fase 3).
@@ -832,13 +845,15 @@ def rebuild_channel_transcript(
         "anti_leak": anti_leak or {"toegepast": False, "reden": "niet aangeroepen"},
         "segments": sum(1 for e in entries if not str(e.get("id", "")).startswith("gap_")),
         "accepted": n_accepted,
+        "run_id": run_id,
+        "kwaliteit_regels": segstat.REGELS_VERSIE,
         # waarop geknipt is (tijdlijn): verandert dit later, dan is dit transcript verouderd
         "naden_ms": [round(c * 1000 / sr, 3) for c in cuts],
     }
 
     logger.info(
         f"[REFRESH] session={session_id} channel={channel_id} lang={lang} "
-        f"herbouwd: {len(entries)} segmenten, {n_accepted} bevestigd"
+        f"herbouwd: {len(entries)} segmenten, {n_accepted} zonder technische bijzonderheden"
     )
     return entries, provenance
 
@@ -1168,6 +1183,14 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
         if loaded is None:
             return JSONResponse({"error": "transcript not found"}, status_code=404)
         merged, corrected_segments, unmatched_corrections = loaded
+        # Per tekstsegment de afgeleide status (segment_status.py: de enige afleiding). De ruwe
+        # batchtekst gaat niet naar de browser: het scherm gebruikt alleen text_final + status.
+        scherm_segmenten = []
+        for sg in corrected_segments:
+            sg = {k: v for k, v in sg.items() if k != "text_batch"}
+            if corrections.is_text_segment(sg):
+                sg["status"] = segstat.segment_status(sg)
+            scherm_segmenten.append(sg)
 
         # Zaaknummer/cliëntreferentie/gehoorverslag-status/talen komen niet uit
         # het transcript zelf maar uit de gepersisteerde SessionManager-metadata
@@ -1187,7 +1210,7 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             "channel_id": "all",
             "channels": merged["channels"],
             # met correctie-info per segment (text_corrected/correction), zie corrections.py
-            "segments": corrected_segments,
+            "segments": scherm_segmenten,
             "unmatched_corrections": unmatched_corrections,
             "vaststelling": _vaststelling(session_id),
             "refresh_status": ((meta.get("refresh") or {}).get("status")),
@@ -1627,11 +1650,14 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
     # project op vertrouwt.
     results: Dict[str, tuple] = {}
     failed: Dict[str, str] = {}
+    # Eén run-id per Ververs: in elk segment (verwerking.run_id) en in meta.refresh.
+    run_id = "r" + datetime.utcnow().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:6]
     for channel_id, wav_file in wav_files.items():
         try:
             entries, prov = await asyncio.to_thread(
                 rebuild_channel_transcript, session_id, channel_id, wav_file, transcription_engine,
                 audio_by_channel.get(channel_id), gate_masks.get(channel_id), _anti_leak(channel_id),
+                run_id,
             )
         except Exception as e:
             logger.warning(f"[REFRESH] channel={channel_id} mislukt: {e}")
@@ -1674,7 +1700,8 @@ async def _run_refresh_inner(session_id: str) -> JSONResponse:
         channels_done.append(channel_id)
     # Herkomst per kanaal in meta.json (ADR-001 gat "model per kanaal", sluit bij
     # modelroutering): welk model, langs welke route, welke taal.
-    session_manager.set_refresh_status(session_id, models=models)
+    session_manager.set_refresh_status(session_id, models=models, run_id=run_id,
+                                       kwaliteit_regels=segstat.REGELS_VERSIE)
 
     merged_segments.sort(key=lambda s: s.get("start_ms") or 0)
 
@@ -2012,7 +2039,7 @@ async def list_corrections(session_id: str):
 @app.post("/sessions/{session_id}/corrections")
 async def add_correction(session_id: str, request: Request):
     """Correctie op één segment. Body: {channel_id, segment_id, expected_text, new_text,
-    reason?, kind?}. kind: zie corrections.py (geen_spraak / bevestigd). expected_text = de tekst die de medewerker zag: is die intussen veranderd
+    reason?, kind?}. kind: zie corrections.py (geen_spraak / akkoord). expected_text = de tekst die de medewerker zag: is die intussen veranderd
     (andere gebruiker, Ververs), dan 409 -- niemand overschrijft ongemerkt een ander."""
     if not _SESSION_ID_RE.match(session_id):
         return JSONResponse({"error": "invalid session_id"}, status_code=400)
@@ -2026,7 +2053,7 @@ async def add_correction(session_id: str, request: Request):
     expected = " ".join(str(body.get("expected_text") or "").split())
     reason = (str(body.get("reason") or "").strip() or None)
     kind = body.get("kind") or None
-    if kind not in (None, corrections.KIND_NO_SPEECH, corrections.KIND_CONFIRMED):
+    if kind not in (None, corrections.KIND_NO_SPEECH, corrections.KIND_AKKOORD):
         return JSONResponse({"error": "onbekende soort correctie"}, status_code=400)
     if kind == corrections.KIND_NO_SPEECH:
         new_text = ""
@@ -2053,10 +2080,13 @@ async def add_correction(session_id: str, request: Request):
             return JSONResponse({"error": "de tekst is intussen gewijzigd; bekijk de nieuwe tekst",
                                  "current_text": current}, status_code=409)
         prev = seg.get("correction") or {}
-        if kind == corrections.KIND_CONFIRMED:
-            if seg.get("text_batch") or prev.get("status") == "toegepast" or new_text != current:
-                return JSONResponse({"error": "alleen een ongewijzigde, niet bevestigde regel kan bevestigd worden"},
-                                    status_code=400)
+        st = segstat.segment_status(seg)
+        if kind == corrections.KIND_AKKOORD:
+            # Akkoord kan op elk nog niet beoordeeld segment, ongeacht de automatische controle;
+            # niet op een markering ("[geen betrouwbare tekst]" kan niet kloppen: corrigeer).
+            if prev.get("status") == "toegepast" or new_text != current or st["markering"]:
+                return JSONResponse({"error": "alleen een ongewijzigde, nog niet beoordeelde regel met "
+                                              "herkende tekst kan akkoord krijgen"}, status_code=400)
         elif new_text == current:
             return JSONResponse({"error": "geen wijziging"}, status_code=400)
         event = corrections.append_event(session_id, {
@@ -2064,6 +2094,9 @@ async def add_correction(session_id: str, request: Request):
             "channel_id": channel_id, "start_ms": seg.get("start_ms"), "end_ms": seg.get("end_ms"),
             "segment_id": segment_id, "original_text": corrections.machine_text(seg),
             "new_text": new_text, "reason": reason, "supersedes": prev.get("event_id"), "kind": kind,
+            # wat de medewerker voor zich had: de technische bevinding blijft zo herleidbaar
+            "bij_beoordeling": {"run_id": (seg.get("verwerking") or {}).get("run_id"),
+                                "kwaliteit": st["kwaliteit"], "kwaliteit_reden": st["kwaliteit_reden"]},
         })
     # Oud/nieuw staan bewust in het logboek: bij een correctie is dat het bewijs.
     auth.audit("correctie", user, ip=_client_ip(request), session_id=session_id, channel_id=channel_id,
@@ -2158,9 +2191,9 @@ async def vaststellen(session_id: str, request: Request):
     auth.audit("vastgesteld", user, ip=_client_ip(request), session_id=session_id, version=version,
                manifest_sha256=manifest["manifest_sha256"],
                audio_sha256={ch: a["sha256"] for ch, a in manifest["audio"].items()},
+               # vaststellen != elk segment beluisterd: de tellingen staan er apart bij
                corrections=sum(1 for s in manifest["segments"] if s.get("correction_event_id")),
-               unconfirmed=sum(1 for s in manifest["segments"]
-                               if not s["batch_confirmed"] and not s.get("correction_event_id")))
+               **manifest["beoordeling"])
     return {"vaststelling": _vaststelling(session_id)}
 
 
@@ -2311,10 +2344,9 @@ def _tolk_bron(session_id: str):
     if loaded is None:
         return None
     merged, segments, _unmatched = loaded
-    segs = [{"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"), "end_ms": sg.get("end_ms"),
-             "sessie_start_ms": sg.get("sessie_start_ms"), "tijd_onzekerheid_ms": sg.get("tijd_onzekerheid_ms"),
-             "tijd_onbekend": bool(sg.get("tijd_onbekend")),
-             "text": corrections.effective_text(sg)} for sg in segments if corrections.is_text_segment(sg)]
+    # Generieke AI-invoer: effectieve tekst + kwaliteits- en beoordelingsstatus per segment,
+    # nooit de ruwe batchtekst (segment_status.ai_invoer).
+    segs = segstat.ai_invoer(segments)
     return (segs, {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]},
             merged["tijdlijn"].get("tijdlijn_sha256"))
 
@@ -2433,7 +2465,7 @@ async def generate_gehoorverslag(session_id: str, request: Request):
                                                  "tijd_bron", "tijd_onbekend") if k in f},
                             "text_final": f["text"], "corrected": bool(f.get("correction_event_id")),
                             "correction_event_id": f.get("correction_event_id"), "machine_text": f["machine_text"],
-                            "kind": f.get("correction_kind"), "batch_confirmed": f.get("batch_confirmed")}
+                            "kind": f.get("correction_kind"), "aandachtspunt": bool(f.get("aandachtspunt"))}
                            for f in manifest["segments"]]
         tijdlijn_ov = (manifest.get("tijdlijn") or {}).get("overzicht")
         by = vs.get("by") or {}
@@ -2447,14 +2479,15 @@ async def generate_gehoorverslag(session_id: str, request: Request):
                 continue
             corr = sg.get("correction") or {}
             applied = corr.get("status") == "toegepast"
+            st = segstat.segment_status(sg)
             report_segments.append({"channel_id": sg.get("channel_id"), "start_ms": sg.get("start_ms"),
-                                    "end_ms": sg.get("end_ms"), "text_final": corrections.effective_text(sg),
+                                    "end_ms": sg.get("end_ms"), "text_final": st["tekst"],
                                     **{k: sg.get(k) for k in ("sessie_start_ms", "sessie_end_ms",
                                                               "tijd_onzekerheid_ms", "tijd_bron", "tijd_onbekend")},
                                     "corrected": applied, "machine_text": corrections.machine_text(sg),
                                     "correction_event_id": corr.get("event_id") if applied else None,
                                     "kind": corr.get("kind") if applied else None,
-                                    "batch_confirmed": bool(sg.get("text_batch"))})
+                                    "aandachtspunt": st["aandachtspunt"]})
         status_line = ("CONCEPT -- heropend na versie {v}, nog niet opnieuw vastgesteld".format(v=vs.get("version"))
                        if vs.get("status") == "heropend" else "CONCEPT -- nog niet vastgesteld")
         tijdlijn_ov = _tijdlijn_overzicht(merged["tijdlijn"])
@@ -2465,7 +2498,7 @@ async def generate_gehoorverslag(session_id: str, request: Request):
             correction_rows.append({"start_ms": rs["start_ms"], "channel_id": rs["channel_id"],
                                     "old": rs["machine_text"],
                                     "new": {corrections.KIND_NO_SPEECH: "[geen spraak]",
-                                            corrections.KIND_CONFIRMED: "[beluisterd en bevestigd]"}.get(
+                                            corrections.KIND_AKKOORD: "[beluisterd, akkoord]"}.get(
                                                 rs.get("kind"), rs["text_final"]),
                                     "user": ev.get("user"), "ts": ev.get("ts"), "reason": ev.get("reason")})
 
@@ -2475,6 +2508,8 @@ async def generate_gehoorverslag(session_id: str, request: Request):
         "status_line": status_line,
         "is_concept": vs.get("status") != "vastgesteld",
         "corrections": correction_rows,
+        "aandachtspunten_open": sum(1 for rs in report_segments if rs.get("aandachtspunt")),
+        "akkoord": sum(1 for rs in report_segments if rs.get("corrected") and rs.get("kind") == corrections.KIND_AKKOORD),
         # kloktijd + verstreken sessietijd, pauzes en onderbrekingen (F3)
         "tijdlijn": tijdlijn_ov,
     }

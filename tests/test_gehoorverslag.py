@@ -157,6 +157,31 @@ def test_empty_session_does_not_crash():
     print("OK test_empty_session_does_not_crash")
 
 
+def test_beoordeling_in_verslag():
+    """Open aandachtspunt -> [controleer de audio]; menselijk akkoord -> geen markering;
+    correctie -> [gecorrigeerd]; automatisch geaccepteerd -> geen markering. Het voorblad
+    houdt menselijke controle en vaststellen uit elkaar."""
+    segments = [
+        {"channel_id": "employee", "start_ms": 0, "end_ms": 1000, "text_final": "Een."},
+        {"channel_id": "employee", "start_ms": 1000, "end_ms": 2000, "text_final": "Twee.", "aandachtspunt": True},
+        {"channel_id": "employee", "start_ms": 2000, "end_ms": 3000, "text_final": "Drie.", "corrected": True, "kind": "akkoord"},
+        {"channel_id": "employee", "start_ms": 3000, "end_ms": 4000, "text_final": "Vier!", "corrected": True, "kind": None},
+    ]
+    meta = {"corrections": [{"start_ms": 2000, "channel_id": "employee", "old": "Drie.", "new": "[beluisterd, akkoord]"},
+                            {"start_ms": 3000, "channel_id": "employee", "old": "Vier.", "new": "Vier!"}],
+            "aandachtspunten_open": 1, "akkoord": 1}
+    doc = build_gehoorverslag_docx("sess-b", segments, meta)
+    body = [p.text for p in _body_paragraphs(doc)]
+    regels = [t for t in body if "Een." in t or "Twee." in t or "Drie." in t or "Vier!" in t]
+    assert regels[0].endswith("Een.") and regels[1].endswith("Twee. [controleer de audio]"), regels
+    assert regels[2].endswith("Drie.") and regels[3].endswith("Vier! [gecorrigeerd]"), regels
+    assert not any("bevestigd" in t for t in body)
+    rows = {row.cells[0].text: row.cells[1].text for row in doc.tables[0].rows}
+    r = rows["Door een medewerker beluisterd"]
+    assert "1 akkoord, 1 gecorrigeerd" in r and "1 passage(s)" in r and "Vaststellen betekent niet" in r, r
+    print("OK test_beoordeling_in_verslag")
+
+
 if __name__ == "__main__":
     tests = [
         test_role_mapping,
@@ -167,6 +192,7 @@ if __name__ == "__main__":
         test_pause_marker_only_above_threshold,
         test_voorblad_has_placeholders_for_unknown_fields,
         test_empty_session_does_not_crash,
+        test_beoordeling_in_verslag,
     ]
     failures = 0
     for t in tests:

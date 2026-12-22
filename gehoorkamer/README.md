@@ -91,7 +91,8 @@ De echte meting gebeurt pas met spraak: eerst de AMI-ijking (G3), daarna het CGN
 - `oorzaken.py`: waarom simulatie en werkelijkheid verschillen (modelwinsten, klankkleur, schommeling).
 - `asr_meting.py` (GPU): dezelfde audio door de echte ASR-keten, per variant en per uitgezette stap.
 - `asr_analyse.py` (lokaal): woordfouten, tekst bij verkeerde spreker, korte reacties, gemiste uitingen,
-  verzinsels; telkens voor alle tekst en voor alleen bevestigde tekst; richting simulatie ↔ echt.
+  verzinsels; telkens voor alle tekst en voor alleen automatisch geaccepteerde tekst (in de
+  uitvoer heet die modus historisch "bevestigd": geen menselijke bevestiging); richting simulatie ↔ echt.
 - `grafieken.py`: figuren voor de rapporten.
 
 Resultaten: `docs/reviews/2026-12-21-ami-ijking-resultaten.md`,

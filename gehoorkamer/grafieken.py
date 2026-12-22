@@ -255,7 +255,7 @@ def asr(an: dict, uit: Path, modus: str = "bevestigd") -> list:
     a2.legend(frameon=False, fontsize=8, ncol=4, loc="lower left", bbox_to_anchor=(0, 1.06))
     for ax in (a1, a2):
         _stijl(ax)
-    fig.text(0.01, 0.01, f"Echte AMI-spraak, 4 vergaderingen, 16 sprekers. Tekst: {'alleen bevestigd (vinkje)' if modus == 'bevestigd' else 'alles'}. "
+    fig.text(0.01, 0.01, f"Echte AMI-spraak, 4 vergaderingen, 16 sprekers. Tekst: {'alleen automatisch geaccepteerd' if modus == 'bevestigd' else 'alles'}. "
              "Ingevoegd = vooral tekst van andere sprekers (overspraak) en verzinsels.", fontsize=8, color=TEKST2)
     fig.tight_layout(rect=(0, 0.04, 1, 1))
     paden.append(_bewaar(fig, uit, f"asr_echt_{modus}.png"))

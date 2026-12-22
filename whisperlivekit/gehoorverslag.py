@@ -219,6 +219,13 @@ def _add_voorblad(
     _row("Sessie-ID", session_id)
     _row("Status transcript", session_meta.get("status_line"))
     _row("Correcties t.o.v. automatische transcriptie", str(len(session_meta.get("corrections") or [])))
+    # Menselijke controle apart van vaststellen: vastgesteld betekent niet dat elke passage
+    # door een mens is beluisterd.
+    if "aandachtspunten_open" in session_meta:
+        _row("Door een medewerker beluisterd",
+             f"{session_meta.get('akkoord', 0)} akkoord, {len(session_meta.get('corrections') or []) - session_meta.get('akkoord', 0)} gecorrigeerd; "
+             f"{session_meta['aandachtspunten_open']} passage(s) met '[controleer de audio]' niet beoordeeld. "
+             "Vaststellen betekent niet dat elke passage is beluisterd.")
     _row("Datum", session_meta.get("date"))
     if begin is not None:
         _row("Aanvangstijd (kloktijd)", klok_tekst(begin))
@@ -267,11 +274,13 @@ def _render_segment(document: "Document", seg: Dict[str, Any], begin_utc_ms: Opt
     label = role_label(channel_id)
     text = (seg.get("text_final") or "").strip()
     is_hoormedewerker = channel_id_to_role(channel_id) == "employee"
+    # Menselijk akkoord: geen markering; correctie: [gecorrigeerd] (details in de bijlage).
+    # Een open aandachtspunt (segment_status.py, door niemand beoordeeld): [controleer de audio].
+    # Nooit de ruwe batchtekst of technische kwaliteitsgegevens in het verslag.
     if seg.get("corrected"):
-        marker = "" if seg.get("kind") == "bevestigd" else " [gecorrigeerd]"
+        marker = "" if seg.get("kind") == "akkoord" else " [gecorrigeerd]"
     else:
-        # Alleen bij expliciet False: oudere aanroepers geven dit veld niet mee.
-        marker = " [niet bevestigd -- controleer de audio]" if seg.get("batch_confirmed") is False else ""
+        marker = " [controleer de audio]" if seg.get("aandachtspunt") else ""
     _add_styled_paragraph(
         document,
         f"[{tijd_label(seg, begin_utc_ms)}] {label}: {text}{marker}",

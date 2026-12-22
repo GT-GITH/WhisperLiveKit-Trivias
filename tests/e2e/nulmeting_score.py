@@ -19,6 +19,9 @@ import sys
 import unicodedata
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scoring import technisch_geaccepteerd  # noqa: E402  (automatisch, nooit menselijk)
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 MARKER = "[geen betrouwbare tekst]"
@@ -121,7 +124,7 @@ def tokens(tekst, taal):
 # ---------- naast elkaar leggen ----------
 
 def hyp_woorden(kanaal, taal):
-    """Alle herkende woorden met tijd, regelnummer en vinkje. De tijd komt van Whisper; waar de
+    """Alle herkende woorden met tijd, regelnummer en of de regel technisch geaccepteerd is. De tijd komt van Whisper; waar de
     woorden niet op de regel passen, wordt de regelduur gelijk verdeeld."""
     uit = []
     for n, r in enumerate(kanaal["regels"]):
@@ -135,7 +138,7 @@ def hyp_woorden(kanaal, taal):
             else:
                 duur = (r["end_ms"] - r["start_ms"]) / max(len(ts), 1)
                 a, b = r["start_ms"] + k * duur, r["start_ms"] + (k + 1) * duur
-            uit.append({"w": vorm, "zicht": zicht, "mid": (a + b) / 2, "regel": n, "vink": bool(r["text_batch"])})
+            uit.append({"w": vorm, "zicht": zicht, "mid": (a + b) / 2, "regel": n, "geaccepteerd": technisch_geaccepteerd(r)})
     return uit
 
 
@@ -196,10 +199,10 @@ def analyseer(setnaam, kan, kanaal):
         u = ref[i]["u"] if i is not None else uiting_van(hyp[j]["mid"])
         stappen.append((u, i, j))
     U = [{"set": setnaam, "kanaal": kan, "taal": u["taal"], "n": n, "start_ms": u["start_ms"], "end_ms": u["end_ms"],
-          "ref": u["text"], "woorden": 0, "goed": 0, "weg": 0, "fout": 0, "extra": 0, "vink": [], "regels": [], "afw": []}
+          "ref": u["text"], "woorden": 0, "goed": 0, "weg": 0, "fout": 0, "extra": 0, "geaccepteerd": [], "regels": [], "afw": []}
          for n, u in enumerate(uits)]
     R = [{"set": setnaam, "kanaal": kan, "n": n, "start_ms": r["start_ms"], "end_ms": r["end_ms"], "tekst": r["text_final"],
-          "vink": bool(r["text_batch"]), "marker": r["text_final"] == MARKER, "reden": r.get("reden"), "uitingen": [],
+          "geaccepteerd": technisch_geaccepteerd(r), "marker": r["text_final"] == MARKER, "reden": r.get("reden"), "uitingen": [],
           "afw": [], "buiten": 0, "woorden": 0, "logprob": r["avg_logprob"]} for n, r in enumerate(kanaal["regels"])]
     blok, blokken = [], []
     for u, i, j in stappen:
@@ -210,7 +213,7 @@ def analyseer(setnaam, kan, kanaal):
             else:
                 R[hyp[j]["regel"]]["uitingen"].append(u)
                 U[u]["regels"].append(hyp[j]["regel"])
-                U[u]["vink"].append(hyp[j]["vink"])
+                U[u]["geaccepteerd"].append(hyp[j]["geaccepteerd"])
         if u is not None and i is not None:
             U[u]["woorden"] += 1
         gelijk = i is not None and j is not None and ref[i]["w"] == hyp[j]["w"]
@@ -327,8 +330,8 @@ def tel(U, R, duur_s, oordelen):
     klasse = {}
     for r in echte:
         klasse[id(r)] = "verzonnen" if r["woorden"] and r["buiten"] > r["woorden"] / 2 else ernst(r["afw"], oordelen)
-    vink = [r for r in echte if r["vink"]]
-    zonder = [r for r in R if not r["vink"]]
+    geacc = [r for r in echte if r["geaccepteerd"]]
+    zonder = [r for r in R if not r["geaccepteerd"]]
 
     def n(groep, *k):
         return sum(klasse[id(r)] in k for r in groep)
@@ -337,20 +340,20 @@ def tel(U, R, duur_s, oordelen):
         uk[id(u)] = "gemist" if not u["regels"] or (u["woorden"] and u["weg"] / u["woorden"] > 0.5 and u["goed"] == 0) else ernst(u["afw"], oordelen)
         if uk[id(u)] != "gemist" and u["woorden"] and u["weg"] > u["woorden"] / 2:
             uk[id(u)] = "grotendeels_gemist"
-    al = [u for u in U if u["vink"] and all(u["vink"])]
+    al = [u for u in U if u["geaccepteerd"] and all(u["geaccepteerd"])]
     woorden = sum(u["woorden"] for u in U)
     uur = duur_s / 3600
     return {
         "duur_min": round(duur_s / 60, 1),
-        "regel": {"totaal": len(R), "vinkje": deel(len(vink), len(R)), "zonder_vinkje_per_uur": round(len(zonder) / uur, 1) if uur else None,
-                  "met_vinkje": {k: deel(n(vink, k), len(vink)) for k in ("goed", "klein", "ernstig", "verzonnen", "onbeoordeeld")},
-                  "onterecht_afgekeurd": deel(n([r for r in echte if not r["vink"]], "goed", "klein"), n(echte, "goed", "klein")),
-                  "vangst_ernstig": deel(n([r for r in echte if not r["vink"]], "ernstig", "verzonnen"), n(echte, "ernstig", "verzonnen")),
+        "regel": {"totaal": len(R), "technisch_geaccepteerd": deel(len(geacc), len(R)), "technisch_aandacht_per_uur": round(len(zonder) / uur, 1) if uur else None,
+                  "bij_geaccepteerd": {k: deel(n(geacc, k), len(geacc)) for k in ("goed", "klein", "ernstig", "verzonnen", "onbeoordeeld")},
+                  "onterecht_afgekeurd": deel(n([r for r in echte if not r["geaccepteerd"]], "goed", "klein"), n(echte, "goed", "klein")),
+                  "vangst_ernstig": deel(n([r for r in echte if not r["geaccepteerd"]], "ernstig", "verzonnen"), n(echte, "ernstig", "verzonnen")),
                   "redenen": {k: sum(r["reden"] == k for r in zonder) for k in sorted({str(r["reden"]) for r in zonder})}},
         "uiting": {"totaal": len(U), "uitkomst": {k: deel(sum(uk[id(u)] == k for u in U), len(U))
                                                   for k in ("goed", "klein", "ernstig", "gemist", "grotendeels_gemist", "onbeoordeeld")},
-                   "volledig_vinkje": deel(len(al), len(U)),
-                   "met_vinkje": {k: deel(sum(uk[id(u)] == k for u in al), len(al)) for k in ("goed", "klein", "ernstig", "grotendeels_gemist", "onbeoordeeld")},
+                   "volledig_geaccepteerd": deel(len(al), len(U)),
+                   "bij_geaccepteerd": {k: deel(sum(uk[id(u)] == k for u in al), len(al)) for k in ("goed", "klein", "ernstig", "grotendeels_gemist", "onbeoordeeld")},
                    "afwijkend": deel(sum(bool(u["afw"]) for u in U), len(U)),
                    "gemist": [f"{u['set']} {u['kanaal']} {u['start_ms']} ms: {u['ref'][:60]}" for u in U if uk[id(u)] in ("gemist", "grotendeels_gemist")]},
         "letterlijk_terug": feiten(U, R),
@@ -427,7 +430,7 @@ def main():
             if not per:
                 continue
             c["duur_min"] = round(per / 60, 1)
-            c["regel"]["zonder_vinkje_per_uur"] = round((c["regel"]["totaal"] - c["regel"]["vinkje"]["aantal"]) / per * 3600, 1)
+            c["regel"]["technisch_aandacht_per_uur"] = round((c["regel"]["totaal"] - c["regel"]["technisch_geaccepteerd"]["aantal"]) / per * 3600, 1)
     # Taalkeuze op het tolkkanaal: regels waarvan de herkende taal niet die van de uiting is.
     taalvan = {(u["set"], u["kanaal"], u["n"]): u for u in alles["uitingen"]}
     keuze, fout = {}, []
@@ -444,21 +447,21 @@ def main():
             c["onbepaald"] += 1
         elif tt != us[0]["taal"]:
             c["verkeerd"] += 1
-            fout.append({"set": r["set"], "start_ms": r["start_ms"], "ref": us[0]["ref"], "herkend": r["tekst"], "vink": r["vink"]})
+            fout.append({"set": r["set"], "start_ms": r["start_ms"], "ref": us[0]["ref"], "herkend": r["tekst"], "geaccepteerd": r["geaccepteerd"]})
     cijfers["_taalkeuze_tolkkanaal"] = {"per_set": keuze, "verkeerd": fout}
     # AMI (echte vergaderingen, Engels): staat een regel bij iemand die toen niets zei?
     ami = {}
     for s, kanalen in ruw.items():
         if not s.startswith("ami:"):
             continue
-        n = {"regels": 0, "vinkje": 0, "van_ander": 0, "van_ander_met_vinkje": 0, "woorden": 0, "woorden_zonder_regel": 0}
+        n = {"regels": 0, "technisch_geaccepteerd": 0, "van_ander": 0, "van_ander_geaccepteerd": 0, "woorden": 0, "woorden_zonder_regel": 0}
         for k in kanalen.values():
             for r in k["regels"]:
                 eigen = any(u["start_ms"] < r["end_ms"] + 300 and u["end_ms"] > r["start_ms"] - 300 for u in k["uitingen"])
                 n["regels"] += 1
-                n["vinkje"] += bool(r["text_batch"])
+                n["technisch_geaccepteerd"] += technisch_geaccepteerd(r)
                 n["van_ander"] += not eigen
-                n["van_ander_met_vinkje"] += not eigen and bool(r["text_batch"])
+                n["van_ander_geaccepteerd"] += not eigen and technisch_geaccepteerd(r)
             n["woorden"] += len(k["uitingen"])
             n["woorden_zonder_regel"] += sum(not any(r["start_ms"] - 300 <= (u["start_ms"] + u["end_ms"]) / 2 <= r["end_ms"] + 300
                                                      for r in k["regels"]) for u in k["uitingen"])
@@ -469,9 +472,9 @@ def main():
         if s.startswith(("ami:", "zonder_ref:")):
             alle = [r for k in kanalen.values() for r in k["regels"]]
             uur = max(k["duur_s"] for k in kanalen.values()) / 3600
-            n = sum(bool(r["text_batch"]) for r in alle)
-            cijfers["_acceptatie_echte_opnames"][s] = {"kanalen": len(kanalen), "duur_min": round(uur * 60, 1), "vinkje": deel(n, len(alle)),
-                                                       "zonder_vinkje_per_uur": round((len(alle) - n) / uur, 1)}
+            n = sum(technisch_geaccepteerd(r) for r in alle)
+            cijfers["_acceptatie_echte_opnames"][s] = {"kanalen": len(kanalen), "duur_min": round(uur * 60, 1), "technisch_geaccepteerd": deel(n, len(alle)),
+                                                       "technisch_aandacht_per_uur": round((len(alle) - n) / uur, 1)}
     (args.out / "cijfers.json").write_text(json.dumps(cijfers, ensure_ascii=False, indent=1), encoding="utf-8")
     print("taalkeuze", keuze)
     print("ami", json.dumps(ami, indent=1))
@@ -479,9 +482,9 @@ def main():
         if naam.startswith("_"):
             continue
         r, u, w = c["regel"], c["uiting"], c["woord"]
-        print(f"{naam:38} regels {r['totaal']:4} vink {r['vinkje']['deel'] or 0:6.1%} zonder/u {r['zonder_vinkje_per_uur'] or 0:6.1f} "
+        print(f"{naam:38} regels {r['totaal']:4} geacc {r['technisch_geaccepteerd']['deel'] or 0:6.1%} aandacht/u {r['technisch_aandacht_per_uur'] or 0:6.1f} "
               f"| uit {u['totaal']:3} afw {u['afwijkend']['aantal']:3} gemist {len(u['gemist'])} | wer {w['woordfout'] or 0:6.1%} "
-              f"| vink: ernstig {r['met_vinkje']['ernstig']['aantal']} verz {r['met_vinkje']['verzonnen']['aantal']} onb {r['met_vinkje']['onbeoordeeld']['aantal']}")
+              f"| geacc: ernstig {r['bij_geaccepteerd']['ernstig']['aantal']} verz {r['bij_geaccepteerd']['verzonnen']['aantal']} onb {r['bij_geaccepteerd']['onbeoordeeld']['aantal']}")
 
 
 if __name__ == "__main__":

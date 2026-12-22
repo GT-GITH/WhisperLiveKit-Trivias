@@ -42,7 +42,11 @@ class ProefProcessor(B.NepProcessor):
         ms = len(self.pcm) // 32
         segs = [{"id": f"refresh_{a}", "type": "segment_update", "state": "FINAL", "start_ms": a,
                  "end_ms": min(a + 1500, ms), "text_final": f"{self.ch} toon {a // 2000}",
-                 "text_batch": f"{self.ch} toon {a // 2000}"} for a in range(0, max(0, ms - 1500), 2000)]
+                 "text_batch": f"{self.ch} toon {a // 2000}",
+                 "verwerking": {"stap": "ververs", "run_id": "rtest", "herkomst_tekst": "ververs"},
+                 "kwaliteit": {"regels_versie": "kwaliteit-1", "oordeel": "geen_bijzonderheden", "reden": None,
+                               "redenen": [], "gevolg": "tekst_gebruikt", "signalen": {}}}
+                for a in range(0, max(0, ms - 1500), 2000)]
         self._wav_path.with_suffix(".json").write_text(json.dumps(segs), encoding="utf-8")
 
     async def cleanup(self):

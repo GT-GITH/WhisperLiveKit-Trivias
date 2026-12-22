@@ -43,7 +43,7 @@ STRESS = [f"{c}/{lg}" for c in ("schoon", "ruis_10dB", "ruis_0dB", "geluiden", "
          [f"{c}/kort_{lg}" for c in ("schoon", "geluiden") for lg in ("nl", "tr", "ar", "fa")]
 AMI = [f"{m}.{k}" for m in ("ES2004a", "IS1008a") for k in ("Lapel", "Headset")]
 AMI_SECONDS = 600
-# Echte Turkse spraak, maar de meegeleverde tekst komt van het systeem zelf: alleen om vinkjes te tellen.
+# Echte Turkse spraak, maar de meegeleverde tekst komt van het systeem zelf: alleen om automatische acceptatie te tellen.
 ZONDER_REF = [f"live_tr_youtube{n}" for n in ("", "2", "3", "4", "5")]
 SETS = [f"scenario:{s}" for s in SCENARIOS] + [f"stress:{s}" for s in STRESS] + [f"ami:{s}" for s in AMI] + \
        [f"zonder_ref:{s}" for s in ZONDER_REF]
@@ -214,16 +214,21 @@ def main():
             assert len(entries) == len(captured["full"]), (item, ch)
             for e, f in zip(entries, captured["full"]):
                 ok, reden = backend.gate_batch_sentence(backend.mark_unreliable(f))
-                assert ok == bool(e["text_batch"]) and e["start_ms"] == int(round(f["start"] * 1000)), (item, ch)
+                assert ok == (e["kwaliteit"]["oordeel"] == "geen_bijzonderheden") and e["start_ms"] == int(round(f["start"] * 1000)), (item, ch)
                 e.update({k: f[k] for k in ("avg_logprob", "compression_ratio", "no_speech_prob", "coverage", "likely_noise")},
                          reden=None if ok else reden, ruwe_tekst=f["text"])
             uit[item][ch] = {"taal": talen[ch], "duur_s": len(audio[ch]) / 16000, "reken_s": round(sec, 2),
                              "audio_sha256": sha(p), "uitingen": utts[ch], "regels": entries,
                              "woorden": captured["words"], "herkomst": prov}
-            print(f"{item} {ch}: {len(entries)} regels, {prov['accepted']} met vinkje, {sec:.1f}s", flush=True)
+            print(f"{item} {ch}: {len(entries)} regels, {prov['accepted']} automatisch geaccepteerd, {sec:.1f}s", flush=True)
             p.unlink()
         (OUT / "ruw.json").write_text(json.dumps(uit, ensure_ascii=False, default=float), encoding="utf-8")
-    inhoud = {k: {c: [(r["start_ms"], r["end_ms"], r["text_final"], r["text_batch"]) for r in v["regels"]] for c, v in x.items()}
+    # Vingerafdruk van de inhoud: tijden, tekst en de automatische keuring. Zelfde vorm als vóór
+    # 2026-12-22 (toen stond de geaccepteerde tekst in text_batch, anders None), zodat oude en
+    # nieuwe runs op dezelfde invoer dezelfde hash geven.
+    inhoud = {k: {c: [(r["start_ms"], r["end_ms"], r["text_final"],
+                       r["text_final"] if r["kwaliteit"]["oordeel"] == "geen_bijzonderheden" else None)
+                      for r in v["regels"]] for c, v in x.items()}
               for k, x in uit.items()}
     h = hashlib.sha256(json.dumps(inhoud, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     (OUT / "klaar.json").write_text(json.dumps({"inhoud_sha256": h, "duur_s": round(time.time() - t0, 1),
