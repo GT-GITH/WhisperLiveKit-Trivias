@@ -163,7 +163,8 @@ def apply_corrections(segments: List[Dict[str, Any]], events: List[Dict[str, Any
             if ov > best_ov:
                 best_i, best_ov = i, ov
         info = {k: c.get(k) for k in ("event_id", "chain", "user", "ts", "original_text", "new_text",
-                                      "reason", "channel_id", "start_ms", "end_ms", "kind", "bij_beoordeling")}
+                                      "reason", "channel_id", "start_ms", "end_ms", "kind", "bij_beoordeling",
+                                      "contextvoorstel")}
         if best_i is None or best_ov < MIN_OVERLAP_FRACTION:
             unmatched.append({**info, "status": "conflict", "conflict": "segment niet meer gevonden"})
             continue
@@ -216,14 +217,19 @@ def list_versions(session_id: str) -> List[Dict[str, Any]]:
 def build_manifest(session_id: str, version: int, user: Dict[str, Any],
                    segments: List[Dict[str, Any]], wav_files: Dict[str, Path],
                    transcript_files: Dict[str, Path], models: Dict[str, Any],
-                   reopen_reason: Optional[str], tijdlijn: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   reopen_reason: Optional[str], tijdlijn: Optional[Dict[str, Any]] = None,
+                   context: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Bevroren kopie van de sessie zoals hij nu is. Segmenten moeten al door
     apply_corrections() zijn gegaan (zonder conflicten -- dat controleert de aanroeper).
 
     tijdlijn (F3): {"overzicht", "berekening", "logboek", "apart"} -- het tijdlijnoverzicht
     zoals verslag en UI het gebruiken, de volledige berekende tijdlijn (versie + hash), een
     momentopname van het logboek (bytes + SHA-256 van dat begin) en van de apart bewaarde
-    audio per kanaal. Segmenten krijgen hun plek op sessietijd erbij."""
+    audio per kanaal. Segmenten krijgen hun plek op sessietijd erbij.
+
+    context (contextcontrole): {"bestand": {bytes, sha256} van het begin van context.jsonl zoals het nu is,
+    "runs": herkomst per run, "tellingen"}. Per segment de afgeleide contextstatus; een lopende analyse kan
+    deze versie daarna niet meer veranderen (alleen dat begin telt voor een vastgestelde versie)."""
     audio = {}
     for ch, p in sorted(wav_files.items()):
         size = p.stat().st_size
@@ -254,6 +260,10 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
             "beoordeling": st["beoordeling"], "aandachtspunt": st["aandachtspunt"],
             "correction_event_id": corr.get("event_id") if corr.get("status") == "toegepast" else None,
             "correction_kind": corr.get("kind") if corr.get("status") == "toegepast" else None,
+            "context_status": (st.get("context") or {}).get("status"),
+            "aandacht_context": bool(st.get("aandacht_context")),
+            "contextvoorstel_id": ((corr.get("contextvoorstel") or {}).get("voorstel_id")
+                                   if corr.get("status") == "toegepast" else None),
         })
     corr_file = corrections_path(session_id)
     manifest = {
@@ -269,6 +279,7 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
         "models": models or {},
         "corrections_file_sha256": sha256_file(corr_file) if corr_file.exists() else None,
         "tijdlijn": tijdlijn,
+        "context": context,
         # Vaststellen = de hele versie; het zegt NIET dat elk segment door een mens is beluisterd.
         "beoordeling": tel(statussen),
         "segments": frozen,
@@ -291,7 +302,8 @@ def write_manifest(manifest: Dict[str, Any]) -> Path:
     return path
 
 
-def verify_version(session_id: str, version: int, wav_lookup, tijdlijn_check=None) -> Dict[str, Any]:
+def verify_version(session_id: str, version: int, wav_lookup, tijdlijn_check=None,
+                   context_check=None) -> Dict[str, Any]:
     """Controleer een vastgestelde versie: klopt de manifest-hash nog, en zijn de
     WAV's nog bit-voor-bit dezelfde? wav_lookup(channel_id) -> Path | None.
     tijdlijn_check(manifest_tijdlijn) -> {"ok": bool, ...}: logboek en tijdlijn (F3)."""
@@ -315,5 +327,11 @@ def verify_version(session_id: str, version: int, wav_lookup, tijdlijn_check=Non
     if tijdlijn_check is not None and m.get("tijdlijn"):
         result["tijdlijn"] = tijdlijn_check(m["tijdlijn"])
         tijdlijn_ok = bool(result["tijdlijn"].get("ok"))
-    result["ok"] = result["manifest_ok"] and all(v == "ok" for v in result["audio"].values()) and tijdlijn_ok
+    context_ok = True
+    bestand = (m.get("context") or {}).get("bestand")
+    if context_check is not None and bestand:
+        result["context"] = context_check(bestand)  # ok | GEWIJZIGD | ontbreekt
+        context_ok = result["context"] == "ok"
+    result["ok"] = result["manifest_ok"] and all(v == "ok" for v in result["audio"].values()) and tijdlijn_ok \
+        and context_ok
     return result

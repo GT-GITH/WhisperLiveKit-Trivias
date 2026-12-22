@@ -369,6 +369,38 @@ def parse_args():
         help="Alleen bij --llm-provider anthropic: hoe grondig het model nadenkt (standaard medium).",
     )
 
+    # Contextcontrole (whisperlivekit/contextcontrole.py): los van --llm-* (kan een ander model zijn).
+    # Uit zolang er geen taalmodel is ingesteld; dan gedraagt de applicatie zich precies als zonder module.
+    ctx_group = parser.add_argument_group("Contextcontrole (optioneel; standaard uit, alleen lokaal)")
+    ctx_group.add_argument("--context-config", type=str, default=None, dest="context_config",
+                           help="JSON-bestand met de instellingen van deze klantomgeving: provider, endpoint, "
+                                "model, profiel, sleutel_env, intern_netwerk, extern_toegestaan, max_parallel. "
+                                "Losse opties hieronder gaan voor.")
+    ctx_group.add_argument("--context-llm-url", type=str, default=None, dest="context_llm_url",
+                           help="OpenAI-compatibel endpoint (lokaal vLLM/Ollama of intern klantplatform), "
+                                "bv. http://127.0.0.1:8001/v1.")
+    ctx_group.add_argument("--context-llm-model", type=str, default=None, dest="context_llm_model",
+                           help="Modelnaam bij het endpoint (standaard uit het profiel).")
+    ctx_group.add_argument("--context-llm-profiel", type=str, default=None, dest="context_llm_profiel",
+                           help="Modelprofiel uit whisperlivekit/taalmodel/profielen.json "
+                                "(bv. gemma-4-31b-nadenken).")
+    ctx_group.add_argument("--context-llm-sleutel-env", type=str, default=None, dest="context_llm_sleutel_env",
+                           help="NAAM van de omgevingsvariabele met de API-sleutel (de sleutel zelf nooit op de "
+                                "opdrachtregel).")
+    ctx_group.add_argument("--context-intern-netwerk", type=str, default=None, dest="context_intern_netwerk",
+                           help="Komma-gescheiden interne netwerken/hostnamen die niet als extern gelden "
+                                "(bv. 10.0.0.0/8,llm.intern).")
+    ctx_group.add_argument("--context-extern-toegestaan", action="store_true", default=False,
+                           dest="context_extern_toegestaan",
+                           help="Bewuste keuze van de beheerder: verwerking buiten deze omgeving is hier "
+                                "toegestaan. Standaard uit; zonder deze keuze weigert een extern endpoint.")
+    ctx_group.add_argument("--context-max-parallel", type=int, default=None, dest="context_max_parallel",
+                           help="Maximaal aantal gelijktijdige vragen (standaard uit het profiel, anders 4).")
+    ctx_group.add_argument("--context-niet-pauzeren", action="store_true", default=False,
+                           dest="context_niet_pauzeren",
+                           help="Ook vragen stellen tijdens een opname of Ververs (standaard: pauzeren, zodat "
+                                "opname en spraakherkenning voorgaan).")
+
     # Gebruikt door het /translate-endpoint (zie whisperlivekit/nllb_backend.py) --
     # NIET dezelfde route als --nllb-backend/--nllb-size hierboven (die horen bij
     # het losstaande, nog ongebruikte `nllw`-streamingpakket/--target-language).

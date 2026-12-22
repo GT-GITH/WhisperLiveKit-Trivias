@@ -928,7 +928,7 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .seg-detail-status { color: var(--text-muted); margin-bottom: 6px; }
 .seg-detail-status.aandacht { color: var(--warning); }
 .seg-detail-acties { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.seg-detail-acties .refresh-button { padding: 4px 10px; font-size: 13px; }
+.seg-detail-acties .refresh-button, .ctx-acties .refresh-button { padding: 4px 10px; font-size: 13px; }
 .seg-detail-close {
   margin-left: auto; background: none; border: 0; font-size: 18px; line-height: 1;
   color: var(--text-soft); cursor: pointer; padding: 2px 6px;
@@ -939,6 +939,16 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .seg-detail-tech dt { color: var(--text-muted); }
 .seg-detail-tech dd { margin: 0; }
 .seg-detail .seg-editor-error:empty { display: none; }
+/* contextcontrole: hypothese in het detailvenster, geen scores/iconen */
+.ctx-voorstel { border-left: 2px solid var(--warning-soft); padding: 2px 0 6px 10px; margin-bottom: 8px; }
+.ctx-kop { font-weight: 600; color: var(--warning); margin-bottom: 2px; }
+.ctx-uitleg { color: var(--text-muted); margin-bottom: 4px; }
+.ctx-regel { display: flex; gap: 6px; }
+.ctx-label { color: var(--text-soft); min-width: 9em; flex: none; }
+.ctx-regel mark { background: var(--warning-soft); color: inherit; padding: 0 1px; border-radius: 2px; }
+.ctx-acties { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.context-stand { color: var(--text-soft); font-size: 12px; }
+.link-button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .seg-editor-orig { font-size: 12px; color: var(--text-soft); }
 .seg-editor textarea, .seg-editor input {
   width: 100%; font: inherit; font-size: 14px; padding: 6px 8px; color: var(--text);

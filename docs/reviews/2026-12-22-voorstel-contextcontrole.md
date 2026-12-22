@@ -4,6 +4,9 @@ Architectuur- en implementatievoorstel voor een optionele, on-premises component
 mogelijk verkeerd verstane woorden aanwijst en een voorstel doet. De medewerker beslist. Dit document is de
 gevraagde eerste oplevering: **er is niets gebouwd, geen model aangeroepen en geen pod gestart**.
 
+> **Stand 2026-12-22 (later):** fase 0 is af (`2026-12-22-contextcontrole-fase0.md`), fase 1 en 2 zijn gebouwd
+> (`2026-12-22-contextcontrole-fase1-2.md`). Fase 3, 4 en 5 wachten op afzonderlijk akkoord.
+
 Basis, zonder herhaling van de modelvergelijking:
 - `2026-12-20-contextproef.md` en `2026-12-20-contextexperiment.md`: de varianten; "omgeving" (3 beurten
   ervoor en erna van dezelfde spreker) is het best. Met deze variant komen 40 van de 41 ernstige afwijkingen

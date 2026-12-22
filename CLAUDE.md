@@ -165,6 +165,26 @@ Because this path reads the raw WAVs directly, it bypasses the live client-side 
 
 `whisperlivekit/tolkcontrole.py` + endpoints `POST/GET /sessions/{id}/tolkcontrole`. A paid module, on per customer (on = an LLM is configured via `--llm-*`). **The employee chooses when** — button "Vertaling vergelijken" during a Pause (`#tolkcontroleLiveButton`: Ververs with the recording paused, then the LLM step, during which recording may resume) or after Stop (`#tolkcontroleButton`); nothing ever starts automatically. Always on the definitive (refreshed) transcript with the correction layer applied. One question to the LLM with the whole hearing so far: only stretches of ≥4 words missing on one side; if an omitted stretch returns in a later tolkbeurt (question asked again), the model names it and the signalering shows "alsnog vertaald" — so each new comparison links that by itself. Signaleringen are shown **inline under the tolkbeurt** (`plaatsSignaleringen()` in app.js, anchored on channel + ms), with both audio fragments and provenance; no mandatory judgement. **UI text never names the interpreter as cause** ("Niet teruggevonden in de vertaling"): a signalering may come from ASR. What goes into the verslag is decided later, in the verslag phase. Provenance in `recordings/session_<id>.tolkcontrole.jsonl` (append-only: model, provider, external or not, prompt version, transcript hash, raw answer). An unreadable answer is a failure, never "0 signaleringen". A comparison counts only for the text it was run on: on every GET the stored source is compared with the current text (`tolkcontrole.Huidig`), so a correction, Ververs, resumed recording or language change marks it **"Verouderd"** (also while it is still running) — it stays visible and in the history (`GET .../tolkcontrole/historie`), and a new one only starts on the button. Deleting a session removes every `session_<id>…` file (`session_files.py`) and is refused while a recording, Ververs or comparison still runs. Live checking during the hearing was dropped (2026-12-12): not reliable enough.
 
+### Contextcontrole (optional, since 2026-12-22; fase 1+2)
+
+`whisperlivekit/contextcontrole.py` (turns, question, validation, linking, run, derived status),
+`whisperlivekit/context_indeling.py` (deterministic categories; ar/fa word lists still to be checked by a
+native speaker, so those languages are never one-click), `whisperlivekit/taalmodel/` (generic interface;
+only the local OpenAI-compatible adapter is built; `profielen.json` holds the measured Gemma 4 31B
+thinking profile). Off unless `--context-llm-url`/`--context-config` is set; external endpoints are refused
+unless `--context-extern-toegestaan` (no fallback, ever). Starts by itself after every successful Ververs
+(`_run_refresh` → `_context_aanvragen`), one background worker, pauses while any channel streams or a
+Ververs runs, re-queues after corrections (only changed questions go to the model). Append-only
+`recordings/session_<id>.context.jsonl`; decisions only in `corrections.jsonl` (`contextvoorstel` on a
+correction, event type `contextvoorstel` besluit `genegeerd`); status derived per GET
+(`contextcontrole.annoteer` in `_corrected_transcript`), a stale proposal is refused. An open proposal is an
+ordinary attention point (`segment_status`: `aandacht_context`), never text elsewhere. Vaststellen freezes a
+byte prefix of the context file (`context_bytes`, manifest `context`), verify checks it. UI: detail panel
+only (`contextVoorstelHtml` in app.js), quiet progress in the vaststelling bar. Tests:
+`tests/test_context_indeling.py`, `tests/test_taalmodel.py`, `tests/test_contextcontrole.py`,
+`tests/test_server_contextcontrole.py`; manual/screenshots: `python tests/browser_context_server.py 8766 1.5`.
+API: `docs/API.md`; FO §13.9.
+
 ### Technical log
 
 `whisperlivekit/server_logging.py`: one size-limited log file (`TRIVIAS_LOG_FILE`), written on a background thread. By default INFO **without any spoken text**; wrap speech in INFO+ log lines in `spoken()` (`tests/test_server_logging.py` checks this). `TRIVIAS_DEBUG_LOG=1` (on the pod: `touch /workspace/.trivias_debug_log`) logs everything including speech — test recordings only. The audit log (`auth.py`) is separate.
@@ -192,6 +212,8 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 | `--llm-api-key` | none | API key for the LLM endpoint, if required (Claude: or `ANTHROPIC_API_KEY`). |
 | `--llm-provider` | `openai` | `openai` (any OpenAI-compatible endpoint) or `anthropic` (Claude, cloud). |
 | `--llm-extern` | off | Explicit opt-in that the model runs off this machine. **Required for `anthropic`**; recorded per run in the provenance (`extern`). Demo with fictitious hearings only. `init.sh`: `TOLK_LLM=claude` (needs `ANTHROPIC_API_KEY`). |
+| `--context-llm-url` | none | OpenAI-compatible endpoint for the **contextcontrole** (`whisperlivekit/contextcontrole.py`); with no `--context-llm-model` the measured profile `gemma-4-31b-nadenken` is used. Or `--context-config <json>` with provider/endpoint/profiel/model/sleutel_env/intern_netwerk/extern_toegestaan. |
+| `--context-extern-toegestaan` | off | Customer-environment opt-in for an endpoint off this machine/intern network (`--context-intern-netwerk` lists internal hosts/CIDRs). Without it such an endpoint is refused; never a fallback. |
 
 ## Docs
 

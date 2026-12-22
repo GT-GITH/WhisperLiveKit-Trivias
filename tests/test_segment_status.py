@@ -149,7 +149,7 @@ def test_tel():
         seg("aandacht", correction={"status": "toegepast", "kind": "akkoord"}, text_corrected="x"),
         seg("geen_bijzonderheden", correction={"status": "toegepast", "kind": None}, text_corrected="y"))]
     assert S.tel(statussen) == {"aandachtspunten_open": 2, "akkoord": 1, "gecorrigeerd": 1,
-                                "technisch_aandacht": 2, "kwaliteit_onbekend": 1}
+                                "technisch_aandacht": 2, "kwaliteit_onbekend": 1, "context_open": 0}
 
 
 # Wie text_batch mag lezen: deze module en de schrijvers. Overal elders (scherm, verslag,

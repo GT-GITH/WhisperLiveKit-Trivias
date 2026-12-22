@@ -449,6 +449,7 @@ let playbackPersonRef = null;
 let playbackLanguages = {}; // { channel_id: taalcode }
 let playbackLanguages2 = {}; // { channel_id: taalcode|null } -- Taal 2, alleen bij taalpaar-kanalen (tolk)
 let playbackGehoorverslagGeneratedAt = null;
+let playbackGehoorverslagVerouderd = false; // na het laatste verslag nog gecorrigeerd/beoordeeld
 let playbackCreatedAt = null; // ruwe %Y%m%dT%H%M%SZ-timestamp, voor formatDutchDateTime()
 let playbackConnection = {};  // verbindingsstatus per kanaal (knop "Doorgaan met deze sessie")
 let tolkStand = null;   // GET /sessions/{id}/tolkcontrole
@@ -819,6 +820,7 @@ function buildSessionInfoCardsHTML() {
   const hasReport = !!playbackGehoorverslagGeneratedAt;
   const gehoorverslagStatus = hasReport
     ? `Laatst gegenereerd op ${new Date(playbackGehoorverslagGeneratedAt).toLocaleString("nl-NL")}`
+      + (playbackGehoorverslagVerouderd ? " · verouderd: daarna gecorrigeerd" : "")
     : "Nog niet gegenereerd";
   const documentenCard = `<div class="session-info-card">
     <p class="session-info-title">Documenten</p>
@@ -2386,6 +2388,7 @@ async function loadSessionTranscript(sessionId) {
     playbackLanguages = data.languages || {};
     playbackLanguages2 = data.languages2 || {};
     playbackGehoorverslagGeneratedAt = data.gehoorverslag_generated_at || null;
+    playbackGehoorverslagVerouderd = !!data.gehoorverslag_verouderd;
     playbackCreatedAt = data.created_at || null;
     playbackConnection = data.connection || {};
     playbackVaststelling = data.vaststelling || {};
@@ -2394,6 +2397,8 @@ async function loadSessionTranscript(sessionId) {
     playbackVerversVerouderd = data.ververs_verouderd || null;
     tolkStand = null;
     laadTolkStand(currentSessionId);
+    contextStand = null;
+    laadContextStand(currentSessionId);
 
     playbackLines       = [];
     playbackLineById    = new Map();
@@ -3644,6 +3649,11 @@ async function reloadPlaybackCorrections() {
   playbackVaststelling = data.vaststelling || {};
   playbackUnmatchedCorrections = data.unmatched_corrections || [];
   playbackRefreshStatus = data.refresh_status || null;
+  if (playbackGehoorverslagVerouderd !== !!data.gehoorverslag_verouderd) {
+    playbackGehoorverslagVerouderd = !!data.gehoorverslag_verouderd;
+    const cardsEl = document.getElementById("sessionInfoCards");
+    if (cardsEl && isPlaybackMode) cardsEl.innerHTML = buildSessionInfoCardsHTML();
+  }
   let missing = false;
   for (const seg of (data.segments || [])) {
     const line = findPlaybackLine(seg.id, seg.channel_id || "default");
@@ -3654,6 +3664,7 @@ async function reloadPlaybackCorrections() {
   renderPlaybackFiltered();
   updateRefreshPlaybackButtonUI();
   laadTolkStand(); // een correctie maakt een eerdere vertaalvergelijking verouderd
+  laadContextStand();
 }
 
 // --- corrigeren ---
@@ -3741,10 +3752,15 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   const kan = canCorrect() && !isGap;
 
   let statusHtml = "";
-  if (st.aandachtspunt && st.uitleg) {
+  const ctxVoorstellen = st.context?.voorstellen || [];
+  const ctxOpen = ctxVoorstellen.filter(v => v.status === "open");
+  const ctxGenegeerd = ctxOpen.length ? [] : ctxVoorstellen.filter(v => v.status === "genegeerd");
+  const ctxOvergenomen = ctxVoorstellen.some(v => v.status === "overgenomen");
+  if (st.aandachtspunt && st.uitleg && st.aandacht_technisch !== false) {
     statusHtml = `<div class="seg-detail-status aandacht">${escapeHtml(st.uitleg)}</div>`;
   } else if (st.vinkje) {
-    const wat = st.beoordeling === "akkoord" ? "Beluisterd en akkoord" : isNoSpeech ? "Gecorrigeerd: geen spraak" : "Gecorrigeerd";
+    const wat = st.beoordeling === "akkoord" ? "Beluisterd en akkoord" : isNoSpeech ? "Gecorrigeerd: geen spraak"
+      : ctxOvergenomen ? "Gecorrigeerd (voorstel overgenomen)" : "Gecorrigeerd";
     statusHtml = `<div class="seg-detail-status">${wat}${st.beoordeeld_door ? ` · ${escapeHtml(st.beoordeeld_door)}` : ""}${st.beoordeeld_op ? ` · ${escapeHtml(formatIso(st.beoordeeld_op))}` : ""}</div>`;
   }
 
@@ -3752,7 +3768,7 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
     `<button type="button" class="refresh-button button-secondary" data-act="listen" title="Alleen dit stuk, alleen de microfoon van deze spreker">${AFSPELEN_LABEL}</button>`,
     kan && (st.beoordeling === "niet_beoordeeld" || st.beoordeling === "conflict") && !st.markering && !isNoSpeech
       ? `<button type="button" class="refresh-button button-secondary" data-act="confirm" title="Beluisterd: de tekst klopt">Tekst klopt</button>` : "",
-    kan ? `<button type="button" class="refresh-button button-secondary" data-act="edit">Corrigeren</button>` : "",
+    kan && !ctxOpen.length ? `<button type="button" class="refresh-button button-secondary" data-act="edit">Corrigeren</button>` : "",
     kan && !isNoSpeech ? `<button type="button" class="refresh-button button-secondary" data-act="nospeech" title="Hier is niets gezegd: de regel komt niet in het verslag, wel in de correctiebijlage">Geen spraak</button>` : "",
     isTranslatable(line, roleId, isNoSpeech)
       ? `<button type="button" class="refresh-button button-secondary seg-translate" data-raw-text="${escapeHtml(current)}">Vertalen</button>` : "",
@@ -3771,6 +3787,7 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
       <dt>Automatische controle</dt><dd>${kwal}${k?.regels_versie ? ` · regels ${escapeHtml(k.regels_versie)}` : ""}${st.uitleg && !st.aandachtspunt ? ` · ${escapeHtml(st.uitleg)}` : ""}</dd>
       <dt>Menselijke beoordeling</dt><dd>${beo}</dd>
       ${v.run_id ? `<dt>Run</dt><dd>${escapeHtml(v.run_id)}</dd>` : ""}
+      ${contextTechHtml(st.context)}
       <dt>Fragment</dt><dd>${escapeHtml(line.channelId || "")} · ${formatMs(line.k_start_ms ?? line.start_ms ?? 0)}–${formatMs(line.k_end_ms ?? line.end_ms ?? 0)} (kanaaltijd)</dd>
     </dl></details>`;
 
@@ -3778,7 +3795,11 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   panel.className = "seg-detail";
   panel.setAttribute("role", "region");
   panel.setAttribute("aria-label", "Details van deze regel");
+  const ctxHtml = ctxOpen.map(cv => contextVoorstelHtml(cv, current, kan)).join("")
+    + ctxGenegeerd.map(cv => `<div class="seg-detail-status">Voorstel genegeerd${kan && cv.besluit_event_id
+      ? ` · <button type="button" class="link-button" data-ctx-undo="${escapeHtml(cv.besluit_event_id)}">Weer tonen</button>` : ""}</div>`).join("");
   panel.innerHTML = `
+    ${ctxHtml}
     ${statusHtml}
     <div class="seg-detail-acties">${knoppen}
       <button type="button" class="seg-detail-close" data-act="close" title="Sluiten (Esc)" aria-label="Sluiten">×</button></div>
@@ -3819,18 +3840,21 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   });
   const openEditor = () => { ed.classList.remove("hidden"); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
   on("edit", openEditor);
-  on("cancel", () => { ed.classList.add("hidden"); ta.value = current; errEl.textContent = ""; });
+  on("cancel", () => { ed.classList.add("hidden"); ta.value = current; errEl.textContent = ""; ctxZelf = null; });
   on("conflict", () => showConflictDialog(corr, line));
   on("history", () => showCorrectionDetails(segEl));
 
-  const submit = async (newText, kind) => {
+  let ctxZelf = null; // "Zelf corrigeren" vanuit een contextvoorstel: de verwijzing gaat mee
+  const submit = async (newText, kind, ctx = null) => {
+    const ref = ctx || (ctxZelf && kind === null ? { contextvoorstel_id: ctxZelf, besluit: "zelf_gecorrigeerd" } : {});
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
       channel_id: line.channelId, segment_id: line.id, expected_text: current,
-      new_text: newText, reason: ed.querySelector("input").value.trim() || null, kind,
+      new_text: newText, reason: ed.querySelector("input").value.trim() || null, kind, ...ref,
     });
     if (!r.ok) {
       errEl.textContent = r.data.error || `Opslaan mislukt (HTTP ${r.status})`;
       if (r.status === 409 && r.data.current_text !== undefined) errEl.textContent += ` Huidige tekst: "${r.data.current_text}"`;
+      if (r.status === 409 && ctx) await reloadPlaybackCorrections(); // voorstel achterhaald: actuele stand tonen
       return;
     }
     stopEditorFragment();
@@ -3844,12 +3868,113 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
     return submit(newText, null);
   });
   on("nospeech", () => submit("", "geen_spraak"));
+  // Contextvoorstel: niets hiervan is verplicht. Overnemen = één klik (alleen niet-kritiek); negeren sluit
+  // alleen het contextpunt (geen akkoord); zelf corrigeren opent de editor met de HUIDIGE tekst.
+  panel.querySelectorAll("[data-ctx]").forEach(btn => btn.addEventListener("click", async () => {
+    const cv = ctxOpen.find(x => x.voorstel_id === btn.dataset.vid);
+    if (!cv) return;
+    if (btn.dataset.ctx === "overnemen") {
+      return submit(cv.overname_tekst, null, { contextvoorstel_id: cv.voorstel_id, besluit: "overgenomen" });
+    }
+    if (btn.dataset.ctx === "zelf") { ctxZelf = cv.voorstel_id; ta.value = current; openEditor(); return; }
+    const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/context/${encodeURIComponent(cv.voorstel_id)}/negeren`);
+    if (!r.ok) { errEl.textContent = r.data.error || `Mislukt (HTTP ${r.status})`; if (r.status === 409) await reloadPlaybackCorrections(); return; }
+    stopEditorFragment();
+    await reloadPlaybackCorrections();
+    naAfhandelen(line.id, line.channelId);
+  }));
+  panel.querySelectorAll("[data-ctx-undo]").forEach(btn => btn.addEventListener("click", async () => {
+    const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections/${encodeURIComponent(btn.dataset.ctxUndo)}/undo`);
+    if (!r.ok) { errEl.textContent = r.data.error || "Mislukt"; return; }
+    await reloadPlaybackCorrections();
+  }));
   on("confirm", () => submit(current, "akkoord"));
   ta.addEventListener("keydown", ev => {
     if (ev.key === "Escape") { ev.stopPropagation(); panel.querySelector("[data-act=cancel]").click(); }
     if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) panel.querySelector("[data-act=save]").click();
   });
   if (editor) openEditor();
+}
+
+// --- contextcontrole (whisperlivekit/contextcontrole.py) ---
+// Een contextvoorstel is altijd een hypothese. Geen scores, geen iconen per regel; alleen in het
+// detailvenster van een regel die al een aandachtspunt is. Kritiek: 'Mogelijk gezegd', geen één klik.
+function markeerStuk(tekst, van, tot) {
+  return `${escapeHtml(tekst.slice(0, van))}<mark>${escapeHtml(tekst.slice(van, tot))}</mark>${escapeHtml(tekst.slice(tot))}`;
+}
+
+function contextVoorstelHtml(cv, current, kan) {
+  const s = cv.stuk || {};
+  const klopt = Number.isInteger(s.van) && current.slice(s.van, s.tot) === s.tekst;
+  const herkend = klopt ? markeerStuk(current, s.van, s.tot) : escapeHtml(current);
+  const alt = cv.overname_tekst || cv.mogelijk_tekst || null;
+  const altKlopt = alt && klopt && alt.slice(s.van, s.van + (cv.voorstel || "").length) === cv.voorstel;
+  const altHtml = !alt ? "" : altKlopt ? markeerStuk(alt, s.van, s.van + cv.voorstel.length) : escapeHtml(alt);
+  const toelichting = cv.categorie === "kritiek" || cv.categorie === "signalering"
+    ? `<div class="ctx-uitleg">${escapeHtml(cv.uitleg || "")}</div>` : "";
+  const knop = (act, label, extra = "") =>
+    `<button type="button" class="refresh-button button-secondary" data-ctx="${act}" data-vid="${escapeHtml(cv.voorstel_id)}"${extra}>${label}</button>`;
+  return `<div class="ctx-voorstel ctx-${escapeHtml(cv.categorie)}">
+    <div class="ctx-kop">${escapeHtml(cv.kop || "Mogelijke herkenningsfout")}</div>${toelichting}
+    <div class="ctx-regel"><span class="ctx-label">Herkend:</span> <span>${herkend}</span></div>
+    ${alt ? `<div class="ctx-regel"><span class="ctx-label">${cv.overneembaar ? "Voorstel:" : "Mogelijk gezegd:"}</span> <span>${altHtml}</span></div>` : ""}
+    ${kan ? `<div class="ctx-acties">${cv.overneembaar && cv.overname_tekst ? knop("overnemen", "Overnemen", ' title="Neem deze tekst over als correctie"') : ""}${knop("negeren", "Negeren", ' title="Dit voorstel niet meer tonen. Dit is geen akkoord op de tekst."')}${knop("zelf", "Zelf corrigeren")}</div>` : ""}
+  </div>`;
+}
+
+function contextTechHtml(ctx) {
+  if (!ctx) return "";
+  const h = ctx.herkomst || {};
+  const tm = h.taalmodel || {};
+  const statusTekst = { open: "open voorstel", genegeerd: "genegeerd", overgenomen: "overgenomen",
+    zelf_gecorrigeerd: "zelf gecorrigeerd", verouderd: "verouderd", mislukt: "niet gelukt", geen: "geen opmerkingen" }[ctx.status] || ctx.status;
+  const vs = (ctx.voorstellen || []).map(v => `${escapeHtml(v.categorie)}${v.soort_tekst ? ` (${escapeHtml(v.soort_tekst)})` : ""}: ${escapeHtml({ open: "open", genegeerd: "genegeerd", overgenomen: "overgenomen", zelf_gecorrigeerd: "zelf gecorrigeerd", verouderd: "verouderd" }[v.status] || v.status)}${v.verouderd?.length ? ` -- ${escapeHtml(v.verouderd.join("; "))}` : ""}`).join("<br>");
+  const ctxBeurten = h.context ? `${(h.context.voor || []).length} beurt(en) ervoor, ${(h.context.na || []).length} erna (zelfde spreker)` : "";
+  return `<dt>Contextcontrole</dt><dd>${escapeHtml(statusTekst)}${vs ? `<br>${vs}` : ""}</dd>
+    <dt>Context</dt><dd>${escapeHtml(ctxBeurten || "onbekend")}${h.hergebruikt ? " · eerder antwoord hergebruikt" : ""}</dd>
+    <dt>Taalmodel</dt><dd>${escapeHtml([tm.model, tm.revisie, tm.verwerkingswijze].filter(Boolean).join(" · ") || "onbekend")}</dd>
+    <dt>Contextrun</dt><dd>${escapeHtml(h.run_id || "")}${h.prompt_versie ? ` · prompt ${escapeHtml(h.prompt_versie)}` : ""}${h.indeling_versie ? ` · ${escapeHtml(h.indeling_versie)}` : ""}</dd>`;
+}
+
+// Voortgang: alleen een stille regel in de vaststellingsbalk. Nooit wachten, nooit verplicht.
+let contextStand = null;
+let contextPoll = null;
+async function laadContextStand(sessionId = currentSessionId) {
+  if (!sessionId) return;
+  clearTimeout(contextPoll);
+  let st = null;
+  try {
+    const res = await fetch(`/sessions/${encodeURIComponent(sessionId)}/context`);
+    st = res.ok ? await res.json() : null;
+  } catch { st = null; }
+  if (sessionId !== currentSessionId || !isPlaybackMode) return;
+  const was = contextStand?.status;
+  const runWas = contextStand?.run_id;
+  contextStand = st;
+  renderVaststellingBar();
+  const loopt = st && (st.status === "bezig" || st.status === "wachtrij");
+  if (loopt) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
+  // net klaar (of nieuwe uitkomst): aandachtspunten verversen, maar niet midden in een correctie
+  if (st && was && (was === "bezig" || was === "wachtrij") && !loopt || (st?.run_id && runWas && st.run_id !== runWas && !loopt)) {
+    const bezigMetTypen = liveTranscriptDiv?.querySelector(".seg-detail .seg-editor:not(.hidden)");
+    if (bezigMetTypen) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
+    else reloadPlaybackCorrections();
+  }
+}
+
+function contextStandHtml() {
+  const st = contextStand;
+  if (!st || !st.aan || playbackVaststelling?.status === "vastgesteld") return "";
+  if (st.status === "bezig" || st.status === "wachtrij") {
+    const n = st.totaal ? ` (${st.beoordeeld || 0} van ${st.totaal})` : "";
+    const wacht = st.gepauzeerd ? " · wacht op opname" : "";
+    return ` · <span class="context-stand" title="Loopt op de achtergrond; u hoeft hier niet op te wachten">Contextcontrole loopt${n}${wacht}</span>`;
+  }
+  if (st.status === "mislukt") {
+    return ` · <span class="context-stand" title="${escapeHtml(st.fout || "")}">Contextcontrole niet beschikbaar</span>`;
+  }
+  if (st.status === "klaar") return ` · <span class="context-stand">Contextcontrole afgerond</span>`;
+  return "";
 }
 
 // Wat een correctie inhoudt, als leesbare tekst (geschiedenis en conflicten).
@@ -3949,6 +4074,7 @@ function renderVaststellingBar() {
   if (playbackVerversVerouderd && vs.status !== "vastgesteld") {
     statusEl.innerHTML += ` · <span class="vaststelling-pill heropend" title="${escapeHtml(playbackVerversVerouderd)}">Transcript verouderd: opnieuw Ververs</span>`;
   }
+  statusEl.innerHTML += contextStandHtml();
   const cEl = document.getElementById("vaststellingConflicts");
   cEl.textContent = loose ? `${loose} losse correctie(s) met conflict` : "";
   cEl.classList.toggle("hidden", !loose);

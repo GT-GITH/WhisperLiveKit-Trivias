@@ -1,0 +1,15 @@
+{
+ "gemma-4-31b-nadenken": {
+  "model": "google/gemma-4-31B-it-qat-w4a16-ct",
+  "revisie": "52f3f65b",
+  "nadenken": true,
+  "temperature": 1.0,
+  "top_p": 0.95,
+  "top_k": 64,
+  "max_tokens": 7400,
+  "context_venster": 8192,
+  "max_parallel": 4,
+  "denkdeel_verwijderen": "</think>",
+  "gemeten": "docs/reviews/2026-12-21-meting-onprem-context.md"
+ }
+}

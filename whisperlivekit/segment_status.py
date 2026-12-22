@@ -51,6 +51,8 @@ OORDEEL_ONBEKEND = "onbekend"
 GEVOLG_GEBRUIKT = "tekst_gebruikt"
 GEVOLG_VERVANGEN = "tekst_vervangen"
 
+CONTEXT_OPEN = "open"  # contextcontrole.OPEN (hier gedupliceerd: deze module importeert niets)
+
 KIND_NO_SPEECH = "geen_spraak"
 KIND_AKKOORD = "akkoord"
 
@@ -206,8 +208,13 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
     reden = (seg.get("kwaliteit") or {}).get("reden") if oordeel == OORDEEL_AANDACHT else None
     beo = beoordeling(seg)
     definitief = is_definitief(seg)
-    aandachtspunt = beo == BEOORDELING_CONFLICT or (
+    technisch = beo == BEOORDELING_CONFLICT or (
         beo == BEOORDELING_NIET and definitief and oordeel in (OORDEEL_AANDACHT, OORDEEL_ONBEKEND))
+    # Contextcontrole (contextcontrole.annoteer): een open voorstel is een aandachtspunt, apart van en naast de
+    # technische bevinding. Negeren sluit alleen het contextpunt; een technisch punt blijft open.
+    ctx = seg.get("context") if isinstance(seg.get("context"), dict) else None
+    context_open = bool(ctx) and ctx.get("status") == CONTEXT_OPEN and beo == BEOORDELING_NIET and definitief
+    aandachtspunt = technisch or context_open
     if beo == BEOORDELING_CONFLICT:
         uitleg = UITLEG[BEOORDELING_CONFLICT]
     elif oordeel == OORDEEL_AANDACHT:
@@ -229,6 +236,10 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
         "beoordeeld_door": corr.get("user") if menselijk else None,
         "beoordeeld_op": corr.get("ts") if menselijk else None,
         "aandachtspunt": aandachtspunt,
+        # waarom: technisch en/of context (één aandachtspunt per segment, nooit dubbel geteld)
+        "aandacht_technisch": technisch,
+        "aandacht_context": context_open,
+        "context": ctx,
         # uitleg blijft ook na beoordeling beschikbaar (de technische bevinding verdwijnt niet)
         "uitleg": uitleg,
         "vinkje": menselijk,
@@ -241,7 +252,7 @@ def ai_kenmerk(status: Dict[str, Any]) -> str:
         return AI_GECORRIGEERD
     if status["beoordeling"] == BEOORDELING_AKKOORD:
         return AI_BEVESTIGD
-    if status["kwaliteit"] == OORDEEL_AANDACHT:
+    if status["kwaliteit"] == OORDEEL_AANDACHT or status.get("aandacht_context"):
         return AI_ONZEKER
     if status["kwaliteit"] == OORDEEL_ONBEKEND:
         return AI_ONBEKEND
@@ -272,8 +283,18 @@ def ai_invoer(segmenten: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "kwaliteit": st["kwaliteit"], "kwaliteit_reden": st["kwaliteit_reden"],
             "beoordeling": st["beoordeling"] if st["beoordeling"] != BEOORDELING_CONFLICT else BEOORDELING_NIET,
             "ai_kenmerk": ai_kenmerk(st),
+            # alleen DAT de context aanleiding geeft tot twijfel, met de categorie; nooit het alternatief
+            "context_signaal": _context_signaal(st),
         })
     return uit
+
+
+def _context_signaal(st: Dict[str, Any]) -> Optional[str]:
+    if not st.get("aandacht_context"):
+        return None
+    cats = [v.get("categorie") for v in (st.get("context") or {}).get("voorstellen") or []
+            if v.get("status") == CONTEXT_OPEN]
+    return next((c for c in ("kritiek", "naam", "betekenis", "signalering") if c in cats), "signalering")
 
 
 def tel(statussen: Iterable[Dict[str, Any]]) -> Dict[str, int]:
@@ -285,4 +306,5 @@ def tel(statussen: Iterable[Dict[str, Any]]) -> Dict[str, int]:
         "gecorrigeerd": sum(1 for s in statussen if s["beoordeling"] == BEOORDELING_GECORRIGEERD),
         "technisch_aandacht": sum(1 for s in statussen if s["kwaliteit"] == OORDEEL_AANDACHT),
         "kwaliteit_onbekend": sum(1 for s in statussen if s["kwaliteit"] == OORDEEL_ONBEKEND),
+        "context_open": sum(1 for s in statussen if s.get("aandacht_context")),
     }

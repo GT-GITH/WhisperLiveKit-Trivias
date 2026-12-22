@@ -91,6 +91,64 @@ Three separate things, each with one owner (`whisperlivekit/segment_status.py`; 
   technisch_ongemarkeerd / technisch_onzeker / kwaliteit_onbekend / menselijk_bevestigd /
   menselijk_gecorrigeerd. Never `text_batch`; uncertain text is marked, never left out.
 
+### Contextual transcription check (Trivias, optional, since 2026-12-22)
+
+`whisperlivekit/contextcontrole.py` + `whisperlivekit/taalmodel/` (design:
+`docs/reviews/2026-12-22-voorstel-contextcontrole.md`, build report
+`docs/reviews/2026-12-22-contextcontrole-fase1-2.md`). Off unless the customer environment configures a
+model (`--context-llm-url` / `--context-config`); when off, interrupted or unavailable everything else
+behaves exactly as without it.
+
+- **Starts by itself** after every successful Ververs (manual and automatic after Stop), in the background
+  (one worker per server; recording, live and Ververs go first: no new model questions while a channel is
+  streaming or a Ververs runs). After a correction or undo the session is re-queued after a quiet period;
+  only questions whose input changed go to the model (`vraag_sleutel` = model key + prompt version +
+  question; a reused answer is logged as `hergebruikt_van`). A new Ververs, Vaststellen, deletion or
+  switching the module off stops a running analysis. Never started from the client.
+- **Per turn** (consecutive segments of one channel), with 3 turns before and 3 after **of the same
+  channel** as context. Only the spoken text and the language/role go to the model: no audio, no session,
+  segment or case ids, no user names, no raw batch text (pseudonymisation of the spoken text itself is a
+  later requirement for external processing). Segments with a human decision or a marker are not assessed.
+- **Model output is validated** (strict JSON, max 5 items, length limits, no markup); a remark whose
+  quoted piece cannot be placed exactly once in the turn is kept but not shown; an unreadable answer is a
+  failure, never "no remarks".
+- **`GET /sessions/{id}/context`** → `{status: uit|geen|wachtrij|bezig|klaar|mislukt|afgebroken, aan,
+  run_id, beoordeeld, totaal, gepauzeerd?, fout?, reden?, taalmodel: {provider, adapter,
+  verwerkingswijze, extern, model, revisie, profiel, instellingen}}`. No URL or key, ever.
+- **Derived per segment** in `status.context` of `GET /sessions/{id}/transcript?channel_id=all`:
+  `{status: open|genegeerd|overgenomen|zelf_gecorrigeerd|verouderd|mislukt|geen, voorstellen: [{voorstel_id,
+  categorie: betekenis|naam|kritiek|signalering, soort, overneembaar, stuk: {tekst, van, tot}, voorstel,
+  kop, uitleg, soort_tekst, status, verouderd?: [reasons], overname_tekst? (open + overneembaar only),
+  mogelijk_tekst? (open, not overneembaar), run_id}], herkomst: {run_id, prompt_versie, indeling_versie,
+  taalmodel, context, hergebruikt}}`. `status.aandacht_technisch` / `status.aandacht_context` say why a
+  segment is an attention point (one point, never counted twice). Notation-only differences and
+  unplaceable remarks are kept in the file but not shown. Status is derived on every GET, never stored.
+- **Accepting**: `POST /sessions/{id}/corrections` with `contextvoorstel_id` and `besluit: overgenomen`
+  (`new_text` must equal `overname_tekst`; refused with 409 when the proposal is no longer open, 400 for
+  a `kritiek` proposal) or `besluit: zelf_gecorrigeerd` (any text). The event stores
+  `contextvoorstel: {voorstel_id, context_run_id, besluit}`.
+- **Ignoring**: `POST /sessions/{id}/context/{voorstel_id}/negeren` → correction-layer event
+  `{type: contextvoorstel, besluit: genegeerd}`. Not an akkoord: a technical attention point on the same
+  segment stays open, no ✓. Undo via `POST /sessions/{id}/corrections/{event_id}/undo`. The `voorstel_id`
+  is content-addressed, so the decision survives later runs.
+- **Stale**: a proposal lapses (`verouderd` with reasons) when the recognised text, the turn grouping, the
+  surrounding text of the same speaker, the language or a human decision on the segment changed.
+- **Effect elsewhere**: only accepted or own corrections change the text. Open proposals never reach the
+  report, translation, vertaalvergelijking or AI as text; an open context point gives `[controleer de
+  audio]` in the report and `ai_kenmerk: technisch_onzeker` plus `context_signaal` (category only) in
+  `ai_invoer()`. `gehoorverslag_verouderd` in the transcript response says a correction was made after
+  the last generated report.
+- **Vaststellen** is never blocked by open context points. The manifest gets `context: {bestand: {bytes,
+  sha256}, runs, tellingen}` and per segment `context_status, aandacht_context, contextvoorstel_id`; a
+  vastgesteld version reads only that prefix of the context file, so a later analysis cannot change it;
+  `GET /verify` reports `context: ok|GEWIJZIGD|ontbreekt`.
+- **Storage**: append-only `recordings/session_<id>.context.jsonl` (`run_gestart`, `beurt_beoordeeld`,
+  `beurt_mislukt`, `run_klaar|run_mislukt|run_afgebroken`), deleted with the session; after deletion
+  nothing more is written.
+- **External processing** is refused unless `--context-extern-toegestaan` (customer-environment level);
+  there is never an automatic fallback to another provider. Only the local (OpenAI-compatible) adapter is
+  built; Anthropic/OpenAI/customer-platform adapters exist in the design only.
+
 ### Stop vs. connection loss, and resuming (Trivias)
 
 - **Stop** = an empty binary message. The server finalizes the session (last batch window, WAV closed), sends `{"type": "ready_to_stop"}` and then **closes the WebSocket itself**. Once every channel of the session has stopped this way, the server runs "Ververs" (full rebuild from the WAV) automatically; poll `GET /sessions/{id}/refresh_status` → `{"status": "idle|running|done|failed", "trigger": "manual|auto_after_stop", "started_at", "finished_at", "duration_s", "error"}`. A manual `POST /sessions/{id}/refresh_transcript` while one is running returns **409** `{"status": "running"}`. Disable the automatic run with `TRIVIAS_AUTO_REFRESH=0`.

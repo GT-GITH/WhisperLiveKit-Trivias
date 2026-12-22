@@ -38,6 +38,8 @@ from whisperlivekit import tijdlijn, tijdlijn_log
 from whisperlivekit.opname_ontvangst import KanaalOntvangst
 from whisperlivekit import session_files
 from whisperlivekit import tolkcontrole
+from whisperlivekit import contextcontrole
+from whisperlivekit import taalmodel as taalmodel_pkg
 from whisperlivekit.nllb_backend import NLLBBackend, build_nllb_backend
 from whisperlivekit.translate import translate_text, is_probably_dutch
 
@@ -405,6 +407,10 @@ async def lifespan(app: FastAPI):
     tolk_llm = tolkcontrole.bouw_llm(args)
     if tolk_llm is None:
         logger.info("[TOLK] geen taalmodel ingesteld (--llm-*): tolkcontrole niet beschikbaar.")
+
+    _context_configureer(args)
+    if context_taalmodel is not None:
+        _context_herstel()
 
     nllb_backend = build_nllb_backend(args)
     if nllb_backend is None:
@@ -1028,6 +1034,11 @@ async def delete_session(session_id: str, request: Request):
     matches = session_files.session_files(session_id)
     if not matches:
         return JSONResponse({"error": "session not found"}, status_code=404)
+    # Een lopende contextcontrole blokkeert verwijderen niet (die start vanzelf): afbreken, en vanaf nu schrijft
+    # niets meer naar het contextbestand van deze sessie.
+    contextcontrole.blokkeer(session_id)
+    _context_onderbreek(session_id, "verwijderd")
+    matches = session_files.session_files(session_id)
 
     deleted: list[str] = []
     errors: list[str] = []
@@ -1233,6 +1244,9 @@ async def get_session_transcript(request: Request, session_id: str, channel_id: 
             "case_ref": external_refs.get("case_ref"),
             "person_ref": external_refs.get("person_ref"),
             "gehoorverslag_generated_at": meta.get("gehoorverslag_generated_at"),
+            # is er na het laatst gemaakte verslag nog iets gecorrigeerd of beoordeeld?
+            "gehoorverslag_verouderd": _verslag_verouderd(session_id, meta.get("gehoorverslag_generated_at")),
+            "context_aan": context_taalmodel is not None,
             "languages2": languages2,
             "languages": languages,
             # verbindingsstatus per kanaal (verbonden|onderbroken|afgesloten) -- voor de
@@ -1558,6 +1572,7 @@ async def _run_refresh(session_id: str, trigger: str, user: Optional[dict] = Non
     status bij in meta.json en het logboek (start + uitkomst; bij de automatische
     Ververs is `user` wie op Stop drukte). Aanroeper houdt de per-sessie lock vast."""
     auth.audit("ververs_gestart", user, ip=ip, session_id=session_id, trigger=trigger)
+    _context_onderbreek(session_id, "nieuwe_ververs")
     started = time.monotonic()
     session_manager.set_refresh_status(
         session_id, status="running", trigger=trigger,
@@ -1580,6 +1595,8 @@ async def _run_refresh(session_id: str, trigger: str, user: Optional[dict] = Non
                trigger=trigger, duration_s=round(time.monotonic() - started, 1),
                channels=body.get("channels"), error=None if ok else body.get("error"),
                failed_channels=body.get("failed_channels"))
+    if ok:
+        _context_aanvragen(session_id, trigger)  # contextcontrole (optioneel) op het nieuwe definitieve transcript
     return resp
 
 
@@ -2013,12 +2030,24 @@ def _session_busy(session_id: str) -> Optional[str]:
     return None
 
 
-def _corrected_transcript(session_id: str):
-    """-> (merged, segmenten met correcties, losse conflicten) of None."""
+def _corrected_transcript(session_id: str, context_bytes: Optional[int] = None):
+    """-> (merged, segmenten met correcties en contextstatus, losse conflicten) of None.
+
+    Contextstatus (contextcontrole.annoteer): bij een vastgestelde versie alleen uit het begin van het
+    contextbestand dat bij Vaststellen bestond, zodat een lopende analyse die versie niet meer verandert."""
     merged = _load_merged_transcript(session_id)
     if merged is None:
         return None
-    segments, unmatched = corrections.apply_corrections(merged["segments"], corrections.load_events(session_id))
+    events = corrections.load_events(session_id)
+    segments, unmatched = corrections.apply_corrections(merged["segments"], events)
+    if context_bytes is None:
+        vs = _vaststelling(session_id)
+        if vs.get("status") == "vastgesteld":
+            context_bytes = int(vs.get("context_bytes") or 0)
+    ctx_events = contextcontrole.lees(session_id, context_bytes)
+    if ctx_events:
+        talen = {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
+        contextcontrole.annoteer(segments, ctx_events, events, talen)
     return merged, segments, unmatched
 
 
@@ -2060,6 +2089,12 @@ async def add_correction(session_id: str, request: Request):
     expected = " ".join(str(body.get("expected_text") or "").split())
     reason = (str(body.get("reason") or "").strip() or None)
     kind = body.get("kind") or None
+    # Contextvoorstel: overnemen (één klik, alleen niet-kritiek) of zelf corrigeren vanuit het voorstel.
+    ctx_id = body.get("contextvoorstel_id") or None
+    besluit = body.get("besluit") or None
+    if ctx_id is not None and (kind is not None or besluit not in (contextcontrole.BESLUIT_OVERGENOMEN,
+                                                                   contextcontrole.BESLUIT_ZELF)):
+        return JSONResponse({"error": "ongeldig besluit over een contextvoorstel"}, status_code=400)
     if kind not in (None, corrections.KIND_NO_SPEECH, corrections.KIND_AKKOORD):
         return JSONResponse({"error": "onbekende soort correctie"}, status_code=400)
     if kind == corrections.KIND_NO_SPEECH:
@@ -2088,6 +2123,24 @@ async def add_correction(session_id: str, request: Request):
                                  "current_text": current}, status_code=409)
         prev = seg.get("correction") or {}
         st = segstat.segment_status(seg)
+        ctx_ref = None
+        if ctx_id is not None:
+            v = next((x for x in (seg.get("context") or {}).get("voorstellen") or [] if x["voorstel_id"] == ctx_id),
+                     None)
+            open_ = v is not None and v["status"] == contextcontrole.OPEN
+            if besluit == contextcontrole.BESLUIT_OVERGENOMEN:
+                # De server weigert een achterhaald voorstel, ook als de browser nog een oude weergave toont.
+                if not open_:
+                    return JSONResponse({"error": "dit voorstel is niet meer actueel"}, status_code=409)
+                if not v.get("overneembaar"):
+                    return JSONResponse({"error": "deze passage kan niet met één klik worden overgenomen; "
+                                                  "luister en corrigeer zelf"}, status_code=400)
+                if new_text != " ".join((v.get("overname_tekst") or "").split()):
+                    return JSONResponse({"error": "de tekst komt niet overeen met het voorstel"}, status_code=409)
+            if open_:
+                ctx_ref = {"voorstel_id": ctx_id, "context_run_id": v["run_id"], "besluit": besluit}
+                reason = reason or ("contextvoorstel overgenomen" if besluit == contextcontrole.BESLUIT_OVERGENOMEN
+                                    else None)
         if kind == corrections.KIND_AKKOORD:
             # Akkoord kan op elk nog niet beoordeeld segment, ongeacht de automatische controle;
             # niet op een markering ("[geen betrouwbare tekst]" kan niet kloppen: corrigeer).
@@ -2104,12 +2157,41 @@ async def add_correction(session_id: str, request: Request):
             # wat de medewerker voor zich had: de technische bevinding blijft zo herleidbaar
             "bij_beoordeling": {"run_id": (seg.get("verwerking") or {}).get("run_id"),
                                 "kwaliteit": st["kwaliteit"], "kwaliteit_reden": st["kwaliteit_reden"]},
+            **({"contextvoorstel": ctx_ref} if ctx_ref else {}),
         })
     # Oud/nieuw staan bewust in het logboek: bij een correctie is dat het bewijs.
     auth.audit("correctie", user, ip=_client_ip(request), session_id=session_id, channel_id=channel_id,
                segment_id=segment_id, start_ms=seg.get("start_ms"), end_ms=seg.get("end_ms"),
-               event_id=event["event_id"], old_text=current, new_text=new_text, reason=reason, kind=kind)
+               event_id=event["event_id"], old_text=current, new_text=new_text, reason=reason, kind=kind,
+               contextvoorstel=ctx_ref)
+    _context_na_correctie(session_id)
     return {"event": event}
+
+
+def _context_na_correctie(session_id: str) -> None:
+    """Een correctie verandert de context van buurbeurten: na een stille periode opnieuw analyseren (alleen
+    veranderde vragen gaan naar het model; de rest wordt hergebruikt)."""
+    if context_taalmodel is not None and contextcontrole.pad(session_id).exists():
+        _context_aanvragen(session_id, "na_correctie", vertraging=_context_inst["herbeoordeel_na_s"])
+
+
+def _verslag_verouderd(session_id: str, gegenereerd: Optional[str]) -> bool:
+    """Is er na het laatst gemaakte gehoorverslag nog een correctie, beoordeling of ongedaan making geweest?"""
+    if not gegenereerd:
+        return False
+    try:
+        # correcties dragen tijden in hele seconden: in dezelfde seconde telt als 'erna' (voorzichtige kant)
+        t = datetime.fromisoformat(gegenereerd.rstrip("Z")).replace(tzinfo=timezone.utc, microsecond=0)
+    except ValueError:
+        return False
+    for e in corrections.load_events(session_id):
+        if e.get("type") in ("correction", "undo"):
+            try:
+                if datetime.fromisoformat(e["ts"]) >= t:
+                    return True
+            except (KeyError, ValueError):
+                continue
+    return False
 
 
 @app.post("/sessions/{session_id}/corrections/{event_id}/undo")
@@ -2127,6 +2209,8 @@ async def undo_correction(session_id: str, event_id: str, request: Request):
             return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
         events = corrections.load_events(session_id)
         target = next((c for c in corrections.active_corrections(events) if c["event_id"] == event_id), None)
+        if target is None:  # ook: een genegeerd contextvoorstel weer open zetten
+            target = next((e for e in contextcontrole.genegeerd(events).values() if e["event_id"] == event_id), None)
         if target is None:
             return JSONResponse({"error": "geen geldende correctie met dit id"}, status_code=409)
         event = corrections.append_event(session_id, {"type": "undo", "target": event_id,
@@ -2134,6 +2218,8 @@ async def undo_correction(session_id: str, event_id: str, request: Request):
     auth.audit("correctie_ongedaan", user, ip=_client_ip(request), session_id=session_id,
                target=event_id, channel_id=target.get("channel_id"), start_ms=target.get("start_ms"),
                undone_text=target.get("new_text"))
+    if target.get("type") == "correction":
+        _context_na_correctie(session_id)
     return {"event": event}
 
 
@@ -2169,7 +2255,11 @@ async def vaststellen(session_id: str, request: Request):
         verouderd = _ververs_verouderd(session_id)
         if verouderd:
             return JSONResponse({"error": verouderd}, status_code=409)
-        loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+        # Contextcontrole: wat er NU in het contextbestand staat, bevriest met deze versie. Een lopende analyse
+        # wordt afgebroken en kan de versie niet meer veranderen. Open contextpunten blokkeren niet.
+        ctx_snap = await asyncio.to_thread(contextcontrole.momentopname, session_id)
+        loaded = await asyncio.to_thread(_corrected_transcript, session_id,
+                                         ctx_snap["bytes"] if ctx_snap else 0)
         if loaded is None:
             return JSONResponse({"error": "transcript not found"}, status_code=404)
         merged, segments, unmatched = loaded
@@ -2189,12 +2279,14 @@ async def vaststellen(session_id: str, request: Request):
         manifest = await asyncio.to_thread(
             corrections.build_manifest, session_id, version, user, segments, wav_files, json_files,
             (meta.get("refresh") or {}).get("models") or {}, vs.get("reopen_reason"),
-            _manifest_tijdlijn(session_id, merged))
+            _manifest_tijdlijn(session_id, merged), _manifest_context(session_id, ctx_snap, segments))
         await asyncio.to_thread(corrections.write_manifest, manifest)
         session_manager.set_vaststelling(session_id, {
             "status": "vastgesteld", "version": version, "at": manifest["vastgesteld_at"],
             "by": manifest["vastgesteld_by"], "manifest_sha256": manifest["manifest_sha256"],
+            "context_bytes": ctx_snap["bytes"] if ctx_snap else 0,
         })
+        _context_onderbreek(session_id, "vastgesteld")
     auth.audit("vastgesteld", user, ip=_client_ip(request), session_id=session_id, version=version,
                manifest_sha256=manifest["manifest_sha256"],
                audio_sha256={ch: a["sha256"] for ch, a in manifest["audio"].items()},
@@ -2202,6 +2294,18 @@ async def vaststellen(session_id: str, request: Request):
                corrections=sum(1 for s in manifest["segments"] if s.get("correction_event_id")),
                **manifest["beoordeling"])
     return {"vaststelling": _vaststelling(session_id)}
+
+
+def _manifest_context(session_id: str, snap: Optional[Dict[str, Any]], segments) -> Optional[Dict[str, Any]]:
+    """Contextherkomst voor het manifest: momentopname van het bestand, de runs (model, revisie, promptversie,
+    instellingen) en de tellingen per status. None zonder contextanalyse."""
+    if not snap:
+        return None
+    runs = [{k: e.get(k) for k in ("run_id", "ts", "trigger", "ververs_run_id", "module_versie", "prompt_versie",
+                                   "indeling_versie", "variant", "taalmodel")}
+            for e in contextcontrole.lees(session_id, snap["bytes"]) if e.get("type") == "run_gestart"]
+    statussen = [segstat.segment_status(s) for s in segments if corrections.is_text_segment(s)]
+    return {"bestand": snap, "runs": runs, "tellingen": contextcontrole.tellingen(statussen)}
 
 
 def _manifest_tijdlijn(session_id: str, merged: Dict[str, Any]) -> Dict[str, Any]:
@@ -2277,7 +2381,8 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
         return JSONResponse({"error": "geen vastgestelde versie"}, status_code=404)
     result = await asyncio.to_thread(corrections.verify_version, session_id, version,
                                      lambda ch: _find_wav_path(session_id, ch),
-                                     lambda mt: _controleer_manifest_tijdlijn(session_id, mt))
+                                     lambda mt: _controleer_manifest_tijdlijn(session_id, mt),
+                                     lambda b: contextcontrole.momentopname_klopt(session_id, b))
     # Kruiscontrole met het logboek: bij vaststellen is de manifest-hash in het (hash-
     # geketende) logboek gezet. Wie het versiebestand vervalst en de hash erin opnieuw
     # berekent, valt hier door de mand -- tenzij ook de hele logboekketen herschreven is
@@ -2293,6 +2398,261 @@ async def verify_session(session_id: str, request: Request, version: Optional[in
     auth.audit("integriteit_gecontroleerd", current_user(request), ip=_client_ip(request),
                session_id=session_id, version=version, ok=result["ok"])
     return result
+
+
+# ====== Contextcontrole (whisperlivekit/contextcontrole.py) ======
+# Optioneel. Start vanzelf na elke geslaagde Ververs (na Stop en handmatig), op de achtergrond; de medewerker
+# hoeft nergens op te wachten en niets af te handelen. Eén werker per server; opname, live-transcriptie en
+# Ververs gaan altijd voor (de werker stelt dan geen nieuwe vragen). Beslissingen staan in de correctielaag.
+
+context_taalmodel = None  # taalmodel.Taalmodel | None: None = module uit (de applicatie werkt precies als zonder)
+_context_inst: Dict[str, Any] = {"max_parallel": 4, "pauzeren": True, "herbeoordeel_na_s": 120.0,
+                                 "opnieuw_na_s": [300.0, 900.0, 3600.0]}
+_context_configfout: Optional[str] = None
+_context_wachtrij: Optional[asyncio.Queue] = None
+_context_in_wachtrij: set = set()
+_context_lopend: Dict[str, str] = {}      # session_id -> run_id
+_context_stoppen: Dict[str, str] = {}     # session_id -> reden om de lopende run af te breken
+_context_herhaal: Dict[str, str] = {}     # session_id -> trigger: na de lopende run opnieuw
+_context_timers: Dict[str, asyncio.Task] = {}
+_context_pogingen: Dict[str, int] = {}
+_context_werker_taak: Optional[asyncio.Task] = None
+_CONTEXT_VERVERS_TRIGGERS = ("manual", "auto_after_stop")
+
+
+def _context_config(a: Any) -> Dict[str, Any]:
+    """Instellingen van deze klantomgeving: bestand (--context-config) + losse opties. Nooit uit de UI."""
+    cfg: Dict[str, Any] = {}
+    if getattr(a, "context_config", None):
+        cfg = json.loads(Path(a.context_config).read_text(encoding="utf-8"))
+    if getattr(a, "context_llm_url", None):
+        cfg.update(provider=cfg.get("provider") or "lokaal", endpoint=a.context_llm_url)
+    for opt, sleutel in (("context_llm_model", "model"), ("context_llm_profiel", "profiel"),
+                         ("context_llm_sleutel_env", "sleutel_env"), ("context_max_parallel", "max_parallel")):
+        if getattr(a, opt, None):
+            cfg[sleutel] = getattr(a, opt)
+    if getattr(a, "context_intern_netwerk", None):
+        cfg["intern_netwerk"] = [x.strip() for x in a.context_intern_netwerk.split(",") if x.strip()]
+    if getattr(a, "context_extern_toegestaan", False):
+        cfg["extern_toegestaan"] = True
+    if getattr(a, "context_niet_pauzeren", False):
+        cfg["pauzeren"] = False
+    if cfg.get("endpoint") and not cfg.get("profiel") and not cfg.get("model"):
+        cfg["profiel"] = "gemma-4-31b-nadenken"
+    return cfg
+
+
+def _context_configureer(a: Any) -> None:
+    global context_taalmodel, _context_configfout
+    try:
+        cfg = _context_config(a)
+        tm = taalmodel_pkg.bouw(cfg)
+    except Exception as e:  # noqa: BLE001 -- verkeerde instelling: module uit, de rest draait gewoon door
+        context_taalmodel, _context_configfout = None, f"{type(e).__name__}: {e}"
+        logger.warning(f"[CONTEXT] niet beschikbaar: {_context_configfout}")
+        return
+    if tm is None:
+        logger.info("[CONTEXT] geen taalmodel ingesteld: contextcontrole uit.")
+        return
+    profiel = tm.inst.instellingen
+    _context_inst["max_parallel"] = int(cfg.get("max_parallel") or profiel.get("max_parallel") or 4)
+    _context_inst["pauzeren"] = cfg.get("pauzeren", True) is not False
+    context_taalmodel = tm
+    logger.info(f"[CONTEXT] aan: {tm.herkomst()}")
+
+
+def _context_herstel() -> None:
+    """Na een herstart: open runs afsluiten (afgebroken: herstart) en die sessies opnieuw in de wachtrij."""
+    for p in Path("recordings").glob("session_*.context.jsonl"):
+        sid = p.name[len("session_"):-len(".context.jsonl")]
+        if not _SESSION_ID_RE.match(sid):
+            continue
+        open_ = contextcontrole.open_runs(sid)
+        for rid in open_:
+            contextcontrole.schrijf(sid, {"type": "run_afgebroken", "run_id": rid, "reden": "herstart"})
+        if open_:
+            _context_aanvragen(sid, "herstart")
+
+
+def _context_pauze() -> bool:
+    """Opname, live-transcriptie en Ververs gaan voor: dan geen nieuwe vragen aan het taalmodel."""
+    if not _context_inst.get("pauzeren", True):
+        return False
+    return (any(_active_ws_channels.values()) or bool(_detached_processors)
+            or any(lock.locked() for lock in list(_refresh_locks.values())))
+
+
+def _context_werker_starten() -> None:
+    global _context_wachtrij, _context_werker_taak
+    if _context_werker_taak is None or _context_werker_taak.done():
+        _context_wachtrij = asyncio.Queue()
+        for sid in list(_context_in_wachtrij):
+            _context_wachtrij.put_nowait((sid, "herstart"))
+        _context_werker_taak = asyncio.get_running_loop().create_task(_context_werker())
+
+
+def _context_aanvragen(session_id: str, trigger: str, vertraging: float = 0.0) -> None:
+    """Zet een sessie in de wachtrij (zonder dubbel werk). Moet in de event-loop aangeroepen worden."""
+    if context_taalmodel is None or _is_vastgesteld(session_id):
+        return
+    _context_werker_starten()
+    if vertraging > 0:
+        oud = _context_timers.pop(session_id, None)
+        if oud is not None:
+            oud.cancel()
+
+        async def _later():
+            await asyncio.sleep(vertraging)
+            _context_timers.pop(session_id, None)
+            _context_aanvragen(session_id, trigger)
+        _context_timers[session_id] = asyncio.get_running_loop().create_task(_later())
+        return
+    if session_id in _context_lopend:
+        _context_herhaal[session_id] = trigger
+        if trigger in _CONTEXT_VERVERS_TRIGGERS:
+            _context_stoppen[session_id] = "nieuwe_ververs"
+        return
+    if session_id in _context_in_wachtrij:
+        return
+    _context_in_wachtrij.add(session_id)
+    _context_wachtrij.put_nowait((session_id, trigger))
+
+
+def _context_onderbreek(session_id: str, reden: str) -> None:
+    """Lopende run afbreken; bij verwijderen ook uit de wachtrij en geen herhaling."""
+    if session_id in _context_lopend:
+        _context_stoppen[session_id] = reden
+    if reden == "verwijderd":
+        _context_in_wachtrij.discard(session_id)
+        _context_herhaal.pop(session_id, None)
+        _context_pogingen.pop(session_id, None)
+        t = _context_timers.pop(session_id, None)
+        if t is not None:
+            t.cancel()
+
+
+def _context_stopreden(session_id: str) -> Optional[str]:
+    if session_id in _context_stoppen:
+        return _context_stoppen[session_id]
+    if context_taalmodel is None:
+        return "uitgezet"
+    if _is_vastgesteld(session_id):
+        return "vastgesteld"
+    return None
+
+
+async def _context_werker() -> None:
+    while True:
+        session_id, trigger = await _context_wachtrij.get()
+        if session_id not in _context_in_wachtrij:
+            continue  # intussen verwijderd
+        _context_lopend[session_id] = "voorbereiden"  # vanaf nu 'bezig' (geen gat tussen wachtrij en run)
+        _context_in_wachtrij.discard(session_id)
+        try:
+            await _context_run(session_id, trigger)
+        except Exception as e:  # noqa: BLE001 -- de werker mag nooit stoppen
+            logger.exception(f"[CONTEXT] session={session_id} fout: {type(e).__name__}")
+        finally:
+            _context_lopend.pop(session_id, None)
+        if session_id in _context_herhaal:
+            _context_aanvragen(session_id, _context_herhaal.pop(session_id))
+
+
+async def _context_run(session_id: str, trigger: str) -> None:
+    tm = context_taalmodel
+    if tm is None or _is_vastgesteld(session_id):
+        return
+    # Ververs van deze sessie bezig: wachten tot het definitieve transcript er is
+    while (_refresh_locks.get(session_id) is not None and _refresh_locks[session_id].locked()):
+        await asyncio.sleep(1.0)
+    if _tolk_niet_definitief(session_id) or not session_files.session_files(session_id):
+        return  # geen (actueel) definitief transcript: de volgende Ververs vraagt opnieuw aan
+    loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+    if loaded is None:
+        return
+    merged, segments, _unmatched = loaded
+    talen = {ch: _resolve_channel_language(ch, session_id=session_id) for ch in merged["channels"]}
+    ververs_run_id = ((session_manager.get(session_id) or {}).get("refresh") or {}).get("run_id")
+    run_id = "c" + uuid.uuid4().hex[:11]
+    _context_stoppen.pop(session_id, None)
+    _context_lopend[session_id] = run_id
+    auth.audit("context_gestart", None, session_id=session_id, run_id=run_id, trigger=trigger,
+               **{k: v for k, v in tm.herkomst().items() if k in ("provider", "verwerkingswijze", "extern", "model")})
+    try:
+        eind = await asyncio.to_thread(
+            contextcontrole.voer_uit, session_id, segments, talen, tm, trigger, ververs_run_id,
+            merged["tijdlijn"].get("tijdlijn_sha256"), run_id, lambda: _context_stopreden(session_id),
+            _context_pauze, _context_inst["max_parallel"])
+    finally:
+        _context_stoppen.pop(session_id, None)
+    soort = {"run_klaar": "context_klaar", "run_mislukt": "context_mislukt"}.get(eind["type"], "context_afgebroken")
+    auth.audit(soort, None, session_id=session_id, run_id=run_id, reden=eind.get("reden"), fout=eind.get("fout"),
+               duur_s=eind.get("duur_s"), beoordeeld=eind.get("beoordeeld"), mislukt=eind.get("mislukt"),
+               hergebruikt=eind.get("hergebruikt"), voorstellen=eind.get("voorstellen"), getoond=eind.get("getoond"))
+    logger.info(f"[CONTEXT] session={session_id} {eind['type']} ({eind.get('duur_s')} s, "
+                f"{eind.get('beoordeeld')} beoordeeld, {eind.get('mislukt')} mislukt)")
+    if eind.get("reden") == "verwijderd":
+        _context_herhaal.pop(session_id, None)
+        return
+    if session_id in _context_herhaal:
+        return  # de werker zet hem opnieuw in de wachtrij
+    if eind["type"] == "run_mislukt":
+        n = _context_pogingen.get(session_id, 0)
+        wachten = _context_inst["opnieuw_na_s"]
+        if n < len(wachten):  # daarna pas weer bij de volgende Ververs
+            _context_pogingen[session_id] = n + 1
+            _context_aanvragen(session_id, "opnieuw_na_fout", vertraging=wachten[n])
+    else:
+        _context_pogingen.pop(session_id, None)
+
+
+@app.get("/sessions/{session_id}/context")
+async def context_stand(session_id: str):
+    """Voortgang van de contextcontrole (alleen lezen; starten gebeurt nooit vanuit de client)."""
+    if not _SESSION_ID_RE.match(session_id):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    st = await asyncio.to_thread(contextcontrole.stand, session_id)
+    st["aan"] = context_taalmodel is not None
+    if session_id in _context_lopend:
+        st["status"] = "bezig"
+        st["gepauzeerd"] = _context_pauze()
+    elif session_id in _context_in_wachtrij:
+        st["status"] = "wachtrij"
+    elif session_id in _context_timers and st.get("status") == "mislukt":
+        st["opnieuw_gepland"] = True
+    if not st["aan"] and st.get("status") in ("geen", None):
+        st["status"] = "uit"
+    return st
+
+
+@app.post("/sessions/{session_id}/context/{voorstel_id}/negeren")
+async def context_negeren(session_id: str, voorstel_id: str, request: Request):
+    """Negeren: sluit alleen het contextpunt. Geen akkoord op de tekst; een technisch aandachtspunt blijft open.
+    Ongedaan maken via /corrections/{event_id}/undo."""
+    if not _SESSION_ID_RE.match(session_id) or not re.fullmatch(r"cv_[0-9a-f]{12}", voorstel_id):
+        return JSONResponse({"error": "ongeldig verzoek"}, status_code=400)
+    user, err = _require_perm(request, "transcript.correct", "contextvoorstel", session_id)
+    if err:
+        return err
+    lock = _corr_locks.setdefault(session_id, asyncio.Lock())
+    async with lock:
+        if _is_vastgesteld(session_id):
+            return JSONResponse({"error": "deze sessie is vastgesteld; heropen eerst"}, status_code=409)
+        loaded = await asyncio.to_thread(_corrected_transcript, session_id)
+        if loaded is None:
+            return JSONResponse({"error": "transcript not found"}, status_code=404)
+        seg, v = contextcontrole.zoek_voorstel(loaded[1], voorstel_id)
+        if v is None or v["status"] != contextcontrole.OPEN:
+            return JSONResponse({"error": "dit voorstel is niet meer actueel"}, status_code=409)
+        event = corrections.append_event(session_id, {
+            "type": "contextvoorstel", "besluit": contextcontrole.BESLUIT_GENEGEERD, "voorstel_id": voorstel_id,
+            "context_run_id": v["run_id"], "user": user["username"], "roles": user.get("roles"),
+            "channel_id": seg.get("channel_id"), "segment_id": seg.get("id"), "start_ms": seg.get("start_ms"),
+            "end_ms": seg.get("end_ms"), "original_text": corrections.machine_text(seg)})
+    auth.audit("contextvoorstel_genegeerd", user, ip=_client_ip(request), session_id=session_id,
+               voorstel_id=voorstel_id, channel_id=seg.get("channel_id"), segment_id=seg.get("id"),
+               categorie=v.get("categorie"), event_id=event["event_id"])
+    return {"event": event}
 
 
 # ====== Vertaalvergelijking (intern: tolkcontrole, whisperlivekit/tolkcontrole.py) ======

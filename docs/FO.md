@@ -266,6 +266,37 @@ afleiding centraal in `whisperlivekit/segment_status.py`.
 - **Benchmarks** spreken van "automatisch geaccepteerd", nooit van "bevestigd": dat woord is
   voorbehouden aan een menselijke handeling.
 
+### 13.9 Contextcontrole (optioneel, sinds 2026-12-22)
+
+Een taalmodel leest het definitieve transcript per beurt met drie beurten ervoor en erna van dezelfde
+spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. Ontwerp:
+`docs/reviews/2026-12-22-voorstel-contextcontrole.md`; bouwverslag fase 1 en 2:
+`docs/reviews/2026-12-22-contextcontrole-fase1-2.md`.
+
+- **Ontlast, verplicht niets.** Start vanzelf na Stop en na handmatig Ververs, op de achtergrond. Niemand
+  hoeft te wachten, iets te beoordelen, te beluisteren of af te handelen; Vaststellen kan met open
+  contextpunten. Opname en live-transcriptie gaan voor.
+- **Geen extra scherm.** Een open contextvoorstel is een gewoon aandachtspunt (dezelfde amberlijn, dezelfde
+  teller, hetzelfde detailvenster). Is een regel zowel technisch als contextueel twijfelachtig, dan is het
+  één punt met beide uitleggen. Geen iconen of labels per regel, geen scores of percentages.
+- **Detailvenster:** "Mogelijke herkenningsfout" (of "Mogelijke fout in naam of plaats") met *Herkend* en
+  *Voorstel*, knoppen Overnemen, Negeren, Zelf corrigeren. **Kritieke passages** (ontkenning, persoon,
+  getal of datum, woordvorm, of een taal waarvan de woordlijsten nog niet door een moedertaalspreker zijn
+  gecontroleerd: Arabisch, Perzisch) heten "Controleer deze passage", tonen het alternatief als
+  *Mogelijk gezegd* en hebben géén knop Overnemen. Zelf corrigeren opent het correctieveld met de huidige
+  tekst. Technische herkomst (model, revisie, promptversie, run, contextbeurten) ingeklapt.
+- **Beslissingen** staan alleen in de correctielaag. Overnemen = een gewone correctie met verwijzing naar
+  het voorstel; Negeren sluit alleen het contextpunt en is geen akkoord (een technisch aandachtspunt blijft
+  open, geen ✓). Een voorstel vervalt zodra tekst, context, taal, indeling of een menselijke beslissing
+  verandert; de server weigert een vervallen voorstel.
+- **Elders:** open voorstellen komen nooit als tekst in verslag, vertaling, vertaalvergelijking of AI; een
+  open contextpunt geeft "[controleer de audio]" in het verslag. Een correctie na het maken van het verslag
+  maakt het verslag verouderd.
+- **Externe verwerking** staat standaard uit en kan alleen per klantomgeving worden toegestaan; nooit een
+  automatische terugval naar een externe provider.
+- **Voortgang:** alleen een stille regel in de vaststellingsbalk ("Contextcontrole loopt (x van y)",
+  "afgerond", "niet beschikbaar").
+
 ---
 
 ## 14. Slot

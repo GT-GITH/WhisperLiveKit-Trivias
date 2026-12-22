@@ -88,10 +88,12 @@ packages = [
     "whisperlivekit.whisper.normalizers",
     "whisperlivekit.web_trivias",
     "whisperlivekit.local_agreement",
-    "whisperlivekit.silero_vad_models"
+    "whisperlivekit.silero_vad_models",
+    "whisperlivekit.taalmodel"
 ]
 
 [tool.setuptools.package-data]
 "whisperlivekit.web_trivias" = ["*.html", "*.css", "*.js", "src/*.svg"]
 "whisperlivekit.whisper.assets" = ["*.tiktoken", "*.npz"]
 "whisperlivekit.silero_vad_models" = ["*.jit", "*.onnx"]
+"whisperlivekit.taalmodel" = ["*.json"]
