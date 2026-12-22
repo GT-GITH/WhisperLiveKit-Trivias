@@ -32,6 +32,12 @@ EISEN = {
     "geen_risicowoord": lambda x: not x["risico"],
     "een_woord_gelijkenis": lambda x: x["woorden"] == 1 and x["gel"] >= 0.5,
     "geen_ontkenning_persoon_getal": lambda x: not set(x["soort"] or []) & {"ontkenning", "persoon", "getal_datum"},
+    # Tussenweg (verkennend, 2026-12-22): woordvorm alleen als de uitgang gelijk blijft (verschil zit in de stam,
+    # dus klank/spelling en geen andere persoon, ontkenning of tijd); naam alleen als hij elders in hetzelfde
+    # gehoor al zo in de herkende tekst staat.
+    "tussenweg": lambda x: (x["categorie"] == "betekenis"
+                            or (x["categorie"] == "naam" and x["naam_elders"])
+                            or (x["categorie"] == "kritiek" and set(x["soort"]) == {"woordvorm"} and x["uitgang_gelijk"])),
 }
 REGELS = {
     "1 alles automatisch": [],
@@ -42,6 +48,9 @@ REGELS = {
     "6 alleen kritiek uitsluiten (geen zin-eis)": ["geen_kritiek"],
     "7 zin = omgeving, alleen ontkenning/persoon/getal uitgesloten (woordvorm en namen mogen)":
         ["zin_gelijk", "geen_ontkenning_persoon_getal"],
+    "8 tussenweg + zin = omgeving": ["zin_gelijk", "tussenweg"],
+    "9 tussenweg + zin = omgeving + geen risicowoord": ["zin_gelijk", "tussenweg", "geen_risicowoord"],
+    "10 tussenweg zonder zin-eis": ["tussenweg"],
 }
 WATERVAL = ["zin_gelijk", "geen_kritiek", "geen_naam", "geen_risicowoord", "een_woord_gelijkenis"]
 
@@ -59,6 +68,18 @@ def main():
     controle = [i for i in ref if i not in gehoor]
     ernstig = {i for i in gehoor if any(a["oordeel"] in ERNSTIG for a in basis[i])}
     beluisterd = {i for (i, _na) in gehoord}
+    per_gehoor = defaultdict(list)
+    for j, u in ref.items():
+        per_gehoor[u.get("set")].append((j, u["herkend"].lower()))
+
+    def naam_elders(i, v):
+        w = [z for z in (v or "").split() if z[:1].isupper()]
+        return bool(w) and all(any(z.lower().strip(".,?!'") in t for j, t in per_gehoor[ref[i].get("set")] if j != i)
+                               for z in w)
+
+    def uitgang_gelijk(a, b):
+        a, b = a.split(), (b or "").split()
+        return len(a) == len(b) and all(x == y or x.lower()[-3:] == y.lower()[-3:] for x, y in zip(a, b))
 
     def lees(i, antwoord):
         try:
@@ -79,7 +100,9 @@ def main():
                         "goed": s in ok or (bool(voor - n_) and not n_ - voor and s not in fout_nieuw),
                         "fout": s in fout_nieuw, "gel": gelijkenis(m["stuk"], v),
                         "woorden": max(len(m["stuk"].split()), len(v.split())),
-                        "risico": risicowoord(m["stuk"], v, u["taal"]), "audio": gehoord.get((i, na))})
+                        "risico": risicowoord(m["stuk"], v, u["taal"]), "audio": gehoord.get((i, na)),
+                        "uitgang_gelijk": uitgang_gelijk(m["stuk"], v),
+                        "naam_elders": naam_elders(i, v)})
         return uit
 
     def hersteld(i, ms):
