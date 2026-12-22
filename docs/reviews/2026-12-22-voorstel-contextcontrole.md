@@ -14,6 +14,12 @@ Basis, zonder herhaling van de modelvergelijking:
   de batch werd ≈ 1,9× trager. Akoestische toets: niet bruikbaar. Bij 8 van de 15 beluisterde Turkse
   twijfelgevallen sprak de computerstem het woord echt verkeerd uit, dus het script is niet altijd de audio.
 
+> **Status (bijgewerkt 2026-12-22, na akkoord).** Voorstel goedgekeurd, inclusief de drie keuzes, met
+> aanvullingen van de opdrachtgever. Die zijn hieronder verwerkt: provider-onafhankelijke opzet (§7, nieuw
+> §7a), beveiliging (§7b), indeling zonder gelijkenisdrempel (§1.2, gemeten in fase 0), kritieke passages
+> zonder ingevuld alternatief (§5), en scherpere begrippen in de criteria (§8). Besluiten in §11. Fase 0 is
+> uitgevoerd: `2026-12-22-contextcontrole-fase0.md`.
+
 Kernkeuze: **het taalmodel signaleert en stelt voor, het verandert nooit tekst.** Alleen een menselijke handeling in
 de bestaande correctielaag verandert de geldende tekst. De technische kwaliteitsbeoordeling blijft ongemoeid.
 
@@ -47,7 +53,7 @@ de bestaande correctielaag verandert de geldende tekst. De technische kwaliteits
 | Onderdeel | Nieuw / bestaand | Wat |
 |---|---|---|
 | `whisperlivekit/contextcontrole.py` | nieuw | beurten bouwen (zelfde kanaal), vraag maken (gemeten prompt, ongewijzigd), antwoord lezen, voorstel aan segment koppelen, categorie bepalen, opslag, actualiteitstoets. Puur Python, los te testen (net als `tolkcontrole.py`). |
-| `ContextLLM` | uit `TolkLLM` gehaald | één aansluiting voor OpenAI-compatibele on-prem endpoints (vLLM, Ollama, het model van de klant), met instelbare sampling en nadenken. Cloud wordt voor deze module niet aangeboden. |
+| `whisperlivekit/taalmodel/` | nieuw (generiek) | één interface `Taalmodel.vraag(opdracht) -> Antwoord` met verwisselbare provideradapters (§7a). MVP: alleen de lokale adapter (OpenAI-compatibel: vLLM, Ollama, intern klantplatform). Externe adapters (Anthropic, OpenAI) passen erin, maar worden in de MVP niet gebouwd. Later ook voor de vertaalvergelijking (nu `TolkLLM`). |
 | Werker + wachtrij | nieuw, in `TriviasServer.py` | één asynchrone werker per server; gestart na elke geslaagde Ververs (trigger `manual` en `auto_after_stop`). |
 | `corrections.py` | uitgebreid | overnemen/zelf corrigeren = gewone correctie met verwijzing naar het voorstel; negeren = nieuwe gebeurtenis `contextvoorstel` (verandert tekst noch beoordeling). |
 | `segment_status.py` | uitgebreid | extra afgeleid veld `context`; `aandachtspunt` ook bij een open voorstel; technische `kwaliteit` ongewijzigd. |
@@ -84,17 +90,27 @@ rest werkt gewoon door.
 ### 1.2 Categorie en toelichting: deterministisch, niet door het model
 
 De categorie wordt na het antwoord **door code** bepaald uit het verschil tussen herkend stuk en voorstel.
-Dat is herhaalbaar, toetsbaar en kost geen prompt-wijziging.
+Dat is herhaalbaar, toetsbaar en kost geen prompt-wijziging. **Gelijkenis is géén reden om te verbergen.**
+Dat is besloten door de opdrachtgever en bevestigd in fase 0: de oorspronkelijke drempel van 0,8 zou per
+ronde 16–18 inhoudelijk relevante voorstellen wegfilteren. Prototype: `tests/e2e/context_classificatie.py`.
 
 | Categorie (intern) | Regel (eerste regel die past) | Getoond als | Standaardtekst |
 |---|---|---|---|
-| `kritiek` | verschil raakt een ontkenning (nl/tr/ar/fa woordenlijst, bv. niet/geen/wel, değil/yok/-me/-ma), ja/nee, een getal, datum of tijd, een persoonlijk voornaamwoord of persoonsaanduiding | **Controleer deze passage** (+ soort: ontkenning, ja/nee, getal, datum, persoon) | "Hier staat mogelijk iets anders dan er is gezegd. Luister de opname terug voordat u iets wijzigt." |
-| `naam` | verschil raakt een woord met hoofdletter, een plaats of een begrip uit de domeinlijst | **Mogelijke fout in naam of plaats** | "De gesprekscontext geeft aanleiding deze naam of plaats te controleren." |
-| `betekenis` | gelijkenis < 0,8 (tekenniveau, zoals in de meting) | **Mogelijke herkenningsfout** | "De gesprekscontext geeft aanleiding om dit woord te controleren." |
-| `spelling` | gelijkenis ≥ 0,8 en geen van bovenstaande | — **niet getoond** (wel bewaard) | — |
+| `notatie` | na normalisatie (hoofdletters, leestekens, spaties, schrijfwijze van getallen) verandert er niets | — **niet getoond** (wel bewaard) | — |
+| `kritiek` | een gewijzigd woord: bevat een cijfer; staat op een korte lijst ontkenning/ja-nee, voornaamwoord of datum/tijd (nl, tr; in het Turks ook met uitgang: yok-tu, var-dı); of is **een woordvorm van hetzelfde woord** (zelfde stam ≥ 3 tekens, alleen de uitgang anders, ≤ 5 tekens: korktum/korktun, sorum/sorun, gitmedim/gitmedin, geldim/geldin, anlamadım/anladım) | **Controleer deze passage** (+ soort) | "Hier staat mogelijk iets anders dan er is gezegd. Luister de opname terug voordat u iets wijzigt." |
+| `naam` | een gewijzigd woord staat met hoofdletter (niet als eerste woord) of is een afkorting | **Mogelijke fout in naam of plaats** | "De gesprekscontext geeft aanleiding deze naam of plaats te controleren." |
+| `betekenis` | al het overige | **Mogelijke herkenningsfout** | "De gesprekscontext geeft aanleiding om dit woord te controleren." |
 
-- Spelling/grammatica-voorstellen worden niet getoond. Dat voorkomt controlelast zonder meerwaarde: ze waren in
-  de meting juist, maar veranderen de betekenis niet. Ze blijven in het bestand voor latere analyse.
+- De woordvormregel is één taalonafhankelijke regel voor persoonsuitgangen, ontkenning als uitgang,
+  bezitsvormen en vervoegingen. Er komt geen verzameling uitzonderingen per taal. De lijsten zijn kort
+  (ongeveer 20 woorden per taal).
+  Talen zonder lijst (ar, fa) vallen terug op de woordvormregel, cijfers en hoofdletters.
+- Fase 0: alle onterechte voorstellen die een ontkenning, persoon of getal raakten, zijn als kritiek ingedeeld,
+  in alle rondes van Claude en Gemma.
+  Prijs van deze voorzichtigheid: ook enkele zuivere spellingsherstellingen ("vliegvot" → "vliegveld") worden
+  kritiek, dus handwerk.
+- Alleen `notatie` wordt verborgen. Kleinere maar juiste herstellingen worden dus wel getoond: ongeveer 12 per
+  236 uitingen. Zie fase 0 §4.
 - `voorstel: null` (het model ziet dat iets niet klopt, maar weet niet wat) wordt een signalering zonder voorstel.
 - De **zekerheid** die het model zelf opgeeft wordt bewaard, nooit getoond en nergens voor gebruikt.
   Ze is niet gekalibreerd.
@@ -154,7 +170,7 @@ van. Antwoord, vraag-hash en instellingen zijn genoeg om de vraag opnieuw te ste
 **Run einde**
 ```json
 {"type": "run_klaar", "run_id": "c7f3a1e2b9d0", "ts": "2026-12-22T20:21:40Z", "duur_s": 2498.0,
- "beoordeeld": 142, "mislukt": 0, "voorstellen": 11, "getoond": 8, "onderdrukt": {"spelling": 3}, "niet_te_plaatsen": 0}
+ "beoordeeld": 142, "mislukt": 0, "voorstellen": 11, "getoond": 8, "onderdrukt": {"notatie": 3}, "niet_te_plaatsen": 0}
 {"type": "run_afgebroken", "run_id": "c7f3a1e2b9d0", "ts": "…", "reden": "nieuwe_ververs"}
 {"type": "run_mislukt",   "run_id": "c7f3a1e2b9d0", "ts": "…", "fout": "taalmodel niet bereikbaar"}
 ```
@@ -278,8 +294,9 @@ amberlijn en het detailvenster onder de regel. Een segment met zowel een technis
 ┃  [▶ Afspelen]  [Zelf corrigeren]  [Negeren]                                ✕
 ```
 - Bij kritiek staat er "Mogelijk gezegd", niet "Voorstel", en is er geen knop met één klik. "Zelf corrigeren" opent
-  de bestaande correctie met het alternatief al ingevuld. Zo wordt een plausibel alternatief nooit als feit
-  gebracht (keuze 2 hieronder).
+  de bestaande correctie met **de oorspronkelijke tekst** in het veld; het alternatief wordt niet vooraf ingevuld
+  (besluit opdrachtgever). Zo wordt een plausibel alternatief nooit als feit gebracht. Afspelen staat als eerste
+  knop en is de standaardfocus.
 - **Signalering zonder voorstel**: alleen de kop, de uitleg en Afspelen / Zelf corrigeren / Negeren.
 - **Technische details** (ingeklapt): contextcontrole run, model + versie, promptversie, de gebruikte
   contextbeurten met tijd (klikbaar naar die regel), en of het voorstel vervallen is en waarom.
@@ -307,8 +324,9 @@ amberlijn en het detailvenster onder de regel. Een segment met zowel een technis
 
 ## 7. Modelintegratie en indicatieve hardware
 
-- **Aansluiting:** elk OpenAI-compatibel endpoint (`/v1/chat/completions`): vLLM of Ollama on-prem, of het model
-  van de klant (bv. ChatIND). Instellingen per model in een klein profielbestand (git-getrackt), zoals
+- **Aansluiting:** via de provideradapters van §7a. MVP: alleen de lokale adapter voor OpenAI-compatibele
+  endpoints (`/v1/chat/completions`): vLLM of Ollama on-prem, of het interne platform van de klant (bv.
+  ChatIND). Instellingen per model in een klein profielbestand (git-getrackt), zoals
   `batch_model_registry.json`:
   ```json
   {"google/gemma-4-31B-it-qat-w4a16-ct": {"revisie": "52f3f65b", "nadenken": {"chat_template_kwargs": {"enable_thinking": true}},
@@ -330,6 +348,66 @@ amberlijn en het detailvenster onder de regel. Een segment met zowel een technis
 | B. App op L4 (24 GB) + aparte kaart ≥ 32 GB voor het model | gescheiden | als A, zonder concurrentie | sluit aan op "v1 = lichte hardware": de basis blijft licht, de module is een aparte kaart |
 | C. Model van de klant | n.v.t. | afhankelijk van klant | alleen na eigen meting op dezelfde vragen |
 
+Besluit: fase 3 draait op opstelling A (één L40S voor app en model samen).
+
+### 7a. Model- en provideronafhankelijke opzet
+
+```
+ contextcontrole.py (functioneel)          taalmodel/ (generiek)                         adapters
+ ─────────────────────────────────          ──────────────────────────────────            ─────────────────────────
+ beurt + context ──► Opdracht ─────────────► Taalmodel.vraag(opdracht) ──► kies adapter ──► lokaal (OpenAI-compatibel)  MVP
+   {systeem, bericht, schema,                │  - poort: toegestaan?     │                ├─ intern klantplatform       MVP (zelfde adapter)
+    max_antwoord, nadenken}                  │  - herkomst vastleggen    │                ├─ anthropic                   later
+                                             │  - fouten normaliseren    │                ├─ openai (extern)             later
+ Antwoord {tekst, model_antwoordde,  ◄───────┘                           │                └─ eigen protocol (nieuw)      later
+           verbruik, afgekapt, duur_s}                                                       elk: aanroep + antwoord
+        │                                                                                    omzetten, verder niets
+        ▼
+ lees + valideer (JSON-schema) ──► intern gegevensmodel (§2)  ──► UI / correctielaag (provider-onafhankelijk)
+```
+
+- **Scheiding**: `contextcontrole.py` bouwt de *functionele* opdracht en kent geen provider.
+  - Een adapter zet die opdracht om naar het eigen protocol (chat completions, messages-API, een eigen REST-API
+    van de klant) en zet het antwoord terug naar `Antwoord`.
+  - Lezen en valideren van de uitvoer gebeurt daarna centraal, voor elke provider gelijk.
+- **Configuratie per klantomgeving**, in een serverbestand (niet in de UI, niet per gebruiker):
+  ```json
+  {"contextcontrole": {"aan": true, "provider": "lokaal",
+    "lokaal": {"endpoint": "http://127.0.0.1:8001/v1", "model": "google/gemma-4-31B-it-qat-w4a16-ct",
+               "profiel": "gemma-4-31b-nadenken", "sleutel_env": null},
+    "extern_toegestaan": false}}
+  ```
+  - `extern_toegestaan` staat standaard op `false`. Alleen de beheerder van de omgeving kan het aanzetten.
+  - Een externe provider weigert te starten zolang dat `false` is, ook als hij is ingevuld.
+- **Modelverschillen** staan in het profiel en niet in de code:
+  - contextlengte (de vraag wordt vooraf geteld; past hij niet, dan mislukt die beurt met een reden);
+  - structured output (JSON-schema meegeven als de provider dat kan, anders via de opdracht, en altijd achteraf
+    valideren);
+  - nadenken aan/uit en hoe het denkdeel eraf gaat;
+  - parallelliteit en tijdslimiet.
+- **Hergebruik van een antwoord** alleen bij precies dezelfde vraag-hash én dezelfde adapter, hetzelfde model en
+  dezelfde revisie, hetzelfde profiel en dezelfde promptversie (`vraag_sleutel` = sha256 van dit alles). Een ander
+  model geeft dus nooit een oud antwoord terug.
+- **Herkomst per run** (§2): provider, adapter, of de verwerking extern was, endpoint-soort (lokaal/intern/extern,
+  geen URL met geheimen), model en revisie, profiel met instellingen, promptversie en module-versie.
+- **Nieuw model of nieuwe provider** = nieuw profiel of nieuwe adapter + een meting volgens §8. De UI, het
+  gegevensmodel en de correctielaag veranderen niet.
+
+### 7b. Beveiliging en gegevensbescherming
+
+| Eis | Uitwerking |
+|---|---|
+| Extern standaard uit | `extern_toegestaan: false` als standaard; externe adapters zijn in de MVP niet gebouwd. |
+| Alleen de omgeving beslist | instelling in het serverbestand of de CLI; geen API, geen UI-knop, geen per-gebruiker-instelling. De gekozen provider en of die extern is, staan bij elke run vast en zijn in het auditlog te zien. |
+| Geen stille terugval | is de ingestelde provider onbereikbaar, dan mislukt de run. Er is geen keten van providers en geen automatische overstap. |
+| Geen ongeautoriseerde uitgaande stromen | de lokale adapter accepteert alleen een endpoint op `127.0.0.1`, `localhost` of een adres in een expliciete lijst van interne netwerken (`intern_netwerk`); al het andere geldt als extern en valt onder `extern_toegestaan`. |
+| Alleen het nodige | per vraag: de te beoordelen beurt en 6 contextbeurten (effectieve tekst), rol en taal. Geen audio, geen `text_batch` (verworpen ruwe tekst), geen sessie-id, naam van de medewerker, zaaknummer of tijdstempels. |
+| Pseudonimisering later | de opdracht wordt op één plek gebouwd (`Opdracht`); daar kan later een pseudonimiseringsstap tussen, vóór de adapter. Het voorstel wordt dan terugvertaald voordat het gekoppeld wordt. |
+| Geheimen | API-sleutels alleen via omgevingsvariabele of geheimbestand buiten de repo (`sleutel_env`); nooit in `context.jsonl`, meta, manifest of logboek; `server_logging` logt geen opdrachten (gesproken tekst → `spoken()`). |
+| Herleidbaar | zie herkomst in §2 en §7a; het manifest neemt dit over bij Vaststellen. |
+| Transcript is data | de opdracht zet de transcripttekst tussen duidelijke scheidingen en zegt dat het te beoordelen tekst is, geen instructie. Het antwoord mag alleen het JSON-schema bevatten; alles daarbuiten wordt genegeerd. Dit is een kleine wijziging van de gemeten opdracht (nieuwe `prompt_versie`); fase 3 meet met precies deze versie. |
+| Uitvoer valideren | JSON-schema; `stuk` moet letterlijk en eenduidig in de beurt staan; `voorstel` is tekst of null, ≤ 3× de lengte van het stuk, zonder regeleinden of opmaak; maximaal 5 meldingen per beurt. Wat niet voldoet: de beurt telt als mislukt, met reden. |
+
 Een L4 alleen is te klein voor app + Gemma 31B samen (gemeten). Zonder nadenken (≈ 1,6 min per gehoorUUR) is het
 herstel te laag (19 van 41); dat wordt niet voorgesteld.
 
@@ -345,16 +423,32 @@ afwijkingen) en de controleset (40), **door de echte applicatie** (Stop → auto
 | # | Criterium | Eis (voorstel) | Gemma 31B nadenken in de eerdere meting (ter oriëntatie, niet de toets) |
 |---|---|---|---|
 | 1 | Ernstige (betekenis/kritiek) afwijkingen **in beeld** (getoond voorstel of signalering) | ≥ 33/41, en TR ≥ 23/29 | 33–39 in beeld |
-| 2 | **Resterend na menselijke beoordeling** (uitgaande van een medewerker die bij elk getoond punt luistert en zo nodig zelf corrigeert) = 41 − in beeld | ≤ 8/41 | 2–8 |
+| 2 | **Theoretisch gemist** = 41 − gesignaleerd (bovengrens bij perfecte afhandeling, geen gerealiseerde winst); het werkelijke resterende aantal wordt in fase 4 gemeten | ≤ 8/41 | 2–8 |
 | 3 | Getoonde voorstellen **inhoudelijk juist** (betekenis + naam + kritiek) | ≥ 75 % | 79 % (slechtste) |
 | 4 | Onterechte voorstellen op **juiste gehoortekst** (zou bij overnemen een nieuwe betekenisfout geven) | ≤ 2 per 236 uitingen | 1–2 |
 | 5 | Onterecht getoond op de **controleset** (onverwacht/tegenstrijdig maar juist) | ≤ 5/40 | 1–3 |
 | 6 | Elk onterecht voorstel dat een ontkenning, ja/nee, getal, datum of persoon raakt, staat als **kritiek** (geen één-klik-overname) | 100 % | nieuw (classificatie) |
-| 7 | **Controlelast**: getoonde punten per 100 uitingen; + gemeten minuten per gehoorUUR bij een echte beoordeling (fase 4) | ≤ 20 per 100; minuten rapporteren | 17 per 100 |
+| 7 | **Controlelast**: getoonde punten per 100 uitingen, en hoeveel daarvan bovenop de technische aandachtspunten; + gemeten minuten per gehoorUUR bij een echte beoordeling (fase 4) | ≤ 20 per 100 *(fase 0: 22–25 met de nieuwe indeling, zie rapport)*; minuten rapporteren | 17 per 100 (oude telling) |
 | 8 | Zelfde "in beeld" per uiting over 3 rondes | ≥ 90 % | 97 % (nakijken) |
 | 9 | Mislukte vragen | ≤ 1 % | 0–0,4 % |
 | 10 | **Geen invloed op de rest**: herkende tekst bit-gelijk; live-achterstand en batch-duur tijdens de run gerapporteerd; geen OOM | bit-gelijk, 0 OOM | tekst bit-gelijk gemeten |
 | 11 | Verwerkingstijd en GPU-geheugen per gehoorUUR | rapporteren, geen uitsluiting | ≈ 21 min |
+
+**Begrippen, strikt gescheiden (besluit opdrachtgever):**
+
+| Begrip | Betekenis | Wanneer te meten |
+|---|---|---|
+| Gesignaleerd | ernstige afwijking met ten minste één getoond punt in die uiting | fase 0, 3 |
+| Correct voorstel | getoond voorstel dat de betekenis naar het script herstelt | fase 0, 3 |
+| Potentieel herstelbaar | na overnemen van de getoonde voorstellen klopt de betekenis (apart: met één klik / handwerk bij kritiek) | fase 0, 3 |
+| Daadwerkelijk hersteld | door de medewerker hersteld na beoordeling | **alleen fase 4** |
+| Nieuwe betekenisfout | ontstaat als een onjuist voorstel wordt overgenomen | fase 0, 3 (als alles wordt overgenomen); fase 4 (werkelijk) |
+| Resterend na beoordeling | wat na de beoordeling door de medewerker overblijft | **alleen fase 4** |
+| Theoretisch gemist | ernstig − gesignaleerd: alleen bij perfecte afhandeling van elke signalering; **geen gerealiseerde winst** | fase 0, 3 |
+
+Criterium 2 hierboven is daarom een bovengrens. Of de winst echt gehaald wordt, blijkt pas in fase 4. De
+uiteindelijke waarde = verbetering van de transcriptkwaliteit in verhouding tot de extra controlelast,
+**bovenop** de bestaande technische aandachtspunten.
 
 Rapportage per taal (NL/TR) en per kanaal (medewerker, tolk-NL, tolk-TR, aanvrager), en apart **ten opzichte van het
 script** én ten opzichte van **wat de audio zegt**. Voor de audio geldt het oordeel van de gebruiker over de 15
@@ -397,13 +491,19 @@ Elke fase start pas na jouw akkoord op de vorige uitkomst. Fase 0 kan direct na 
 | — | Akoestische toets (gemeten: niet bruikbaar op deze opnames; pas weer met echte opnames) |
 | — | Live/tijdens Pauze tonen (nu alleen na Ververs; Ververs tijdens Pauze telt wel) |
 
-## 11. Keuzes voor jou
+## 11. Besluiten (2026-12-22)
 
-1. **Hardware voor de meting in fase 3**: opstelling A (één L40S, app + model; voorgesteld) of B (aparte kaart).
-2. **Kritieke passages**: zoals geschetst ("Mogelijk gezegd", alleen Zelf corrigeren met ingevuld alternatief), of
-   ook daar een knop "Voorstel overnemen".
-3. **Verslag**: een open contextpunt geeft "[controleer de audio]" in het verslag, net als een technisch
-   aandachtspunt (voorgesteld), of alleen technische punten markeren.
+| Onderdeel | Besluit |
+|---|---|
+| Hardware fase 3 | één L40S voor applicatie en contextmodel samen |
+| Eerste lokale referentiemodel | Gemma 4 31B met nadenken |
+| Kritieke passages | geen directe overnameknop |
+| Correctieveld bij kritieke passages | oorspronkelijke tekst blijft staan; alternatief niet ingevuld |
+| Open contextpunten in verslag | [controleer de audio] |
+| Externe AI-providers | architecturaal ondersteunen, standaard uit |
+| Daadwerkelijke externe providerintegratie | buiten de MVP |
+| Automatische inhoudelijke correcties | niet toegestaan |
+| Classificatie | gelijkenis niet als zelfstandig criterium om te verbergen; alleen notatie verborgen |
 
 ## 12. Aannames en beperkingen
 
@@ -413,6 +513,6 @@ Elke fase start pas na jouw akkoord op de vorige uitkomst. Fase 0 kan direct na 
 - Gemma met nadenken is per uiting minder herhaalbaar (80 % gelijk hersteld over 3 rondes). Een tweede Ververs kan
   dus andere voorstellen geven; daarom verouderen voorstellen per run en bewaren we niets als "waarheid".
 - Rekentijd naast de app en met pauzes tijdens opname is niet gemeten; de ramingen in §7 zijn aannames.
-- De categorie-regels (§1.2) gebruiken woordenlijsten per taal; voor ar/fa moeten die nog gemaakt en getoetst
-  worden. Tot dan staat elk voorstel in die talen dat niet als spelling geldt, als **kritiek**. Dat is de
-  voorzichtige kant.
+- De categorie-regels (§1.2) gebruiken korte woordenlijsten per taal; voor ar/fa moeten die nog gemaakt en
+  getoetst worden (fase 1). Zonder lijst vangen de woordvorm- en cijferregel veel, maar een losse ontkenning
+  niet. Ar/fa doen daarom pas in fase 3 mee als de lijsten er zijn.
