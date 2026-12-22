@@ -74,6 +74,15 @@ answers) comes before suppressing leak. Quality measurements and the virtual hea
 assume this setup; AMI headset/lapel measurements test the algorithm only, not the production setup. See
 `docs/architecture/ADR-002-productieopstelling-microfoon-per-deelnemer.md`.
 
+**Quality criterion (ADR-003):** the primary criterion for every quality decision is the *net* improvement of the
+transcript against what was actually spoken in the audio — not against a test script. Weigh together: existing
+errors repaired, existing serious errors remaining, new errors introduced, their substantive severity and
+consequences, and the human review workload. A new error does not by definition weigh more than an existing error
+we could have repaired (one severity scale for both); a single new error never vetoes a whole strategy — a
+recurring pattern excludes that sub-category. The employee always listens back to critical passages, so those stay
+attention points even when auto-corrected. ADR-001 still holds in full (provenance, human decision wins, original
+recognition reconstructable). See `docs/architecture/ADR-003-netto-kwaliteitsverbetering.md`.
+
 Known gaps in the current implementation (and when they are due to be closed)
 are tabled at the end of the ADR — consult it before assuming a provenance
 field exists.

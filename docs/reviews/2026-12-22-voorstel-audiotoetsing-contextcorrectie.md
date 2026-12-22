@@ -140,8 +140,9 @@ per taal en per kanaal:
 - nieuw ingevoerde fouten (klasse 5), naar ernst;
 - menselijke controlelast: aandachtspunten per gehoorUUR, en hoeveel daarvan iets opleverden.
 
-Acceptatie voor automatisch: blijft zoals in het eerdere voorstel (§9), maar nu tegen gesproken. Elke nieuwe
-kritieke fout van klasse 5 blokkeert de betrokken categorie.
+Acceptatie voor automatisch: volgens ADR-003. Netto verbetering tegenover gesproken, bestaande fouten (klasse 3 die
+blijft) en nieuwe fouten (klasse 5) op één ernstschaal, met de controlelast ernaast. Een terugkerend patroon van
+klasse 5 sluit een deelcategorie uit; een losse fout is geen veto.
 
 **Hoe we aan "gesproken" komen, praktisch.** Luisteren alleen waar iets verschilt: script ≠ herkend, of er is een
 voorstel. De rest geldt als klasse 1, met een kleine steekproef ter controle. Met het bestaande luisterblad

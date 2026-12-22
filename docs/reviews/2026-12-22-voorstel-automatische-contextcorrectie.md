@@ -55,7 +55,7 @@ Wat daar inhoudelijk achter zit:
 - **Alleen de categorie is niet genoeg.** Binnen *betekenis* veranderde Gemma in alle drie de rondes een correct
   herkende maar onwaarschijnlijke uitspraak in een waarschijnlijke ("in een circus gewerkt, voor olifanten
   gezorgd" → "bij een bedrijf gewerkt, met zaken bezig"). Dat is het aannemelijker maken van een
-  onwaarschijnlijke uitspraak. Volgens de opdracht is dat blokkerend.
+  onwaarschijnlijke uitspraak. Dat is het soort patroon dat volgens ADR-003 een deelcategorie uitsluit.
 - **De overeenstemming tussen "zin" en "omgeving" haalt dat eruit.** Met die eis werd in de controleset niets meer
   gewijzigd. Dit is de "47 van 47" uit het contextexperiment, maar bij Gemma minder schoon dan bij Claude: van
   de 31 overeenstemmende *betekenis*-voorstellen over drie rondes waren er 26 juist en 5 zonder herstel. Een
@@ -212,7 +212,7 @@ ASR, volledig automatisch en selectief (regel A).
 | Hoeveel inhoudelijk juist | tegen het script **én** tegen de audio (zie onder) |
 | Ernstige fouten echt hersteld | per uiting, zoals nu |
 | Correcte uitspraken ten onrechte aangepast | controleset + niet-ernstige uitingen met een automatische wijziging |
-| Nieuwe betekenisfouten | zoals nu; elke nieuwe kritieke fout blokkeert de betrokken categorie |
+| Nieuwe betekenisfouten | naar ernst, op dezelfde schaal als bestaande fouten (ADR-003) |
 | Aandachtspunten over | per uur gehoor |
 | Bespaarde handelingen | aantal A × 1 handeling (Overnemen), apart van het aantal nog te beoordelen punten |
 | Rekentijd | omgeving + zin per gehoorUUR; de zin-vraag is nieuw en moet gemeten worden |
@@ -222,14 +222,13 @@ ASR, volledig automatisch en selectief (regel A).
 ongeveer 5–10 automatische toepassingen per gehoor is dat een beperkte klus. Wat de audio tegenspreekt, telt als
 fout.
 
-**Strengere acceptatiecriteria voor A** (voorstel, ter goedkeuring):
-1. **0** nieuwe kritieke betekenisfouten. Eén keer is blokkerend voor de betrokken combinatie van categorie en taal.
-2. **0** wijzigingen in de controleset (onverwachte en tegenstrijdige uitspraken).
-3. Hooguit 1 op 20 automatische toepassingen zonder herstel, en **geen** die de audio tegenspreekt.
-4. Genoeg toepassingen om iets te zeggen: per taal ten minste ongeveer 60 automatische toepassingen beluisterd.
+**Acceptatie voor A** — *vervangen door ADR-003 (22-12-2026)*: netto verbetering tegenover de audio, bestaande en
+nieuwe fouten op één ernstschaal, met de controlelast ernaast; een terugkerend foutpatroon sluit een
+deelcategorie uit, een losse fout is geen veto. Daarnaast blijven gelden:
+1. Genoeg toepassingen om iets te zeggen: per taal ten minste ongeveer 60 automatische toepassingen beluisterd.
    Met de huidige opbrengst (≈5–7 per 0,4 uur) betekent dat zo'n 4 uur gehoor per taal. Dat is een
    afweging die bij jou ligt (§11).
-5. Rekentijd met de zin-vraag binnen de bestaande eis (≤10 min per gehoorUUR), of je accepteert expliciet meer.
+2. Rekentijd met de zin-vraag binnen de bestaande eis (≤10 min per gehoorUUR), of je accepteert expliciet meer.
 
 ## 10. Implementatieplan (na goedkeuring)
 
