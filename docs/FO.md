@@ -217,11 +217,48 @@ Batch wordt als "verdacht" beschouwd (→ `text_final` blijft live) als:
   "end_ms": 4740,
   "text_batch": "...",
   "text_final": "...",
-  "batch_job_id": "..."
+  "batch_job_id": "...",
+  "verwerking": {"stap": "batch", "herkomst_tekst": "batch", "batch_job": "..."},
+  "kwaliteit": {"regels_versie": "kwaliteit-1", "oordeel": "aandacht", "reden": "onzekere_herkenning", "...": "..."}
 }
 ```
 
 UI gedrag: vervang tekst in bestaand UI-blok (zelfde event_id), geen nieuwe blokken, geen scroll jump.
+`text_batch` is sinds 2026-12-22 de werkelijke batchuitvoer (ook afgekeurd); de UI toont alleen
+`text_final` (zie §13.8).
+
+### 13.8 Verwerking, technische kwaliteit en menselijke beoordeling (sinds 2026-12-22)
+
+Drie gescheiden dingen; ontwerp in `docs/reviews/2026-12-22-voorstel-scheiding-verwerking-kwaliteit-beoordeling.md`,
+afleiding centraal in `whisperlivekit/segment_status.py`.
+
+- **Verwerking** (stap en herkomst van de tekst) en **technische kwaliteit** (automatisch oordeel,
+  redencode, versie van de regels) staan op het segment. Een ontbrekend oordeel is *onbekend*, nooit
+  "in orde".
+- **Menselijke beoordeling** (Tekst klopt / Corrigeren / Geen spraak) staat alleen in de
+  correctielaag en overleeft Ververs. Een menselijke handeling overschrijft nooit de technische
+  bevinding.
+- **Live:** alleen voorlopig/afgerond is zichtbaar; geen vinkjes, geen kwaliteitsindicatoren.
+- **Na het gehoor (definitief transcript):** gewone tekst. Open aandachtspunten krijgen een dunne,
+  gedempte amberlijn in de marge; één teller met vorige/volgende. Geen achtergrondkleuren, geen
+  niveaus, geen scores of percentages. Een klein grijs ✓ verschijnt **alleen** na een menselijke
+  handeling (akkoord of correctie); openen of beluisteren geeft geen ✓.
+- **Detailvenster** (onder de regel): Afspelen (alleen deze spreker), Tekst klopt, Corrigeren, Geen
+  spraak, Vertalen, en ingeklapt Technische details. Uitleg is functioneel ("Mogelijk onduidelijke
+  spraak. Controleer de opname."). Via de teller geopend: na afhandelen door naar het volgende punt;
+  handmatig geopend: op de regel blijven.
+- **Iconen** vertalen/corrigeren verschijnen bij aanwijzen of toetsenbordfocus op een vaste plek
+  rechts. Vertalen kan bij elke daarvoor in aanmerking komende definitieve regel, los van het
+  kwaliteitsoordeel (kanaalrestrictie blijft).
+- **Verslag:** "[controleer de audio]" alleen bij een open aandachtspunt; "[gecorrigeerd]" bij een
+  correctie; een akkoord geeft geen markering (wel in de correctiebijlage). Het voorblad noemt apart
+  hoeveel passages zijn beluisterd: **vaststellen betekent niet dat elke passage is beluisterd**.
+- **AI** (vertaalvergelijking en latere modules) krijgt per segment de effectieve tekst plus een van
+  vijf kenmerken (ongemarkeerd, technisch onzeker, onbekend, menselijk bevestigd, menselijk
+  gecorrigeerd). Onzekere tekst is herkenbaar en wordt nooit weggelaten of gladgestreken; een
+  signalering die op onzekere tekst steunt, zegt dat zelf. Nooit ruwe of afgekeurde tekst.
+- **Benchmarks** spreken van "automatisch geaccepteerd", nooit van "bevestigd": dat woord is
+  voorbehouden aan een menselijke handeling.
 
 ---
 

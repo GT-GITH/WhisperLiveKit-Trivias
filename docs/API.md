@@ -51,6 +51,40 @@ Three times are kept apart: **kanaaltijd** (ms in one channel's WAV; the key to 
 - **Vertaalvergelijking.** Turns are ordered on sessietijd; when the order of two turns of different channels is not certain (their uncertainties overlap) the turn gets `volgorde_onzeker` and an "alsnog vertaald" link is only made if the later turn is certainly later (else `alsnog_onzeker`). Segments with unknown time are left out and counted (`weggelaten_tijd_onbekend`). The run records `tijdlijn_sha256` and `volgorde_sha256`; a changed order with unchanged text makes the comparison `verouderd: "tijdlijn"`.
 - **Vaststellen.** The manifest gets `tijdlijn: {overzicht, berekening (full timeline incl. versie + tijdlijn_sha256), logboek: {bytes, sha256} of the log as it was, apart: {ch: {bytes, sha256}}}`; frozen segments carry the session-time fields. `GET /sessions/{id}/verify` also returns `tijdlijn: {logboek: ok|ontbreekt|ingekort|GEWIJZIGD, tijdlijn: ok|GEWIJZIGD|niet te controleren, apart: {…}, ok}`: the log may grow (append-only) but its first `bytes` must be unchanged, and the timeline recomputed from that prefix and the current WAVs must give the same hash.
 
+### Processing status, technical quality and human review (Trivias, since 2026-12-22)
+
+Three separate things, each with one owner (`whisperlivekit/segment_status.py`; design in
+`docs/reviews/2026-12-22-voorstel-scheiding-verwerking-kwaliteit-beoordeling.md`):
+
+- **Text fields.** `text_live` = live output; `text_batch` = the actual batch output, *also when it was
+  rejected or replaced by a marker* (evidence, only in the channel JSON); `text_final` = the only
+  machine text the product uses (screen, report, translation, vertaalvergelijking, AI). The `all`
+  transcript endpoint strips `text_batch`.
+- **`verwerking`** (segment, written by the server): `{stap: live_voorlopig|live_afgerond|batch|ververs,
+  herkomst_tekst: live|batch|ververs|markering, run_id?, batch_job?, fout?: {stap, reden}}`. Also in
+  `segment_update` messages during live streaming.
+- **`kwaliteit`** (segment, written by the automatic check): `{regels_versie, oordeel:
+  geen_bijzonderheden|aandacht, reden, redenen, gevolg: tekst_gebruikt|tekst_vervangen, signalen}`.
+  Missing = **onbekend**, never "fine". The check itself (`gate_batch_sentence`/`evaluate_batch_segment`)
+  is unchanged; reason codes: bekend_verzinsel, tweede_luisterronde, los_fragment, lege_uitvoer,
+  onzekere_herkenning, herhaling, te_weinig_tekst, geen_spraak_kans, overig.
+- **Human review** lives only in the correction layer: `POST /sessions/{id}/corrections` with
+  `kind: "akkoord"` (text unchanged, "listened, correct"), `"geen_spraak"`, or a corrected `new_text`.
+  Each event stores `bij_beoordeling: {run_id, kwaliteit, kwaliteit_reden}`. Akkoord is refused on a
+  marker and on an already reviewed segment.
+- **Derived `status`** per text segment in `GET /sessions/{id}/transcript?channel_id=all`:
+  `{tekst, markering, definitief, verwerking, kwaliteit, kwaliteit_reden, beoordeling:
+  niet_beoordeeld|akkoord|gecorrigeerd|conflict, beoordeeld_door, beoordeeld_op, aandachtspunt, uitleg,
+  vinkje}`. `aandachtspunt` = conflict, or a definitive (Ververs) segment that nobody reviewed and whose
+  quality is aandacht/onbekend. `vinkje` is true **only** after a human action.
+- **Vaststellen** manifest `trivias.vaststelling/2`: per segment `verwerking, kwaliteit,
+  kwaliteit_reden, kwaliteit_regels, run_id, beoordeling, aandachtspunt`; top-level `beoordeling:
+  {aandachtspunten_open, akkoord, gecorrigeerd, technisch_aandacht, kwaliteit_onbekend}`. Vaststellen
+  does not mean every segment was listened to.
+- **AI input** (`segment_status.ai_invoer()`): effective text (with corrections) plus `ai_kenmerk`
+  technisch_ongemarkeerd / technisch_onzeker / kwaliteit_onbekend / menselijk_bevestigd /
+  menselijk_gecorrigeerd. Never `text_batch`; uncertain text is marked, never left out.
+
 ### Stop vs. connection loss, and resuming (Trivias)
 
 - **Stop** = an empty binary message. The server finalizes the session (last batch window, WAV closed), sends `{"type": "ready_to_stop"}` and then **closes the WebSocket itself**. Once every channel of the session has stopped this way, the server runs "Ververs" (full rebuild from the WAV) automatically; poll `GET /sessions/{id}/refresh_status` → `{"status": "idle|running|done|failed", "trigger": "manual|auto_after_stop", "started_at", "finished_at", "duration_s", "error"}`. A manual `POST /sessions/{id}/refresh_transcript` while one is running returns **409** `{"status": "running"}`. Disable the automatic run with `TRIVIAS_AUTO_REFRESH=0`.
