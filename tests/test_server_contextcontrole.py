@@ -470,6 +470,132 @@ def test_herstart_hervat():
     assert len(nep.vragen) == 5, (len(nep.vragen), [r["type"] + ":" + str(r.get("trigger") or r.get("reden")) for r in regels if r["type"].startswith("run")])  # alles hergebruikt
 
 
+def _modus(m):
+    S._context_inst["modus"] = m
+
+
+def test_automatisch_modus_configuratie():
+    oud = (S.context_taalmodel, S._context_inst["modus"])
+    a = types.SimpleNamespace(context_config=None, context_llm_url="http://127.0.0.1:9/v1", context_llm_model="m",
+                              context_llm_profiel=None, context_llm_sleutel_env=None, context_intern_netwerk=None,
+                              context_extern_toegestaan=False, context_max_parallel=None, context_niet_pauzeren=False,
+                              context_modus=None)
+    S._context_configureer(a)
+    assert S.context_taalmodel is not None and S._context_inst["modus"] == "advies"  # standaard advies
+    a.context_modus = "automatisch"
+    S._context_configureer(a)
+    assert S._context_inst["modus"] == "automatisch"
+    a.context_modus = "uit"
+    S._context_configureer(a)
+    assert S.context_taalmodel is None
+    S.context_taalmodel, S._context_inst["modus"] = oud
+
+
+def test_automatisch_na_stop_en_ververs():
+    """Modus automatisch: na Stop en na handmatige Ververs alle geldige voorstellen toegepast (ook kritiek en
+    namen), audio en machinetekst ongewijzigd, kritiek blijft aandachtspunt, verslag en vertaalvergelijking
+    gebruiken de aangepaste tekst met herkomst."""
+    nep = zet_model(NepAdapter())
+    _modus("automatisch")
+    try:
+        sid = maak_sessie(21)
+        wav0 = sha_bestanden(sid, ".wav")
+        stop_na_opname(sid)
+        st = wacht(sid)
+        assert st["modus"] == "automatisch" and st["modus_omgeving"] == "automatisch", st
+        t = transcript(sid)
+        b = t[("employee", "refresh_0")]["status"]
+        assert b["tekst"] == "Was u niet bang om aangehouden te worden?", b["tekst"]
+        assert b["context_auto"]["herkend"] == "Was u niet boon om aangehouden te worden?"
+        assert not b["aandachtspunt"] and not b["vinkje"] and b["beoordeling"] == "niet_beoordeeld"
+        assert t[("employee", "refresh_0")]["text_final"] == "Was u niet boon om aangehouden te worden?"  # machinetekst
+        k = t[("foreign_tr", "refresh_6500")]["status"]
+        assert k["tekst"] == "Pasaportum vardı." and k["context_auto"]["kritiek"] and k["aandachtspunt"], k
+        n = t[("interpreter", "refresh_10000")]["status"]
+        assert n["tekst"] == "Ik ben geboren in Izmir.", n["tekst"]
+        # handmatige Ververs: opnieuw, zelfde uitkomst, model ziet nooit de aangepaste tekst
+        vragen = len(nep.vragen)
+        ververs(sid)
+        wacht(sid)
+        assert len(nep.vragen) == vragen
+        assert all("bang" not in v and "Izmir" not in v for v in nep.vragen)
+        assert ctx(sid, "employee", "refresh_0")["tekst"] == "Was u niet bang om aangehouden te worden?"
+        assert sha_bestanden(sid, ".wav") == wav0
+        time.sleep(0.3)
+        # vertaalvergelijking: beide lezingen, herkend gemarkeerd
+        segs, talen, _tl = S._tolk_bron(sid)
+        rij = next(x for x in segs if x["channel_id"] == "employee" and x["start_ms"] == 0)
+        assert rij["text"].startswith("Was u niet bang") and rij["herkend"].startswith("Was u niet boon")
+        assert rij["ai_kenmerk"] == "contextueel_aangepast", rij
+        beurten = S.tolkcontrole.bouw_beurten(segs, talen)
+        vraag = "\n".join(S.tolkcontrole._prompttekst(x) for x in beurten)
+        assert "⟦herkend: Was u niet boon om aangehouden te worden?⟧" in vraag, vraag
+        # verslag: aangepaste tekst in de hoofdtekst, bijlage met herkend -> aangepast
+        r = client.get(f"/sessions/{sid}/gehoorverslag")
+        xml = zipfile.ZipFile(io.BytesIO(r.content)).read("word/document.xml").decode("utf-8")
+        assert "automatische aanpassingen op basis van de context" in xml and "bang" in xml and "boon" in xml
+        assert "Izmir" in xml and "Ismeer" in xml
+    finally:
+        _modus("advies")
+
+
+def test_terugdraaien_mens_wint_rapport_en_vaststellen():
+    zet_model(NepAdapter())
+    _modus("automatisch")
+    try:
+        sid = maak_sessie(22)
+        ververs(sid)
+        wacht(sid)
+        b = ctx(sid, "employee", "refresh_0")
+        vid = b["context"]["voorstellen"][0]["voorstel_id"]
+        # verouderde weergave: 409
+        r = client.post(f"/sessions/{sid}/context/{vid}/terugdraaien", json={"expected_text": "iets anders"})
+        assert r.status_code == 409, r.text
+        r = client.post(f"/sessions/{sid}/context/{vid}/terugdraaien", json={"expected_text": b["tekst"]})
+        assert r.status_code == 200, r.text
+        b = ctx(sid, "employee", "refresh_0")
+        assert b["tekst"] == "Was u niet boon om aangehouden te worden?" and b["context_auto"] is None
+        assert b["context"]["status"] == "teruggedraaid" and not b["vinkje"]
+        assert client.post(f"/sessions/{sid}/context/{vid}/terugdraaien", json={}).status_code == 409
+        # ongedaan maken: weer automatisch
+        ev = r.json()["event"]["event_id"]
+        assert client.post(f"/sessions/{sid}/corrections/{ev}/undo").status_code == 200
+        b = ctx(sid, "employee", "refresh_0")
+        assert b["tekst"].startswith("Was u niet bang")
+        # mens wint: akkoord op de automatische tekst = expliciet besluit; correctie gaat altijd voor
+        r = client.post(f"/sessions/{sid}/corrections", json={
+            "channel_id": "interpreter", "segment_id": "refresh_10000", "expected_text": "Ik ben geboren in Izmir.",
+            "new_text": "Ik ben geboren in Izmir.", "kind": "akkoord"})
+        assert r.status_code == 200, r.text
+        r = client.post(f"/sessions/{sid}/corrections", json={
+            "channel_id": "foreign_tr", "segment_id": "refresh_6500", "expected_text": "Pasaportum vardı.",
+            "new_text": "Pasaportum yoktu."})
+        assert r.status_code == 200, r.text
+        k = ctx(sid, "foreign_tr", "refresh_6500")
+        assert k["tekst"] == "Pasaportum yoktu." and k["context_auto"] is None and k["vinkje"]
+        # praktijkrapport: gedrag en kwaliteit apart, niet beoordeeld nooit als juist
+        rap = client.get(f"/sessions/{sid}/context/rapport").json()
+        g, q = rap["gedrag"], rap["kwaliteit_volgens_medewerker"]
+        assert g["akkoord_op_aanpassing"]["aantal"] == 1 and g["gecorrigeerd_naar_herkend"]["aantal"] == 1, rap
+        assert g["niet_beoordeeld"]["aantal"] == 1 and q["juist"] == 1 and q["onjuist"] == 1 and q["niet_beoordeeld"] == 1, rap
+        # vaststellen: bevroren; een latere modus of run verandert de vastgestelde versie niet
+        r = client.post(f"/sessions/{sid}/vaststellen")
+        assert r.status_code == 200, r.text
+        vs = r.json()["vaststelling"]
+        m = json.loads((REC / "versions" / f"session_{sid}_v{vs['version']}.json").read_text(encoding="utf-8"))
+        seg = next(x for x in m["segments"] if x["id"] == "refresh_0" and x["channel_id"] == "employee")
+        assert seg["context_auto"]["tekst"].startswith("Was u niet bang"), seg
+        assert m["context"]["runs"][-1]["modus"] == "automatisch"
+        _modus("advies")
+        S.contextcontrole.schrijf(sid, {"type": "run_gestart", "run_id": "later", "modus": "advies",
+                                        "te_beoordelen": 0})
+        S.contextcontrole.schrijf(sid, {"type": "run_klaar", "run_id": "later"})
+        assert ctx(sid, "employee", "refresh_0")["tekst"].startswith("Was u niet bang")
+        assert client.get(f"/sessions/{sid}/verify").json()["ok"]
+    finally:
+        _modus("advies")
+
+
 async def _herstel_async():
     S._context_herstel()
 

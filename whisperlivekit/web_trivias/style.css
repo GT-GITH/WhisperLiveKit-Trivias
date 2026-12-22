@@ -947,6 +947,10 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .ctx-label { color: var(--text-soft); min-width: 9em; flex: none; }
 .ctx-regel mark { background: var(--warning-soft); color: inherit; padding: 0 1px; border-radius: 2px; }
 .ctx-acties { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+/* automatisch aangepast (modus automatisch): rustig, geen waarschuwingskleur tenzij kritiek (dan is het een aandachtspunt) */
+.ctx-auto { border-left-color: var(--border-strong); }
+.ctx-auto .ctx-kop { color: var(--text-muted); }
+.ctx-auto .ctx-regel mark { background: var(--bg-subtle); }
 .context-stand { color: var(--text-soft); font-size: 12px; }
 .link-button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .seg-editor-orig { font-size: 12px; color: var(--text-soft); }

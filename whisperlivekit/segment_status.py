@@ -52,6 +52,7 @@ GEVOLG_GEBRUIKT = "tekst_gebruikt"
 GEVOLG_VERVANGEN = "tekst_vervangen"
 
 CONTEXT_OPEN = "open"  # contextcontrole.OPEN (hier gedupliceerd: deze module importeert niets)
+CONTEXT_AUTOMATISCH = "automatisch"  # contextcontrole.AUTOMATISCH
 
 KIND_NO_SPEECH = "geen_spraak"
 KIND_AKKOORD = "akkoord"
@@ -88,6 +89,7 @@ AI_ONZEKER = "technisch_onzeker"
 AI_ONBEKEND = "kwaliteit_onbekend"
 AI_BEVESTIGD = "menselijk_bevestigd"
 AI_GECORRIGEERD = "menselijk_gecorrigeerd"
+AI_CONTEXT = "contextueel_aangepast"  # automatisch aangepast op basis van de context, door niemand beoordeeld
 
 
 # ---------- technische kwaliteit vastleggen (schrijvers: Ververs en incrementele batch) ----------
@@ -168,11 +170,34 @@ def is_text_segment(seg: Dict[str, Any]) -> bool:
     return not str(seg.get("id", "")).startswith("gap_") and bool(machine_text(seg))
 
 
-def effective_text(seg: Dict[str, Any]) -> str:
-    """Wat er nu geldt: de toegepaste correctie (correctielaag), anders de machinetekst."""
+def tekst_zonder_context(seg: Dict[str, Any]) -> str:
+    """De toegepaste menselijke correctie, anders de machinetekst -- zonder automatische contextcorrectie. Dit
+    gaat naar het taalmodel van de contextcontrole (een automatische aanpassing voedt zichzelf nooit)."""
     corr = seg.get("correction") or {}
     if corr.get("status") == "toegepast":
         return seg.get("text_corrected") or ""
+    return machine_text(seg)
+
+
+def context_auto(seg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """De automatische contextcorrectie op dit segment (contextcontrole.annoteer), alleen als er geen
+    menselijke beslissing op ligt. None = geen."""
+    ca = seg.get("context_auto")
+    corr = seg.get("correction") or {}
+    if not isinstance(ca, dict) or corr.get("status") in ("toegepast", "conflict"):
+        return None
+    return ca
+
+
+def effective_text(seg: Dict[str, Any]) -> str:
+    """Wat er nu geldt: de menselijke correctie (correctielaag), anders een automatische contextcorrectie,
+    anders de machinetekst. Mens > automatisch > machine."""
+    corr = seg.get("correction") or {}
+    if corr.get("status") == "toegepast":
+        return seg.get("text_corrected") or ""
+    ca = context_auto(seg)
+    if ca is not None:
+        return ca["tekst"]
     return machine_text(seg)
 
 
@@ -212,8 +237,12 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
         beo == BEOORDELING_NIET and definitief and oordeel in (OORDEEL_AANDACHT, OORDEEL_ONBEKEND))
     # Contextcontrole (contextcontrole.annoteer): een open voorstel is een aandachtspunt, apart van en naast de
     # technische bevinding. Negeren sluit alleen het contextpunt; een technisch punt blijft open.
+    # Een automatische contextcorrectie in een kritieke passage (ontkenning, persoon, getal, woordvorm, ...) blijft
+    # een aandachtspunt: de medewerker luistert die terug (ADR-003). Een gewone automatische correctie niet.
     ctx = seg.get("context") if isinstance(seg.get("context"), dict) else None
-    context_open = bool(ctx) and ctx.get("status") == CONTEXT_OPEN and beo == BEOORDELING_NIET and definitief
+    auto = context_auto(seg) if beo == BEOORDELING_NIET else None
+    context_open = (bool(ctx) and (ctx.get("status") == CONTEXT_OPEN or bool(auto and auto.get("kritiek")))
+                    and beo == BEOORDELING_NIET and definitief)
     aandachtspunt = technisch or context_open
     if beo == BEOORDELING_CONFLICT:
         uitleg = UITLEG[BEOORDELING_CONFLICT]
@@ -240,6 +269,8 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
         "aandacht_technisch": technisch,
         "aandacht_context": context_open,
         "context": ctx,
+        # automatisch aangepast op basis van de context (nooit een menselijke beoordeling): herkend + aangepast
+        "context_auto": auto,
         # uitleg blijft ook na beoordeling beschikbaar (de technische bevinding verdwijnt niet)
         "uitleg": uitleg,
         "vinkje": menselijk,
@@ -247,13 +278,16 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def ai_kenmerk(status: Dict[str, Any]) -> str:
-    """Eén van vijf kenmerken voor bovenliggende AI. Menselijk gaat voor technisch."""
+    """Eén van zes kenmerken voor bovenliggende AI. Menselijk gaat voor technisch; een automatische
+    contextcorrectie (door niemand beoordeeld) heeft een eigen kenmerk."""
     if status["beoordeling"] == BEOORDELING_GECORRIGEERD:
         return AI_GECORRIGEERD
     if status["beoordeling"] == BEOORDELING_AKKOORD:
         return AI_BEVESTIGD
     if status["kwaliteit"] == OORDEEL_AANDACHT or status.get("aandacht_context"):
         return AI_ONZEKER
+    if status.get("context_auto"):
+        return AI_CONTEXT
     if status["kwaliteit"] == OORDEEL_ONBEKEND:
         return AI_ONBEKEND
     return AI_ONGEMARKEERD
@@ -285,6 +319,8 @@ def ai_invoer(segmenten: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
             "ai_kenmerk": ai_kenmerk(st),
             # alleen DAT de context aanleiding geeft tot twijfel, met de categorie; nooit het alternatief
             "context_signaal": _context_signaal(st),
+            # automatisch aangepast: wat de spraakherkenning herkende gaat altijd mee (nooit alleen de aanpassing)
+            **({"herkend": machine_text(sg)} if st.get("context_auto") else {}),
         })
     return uit
 
@@ -293,7 +329,7 @@ def _context_signaal(st: Dict[str, Any]) -> Optional[str]:
     if not st.get("aandacht_context"):
         return None
     cats = [v.get("categorie") for v in (st.get("context") or {}).get("voorstellen") or []
-            if v.get("status") == CONTEXT_OPEN]
+            if v.get("status") in (CONTEXT_OPEN, CONTEXT_AUTOMATISCH)]
     return next((c for c in ("kritiek", "naam", "betekenis", "signalering") if c in cats), "signalering")
 
 
@@ -307,4 +343,5 @@ def tel(statussen: Iterable[Dict[str, Any]]) -> Dict[str, int]:
         "technisch_aandacht": sum(1 for s in statussen if s["kwaliteit"] == OORDEEL_AANDACHT),
         "kwaliteit_onbekend": sum(1 for s in statussen if s["kwaliteit"] == OORDEEL_ONBEKEND),
         "context_open": sum(1 for s in statussen if s.get("aandacht_context")),
+        "context_automatisch": sum(1 for s in statussen if s.get("context_auto")),
     }

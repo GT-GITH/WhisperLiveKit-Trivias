@@ -219,6 +219,10 @@ def _add_voorblad(
     _row("Sessie-ID", session_id)
     _row("Status transcript", session_meta.get("status_line"))
     _row("Correcties t.o.v. automatische transcriptie", str(len(session_meta.get("corrections") or [])))
+    if session_meta.get("context_auto"):
+        _row("Automatisch aangepast op basis van de context",
+             f"{len(session_meta['context_auto'])} aanpassing(en), niet door een medewerker beoordeeld tenzij als "
+             "correctie vermeld; zie de bijlage. De herkende tekst blijft bewaard.")
     # Menselijke controle apart van vaststellen: vastgesteld betekent niet dat elke passage
     # door een mens is beluisterd.
     if "aandachtspunten_open" in session_meta:
@@ -352,6 +356,27 @@ def _render_corrections_appendix(document: "Document", rows: List[Dict[str, Any]
         cells[5].text = r.get("reason") or ""
 
 
+def _render_context_auto_appendix(document: "Document", rows: List[Dict[str, Any]]) -> None:
+    """Bijlage: elke automatische aanpassing op basis van de context (ADR-003): wat herkend werd en wat er nu
+    staat. Apart van menselijke correcties: dit is geen beoordeling door een medewerker."""
+    if not rows:
+        return
+    document.add_page_break()
+    _add_styled_paragraph(document, "Bijlage: automatische aanpassingen op basis van de context", bold=True)
+    _add_styled_paragraph(document, "Deze aanpassingen zijn automatisch gedaan op basis van de omliggende tekst en "
+                                    "zijn niet door een medewerker beoordeeld. De audio-opname is leidend.",
+                          italic=True)
+    table = document.add_table(rows=1, cols=4)
+    for cell, head in zip(table.rows[0].cells, ("Tijd", "Spreker", "Herkend", "Aangepast")):
+        cell.text = head
+    for r in sorted(rows, key=lambda r: r.get("start_ms") or 0):
+        cells = table.add_row().cells
+        cells[0].text = _format_timestamp(r.get("start_ms"))
+        cells[1].text = role_label(r.get("channel_id") or "")
+        cells[2].text = r.get("herkend") or ""
+        cells[3].text = r.get("aangepast") or ""
+
+
 def order_segments_for_report(merged_segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Filter (geen lege tekst) + chronologisch sorteren op sessietijd (zonder sessietijd:
     kanaaltijd). Een segment met onbekende tijd komt na het vorige segment van zijn kanaal --
@@ -395,5 +420,6 @@ def build_gehoorverslag_docx(
     _add_voorblad(document, session_id, ordered, session_meta)
     _render_flat_body(document, ordered, pause_gap_threshold_ms, (session_meta or {}).get("tijdlijn"))
     _render_corrections_appendix(document, (session_meta or {}).get("corrections") or [])
+    _render_context_auto_appendix(document, (session_meta or {}).get("context_auto") or [])
 
     return document

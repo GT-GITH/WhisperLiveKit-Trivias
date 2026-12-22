@@ -1896,8 +1896,11 @@ function renderTranscript(lines, bufferTranscription, bufferTranslation, status)
     const machineTxt = (item?.text || item?.text_live || "").trim();
     const applied = isPlaybackMode && item?.correction?.status === "toegepast" ? item.correction : null;
     const isNoSpeech = applied?.kind === "geen_spraak";
+    // Automatische contextcorrectie (alleen bij terugluisteren, geen menselijke beslissing): de aangepaste
+    // tekst, zonder icoon of label; herkend + aangepast staan in het detailvenster.
+    const autoTxt = isPlaybackMode && !applied ? (item?.status?.context_auto?.tekst || "").trim() : "";
     const rawTxt = isNoSpeech ? `[geen spraak${applied.reason ? `: ${applied.reason}` : ""}]`
-      : (applied && item.text_corrected) ? item.text_corrected.trim() : machineTxt;
+      : (applied && item.text_corrected) ? item.text_corrected.trim() : autoTxt || machineTxt;
     if (!rawTxt) continue;
 
     const sp = item?.speaker ?? item?.speaker_id ?? item?.spk;
@@ -3655,17 +3658,32 @@ async function reloadPlaybackCorrections() {
     if (cardsEl && isPlaybackMode) cardsEl.innerHTML = buildSessionInfoCardsHTML();
   }
   let missing = false;
+  // Verandert de tekst van de open regel zonder dat de medewerker zelf iets deed (bv. een afgeronde
+  // contextanalyse), dan zegt het detailvenster dat -- de tekst verspringt nooit ongemerkt.
+  const openLine = openDetailId ? findPlaybackLine(openDetailId, openDetailCh) : null;
+  const openTekstVoor = openLine ? getoondeTekst(openLine) : null;
   for (const seg of (data.segments || [])) {
     const line = findPlaybackLine(seg.id, seg.channel_id || "default");
     if (!line) { missing = true; continue; }
     Object.assign(line, correctionFields(seg));
   }
   if (missing) { await loadSessionTranscript(currentSessionId); return; } // transcript intussen ververst
+  detailIntussenAangepast = !eigenWijziging && !!openLine && openTekstVoor !== getoondeTekst(openLine);
+  eigenWijziging = false;
   renderPlaybackFiltered();
+  detailIntussenAangepast = false;
   updateRefreshPlaybackButtonUI();
   laadTolkStand(); // een correctie maakt een eerdere vertaalvergelijking verouderd
   laadContextStand();
 }
+
+// Wat er op een regel getoond wordt: menselijke correctie > automatische contextcorrectie > machinetekst.
+function getoondeTekst(line) {
+  const applied = line?.correction?.status === "toegepast";
+  return ((applied ? line.text_corrected : null) ?? line?.status?.context_auto?.tekst ?? (line?.text || "")).trim();
+}
+let eigenWijziging = false;          // de volgende herlading komt door een handeling van de medewerker zelf
+let detailIntussenAangepast = false; // tijdens het opnieuw tekenen: de open regel veranderde buiten de medewerker om
 
 // --- corrigeren ---
 const FRAGMENT_MARGIN_MS = 250;
@@ -3746,7 +3764,8 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   const corr = line.correction || null;
   const applied = corr?.status === "toegepast";
   const isNoSpeech = applied && corr.kind === "geen_spraak";
-  const current = ((applied ? line.text_corrected : null) ?? (line.text || "")).trim();
+  const current = getoondeTekst(line);
+  const machineTekst = (line.text || "").trim();
   const roleId = channelIdToRoleId(line.channelId);
   const isGap = String(line.id || "").startsWith("gap_");
   const kan = canCorrect() && !isGap;
@@ -3756,6 +3775,8 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   const ctxOpen = ctxVoorstellen.filter(v => v.status === "open");
   const ctxGenegeerd = ctxOpen.length ? [] : ctxVoorstellen.filter(v => v.status === "genegeerd");
   const ctxOvergenomen = ctxVoorstellen.some(v => v.status === "overgenomen");
+  const ctxAuto = st.context_auto ? ctxVoorstellen.filter(v => v.status === "automatisch") : [];
+  const ctxTerug = ctxVoorstellen.filter(v => v.status === "teruggedraaid");
   if (st.aandachtspunt && st.uitleg && st.aandacht_technisch !== false) {
     statusHtml = `<div class="seg-detail-status aandacht">${escapeHtml(st.uitleg)}</div>`;
   } else if (st.vinkje) {
@@ -3795,7 +3816,11 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   panel.className = "seg-detail";
   panel.setAttribute("role", "region");
   panel.setAttribute("aria-label", "Details van deze regel");
-  const ctxHtml = ctxOpen.map(cv => contextVoorstelHtml(cv, current, kan)).join("")
+  const ctxHtml = (detailIntussenAangepast ? `<div class="seg-detail-status aandacht">Deze regel is intussen aangepast.</div>` : "")
+    + (ctxAuto.length ? contextAutoHtml(st.context_auto, ctxAuto, machineTekst, kan) : "")
+    + ctxOpen.map(cv => contextVoorstelHtml(cv, machineTekst, kan)).join("")
+    + ctxTerug.slice(0, 1).map(cv => `<div class="seg-detail-status">Automatische aanpassing teruggedraaid${kan && cv.besluit_event_id
+      ? ` · <button type="button" class="link-button" data-ctx-undo="${escapeHtml(cv.besluit_event_id)}">Opnieuw toepassen</button>` : ""}</div>`).join("")
     + ctxGenegeerd.map(cv => `<div class="seg-detail-status">Voorstel genegeerd${kan && cv.besluit_event_id
       ? ` · <button type="button" class="link-button" data-ctx-undo="${escapeHtml(cv.besluit_event_id)}">Weer tonen</button>` : ""}</div>`).join("");
   panel.innerHTML = `
@@ -3847,6 +3872,7 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   let ctxZelf = null; // "Zelf corrigeren" vanuit een contextvoorstel: de verwijzing gaat mee
   const submit = async (newText, kind, ctx = null) => {
     const ref = ctx || (ctxZelf && kind === null ? { contextvoorstel_id: ctxZelf, besluit: "zelf_gecorrigeerd" } : {});
+    eigenWijziging = true;
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections`, {
       channel_id: line.channelId, segment_id: line.id, expected_text: current,
       new_text: newText, reason: ed.querySelector("input").value.trim() || null, kind, ...ref,
@@ -3877,13 +3903,23 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
       return submit(cv.overname_tekst, null, { contextvoorstel_id: cv.voorstel_id, besluit: "overgenomen" });
     }
     if (btn.dataset.ctx === "zelf") { ctxZelf = cv.voorstel_id; ta.value = current; openEditor(); return; }
+    eigenWijziging = true;
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/context/${encodeURIComponent(cv.voorstel_id)}/negeren`);
     if (!r.ok) { errEl.textContent = r.data.error || `Mislukt (HTTP ${r.status})`; if (r.status === 409) await reloadPlaybackCorrections(); return; }
     stopEditorFragment();
     await reloadPlaybackCorrections();
     naAfhandelen(line.id, line.channelId);
   }));
+  panel.querySelector("[data-ctx-terug]")?.addEventListener("click", async ev => {
+    eigenWijziging = true;
+    const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/context/${encodeURIComponent(ev.currentTarget.dataset.ctxTerug)}/terugdraaien`,
+      { expected_text: current });
+    if (!r.ok) { errEl.textContent = r.data.error || `Mislukt (HTTP ${r.status})`; if (r.status === 409) await reloadPlaybackCorrections(); return; }
+    stopEditorFragment();
+    await reloadPlaybackCorrections();
+  });
   panel.querySelectorAll("[data-ctx-undo]").forEach(btn => btn.addEventListener("click", async () => {
+    eigenWijziging = true;
     const r = await postJson(`/sessions/${encodeURIComponent(currentSessionId)}/corrections/${encodeURIComponent(btn.dataset.ctxUndo)}/undo`);
     if (!r.ok) { errEl.textContent = r.data.error || "Mislukt"; return; }
     await reloadPlaybackCorrections();
@@ -3922,17 +3958,47 @@ function contextVoorstelHtml(cv, current, kan) {
   </div>`;
 }
 
+// Automatisch aangepast op basis van de context (modus automatisch): herkend en aangepast, en terugdraaien.
+// Geen icoon in de lijst; alleen hier, in het detailvenster dat de medewerker zelf opent.
+function contextAutoHtml(auto, voorstellen, machine, kan) {
+  const vs = [...voorstellen].sort((a, b) => (a.stuk?.van ?? 0) - (b.stuk?.van ?? 0));
+  const klopt = vs.every(v => Number.isInteger(v.stuk?.van) && machine.slice(v.stuk.van, v.stuk.tot) === v.stuk.tekst);
+  let herkend = "", aangepast = "", pos = 0;
+  if (klopt) {
+    for (const v of vs) {
+      herkend += escapeHtml(machine.slice(pos, v.stuk.van)) + `<mark>${escapeHtml(v.stuk.tekst)}</mark>`;
+      aangepast += escapeHtml(machine.slice(pos, v.stuk.van)) + `<mark>${escapeHtml(v.voorstel || "")}</mark>`;
+      pos = v.stuk.tot;
+    }
+    herkend += escapeHtml(machine.slice(pos));
+    aangepast += escapeHtml(machine.slice(pos));
+  } else {
+    herkend = escapeHtml(auto.herkend || machine);
+    aangepast = escapeHtml(auto.tekst || "");
+  }
+  const soort = vs.filter(v => v.categorie === "kritiek").map(v => v.soort_tekst).filter(Boolean)[0];
+  const kritiek = auto.kritiek
+    ? `<div class="ctx-uitleg">Luister deze passage terug${soort ? ` (aangepast: ${escapeHtml(soort)})` : ""}.</div>` : "";
+  return `<div class="ctx-voorstel ctx-auto">
+    <div class="ctx-kop">Automatisch aangepast op basis van de context</div>${kritiek}
+    <div class="ctx-regel"><span class="ctx-label">Herkend:</span> <span>${herkend}</span></div>
+    <div class="ctx-regel"><span class="ctx-label">Aangepast:</span> <span>${aangepast}</span></div>
+    ${kan ? `<div class="ctx-acties"><button type="button" class="refresh-button button-secondary" data-ctx-terug="${escapeHtml(vs[0].voorstel_id)}" title="De herkende tekst geldt weer; op deze regel wordt niets meer automatisch aangepast">Terugdraaien</button></div>` : ""}
+  </div>`;
+}
+
 function contextTechHtml(ctx) {
   if (!ctx) return "";
   const h = ctx.herkomst || {};
   const tm = h.taalmodel || {};
-  const statusTekst = { open: "open voorstel", genegeerd: "genegeerd", overgenomen: "overgenomen",
+  const statusTekst = { open: "open voorstel", automatisch: "automatisch aangepast", teruggedraaid: "automatische aanpassing teruggedraaid", genegeerd: "genegeerd", overgenomen: "overgenomen",
     zelf_gecorrigeerd: "zelf gecorrigeerd", verouderd: "verouderd", mislukt: "niet gelukt", geen: "geen opmerkingen" }[ctx.status] || ctx.status;
-  const vs = (ctx.voorstellen || []).map(v => `${escapeHtml(v.categorie)}${v.soort_tekst ? ` (${escapeHtml(v.soort_tekst)})` : ""}: ${escapeHtml({ open: "open", genegeerd: "genegeerd", overgenomen: "overgenomen", zelf_gecorrigeerd: "zelf gecorrigeerd", verouderd: "verouderd" }[v.status] || v.status)}${v.verouderd?.length ? ` -- ${escapeHtml(v.verouderd.join("; "))}` : ""}`).join("<br>");
+  const vs = (ctx.voorstellen || []).map(v => `${escapeHtml(v.categorie)}${v.soort_tekst ? ` (${escapeHtml(v.soort_tekst)})` : ""}: ${escapeHtml({ open: "open", automatisch: "automatisch toegepast", teruggedraaid: "teruggedraaid", genegeerd: "genegeerd", overgenomen: "overgenomen", zelf_gecorrigeerd: "zelf gecorrigeerd", verouderd: "verouderd" }[v.status] || v.status)}${v.verouderd?.length ? ` -- ${escapeHtml(v.verouderd.join("; "))}` : ""}`).join("<br>");
   const ctxBeurten = h.context ? `${(h.context.voor || []).length} beurt(en) ervoor, ${(h.context.na || []).length} erna (zelfde spreker)` : "";
   return `<dt>Contextcontrole</dt><dd>${escapeHtml(statusTekst)}${vs ? `<br>${vs}` : ""}</dd>
     <dt>Context</dt><dd>${escapeHtml(ctxBeurten || "onbekend")}${h.hergebruikt ? " · eerder antwoord hergebruikt" : ""}</dd>
     <dt>Taalmodel</dt><dd>${escapeHtml([tm.model, tm.revisie, tm.verwerkingswijze].filter(Boolean).join(" · ") || "onbekend")}</dd>
+    <dt>Modus</dt><dd>${escapeHtml(ctx.modus === "automatisch" ? "automatisch" : "advies")}</dd>
     <dt>Contextrun</dt><dd>${escapeHtml(h.run_id || "")}${h.prompt_versie ? ` · prompt ${escapeHtml(h.prompt_versie)}` : ""}${h.indeling_versie ? ` · ${escapeHtml(h.indeling_versie)}` : ""}</dd>`;
 }
 
@@ -3973,7 +4039,11 @@ function contextStandHtml() {
   if (st.status === "mislukt") {
     return ` · <span class="context-stand" title="${escapeHtml(st.fout || "")}">Contextcontrole niet beschikbaar</span>`;
   }
-  if (st.status === "klaar") return ` · <span class="context-stand">Contextcontrole afgerond</span>`;
+  if (st.status === "klaar") {
+    const n = (playbackLines || []).filter(l => l?.status?.context_auto).length;
+    const auto = n ? ` · ${n} ${n === 1 ? "regel" : "regels"} automatisch aangepast` : "";
+    return ` · <span class="context-stand"${n ? ' title="Op basis van de context; herkend en aangepast staan in het detailvenster van de regel"' : ""}>Contextcontrole afgerond${auto}</span>`;
+  }
   return "";
 }
 

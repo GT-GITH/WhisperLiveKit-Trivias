@@ -14,6 +14,13 @@ set -euo pipefail
 #                          testgegevens; vereist ANTHROPIC_API_KEY of $WORKSPACE/.anthropic_key.
 #     TOLK_LLM=openai   -> OpenAI-compatibel endpoint (on-prem vLLM of het model van
 #                          de klant): TOLK_LLM_URL + TOLK_LLM_MODEL [+ TOLK_LLM_KEY].
+#   CONTEXT_LLM_URL=    OpenAI-compatibel endpoint voor de contextcontrole (leeg = uit), bv.
+#                       http://127.0.0.1:8001/v1 (vLLM met Gemma 4 31B op dezelfde machine).
+#                       Zonder CONTEXT_LLM_MODEL geldt het gemeten profiel gemma-4-31b-nadenken.
+#                       Alleen lokaal/intern; extern vereist --context-extern-toegestaan (niet via init.sh).
+#   CONTEXT_MODUS=advies | automatisch | uit   (standaard advies). Of één keer:
+#                       echo automatisch > $WORKSPACE/.trivias_context_modus   (en herstarten).
+#                       automatisch = alleen testomgeving, tot validatie en akkoord (ADR-003).
 #   NLLB_ENABLED=1 NLLB_MODEL=entai2965/nllb-200-distilled-600M-ctranslate2 NLLB_DEVICE=auto
 #     -> on-prem NLLB-200 (via ctranslate2) voor het /translate-endpoint. Een
 #        chatmodel (Ollama) bleek onbetrouwbaar voor vertaling van complexe
@@ -529,6 +536,18 @@ startlive() {
     log "Geen TOLK_LLM ingesteld -> tolkcontrole niet beschikbaar"
   fi
 
+  # Contextcontrole (whisperlivekit/contextcontrole.py): alleen met een endpoint; modus uit de omgeving of
+  # uit het bestand $WORKSPACE/.trivias_context_modus (zodat de testomgeving hem onthoudt).
+  CONTEXT_ARGS=()
+  CONTEXT_MODUS="${CONTEXT_MODUS:-$(cat "$WORKSPACE/.trivias_context_modus" 2>/dev/null | tr -d '[:space:]')}"
+  if [[ -n "${CONTEXT_LLM_URL:-}" ]]; then
+    CONTEXT_ARGS+=(--context-llm-url "$CONTEXT_LLM_URL" --context-modus "${CONTEXT_MODUS:-advies}")
+    [[ -n "${CONTEXT_LLM_MODEL:-}" ]] && CONTEXT_ARGS+=(--context-llm-model "$CONTEXT_LLM_MODEL")
+    log "Contextcontrole aan: $CONTEXT_LLM_URL, modus ${CONTEXT_MODUS:-advies}"
+  else
+    log "Geen CONTEXT_LLM_URL -> contextcontrole uit"
+  fi
+
   NLLB_ARGS=()
   if [[ "$NLLB_ENABLED" == "1" ]]; then
     download_nllb_model
@@ -572,6 +591,7 @@ startlive() {
     --pcm-input \
     "${DIAR_ARGS[@]}" \
     "${LLM_ARGS[@]}" \
+    "${CONTEXT_ARGS[@]}" \
     "${ROUTING_ARGS[@]}" \
     "${NLLB_ARGS[@]}" \
     > "$OUT_FILE" 2>&1 &

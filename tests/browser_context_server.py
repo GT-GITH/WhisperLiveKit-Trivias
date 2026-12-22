@@ -2,7 +2,7 @@
 schermafbeeldingen. Geen spraakmodel, geen GPU, geen extern taalmodel: Ververs schrijft een vast fictief
 gehoor (tests/test_server_contextcontrole.py), het 'taalmodel' antwoordt uit een vaste tabel.
 
-python tests/browser_context_server.py <poort> [vertraging_per_vraag_s]
+python tests/browser_context_server.py <poort> [vertraging_per_vraag_s] [advies|automatisch]
 Open http://127.0.0.1:<poort>/ . Alleen voor 127.0.0.1; inloggen is in deze proefserver uitgeschakeld.
 Fictieve tekst; de WAV's zijn stilte.
 """
@@ -15,6 +15,7 @@ from pathlib import Path
 
 POORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8766
 VERTRAGING = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+MODUS = sys.argv[3] if len(sys.argv) > 3 else "advies"
 HIER = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("server_context_basis", HIER / "test_server_contextcontrole.py")
 B = importlib.util.module_from_spec(spec)
@@ -66,6 +67,7 @@ class TraagAdapter(B.NepAdapter):
 
 B.zet_model(TraagAdapter())
 B.S._context_inst["max_parallel"] = 1
+B.S._context_inst["modus"] = MODUS
 B.S._context_inst["herbeoordeel_na_s"] = 5.0
 # stilte i.p.v. testbytes
 _oud = B.maak_sessie

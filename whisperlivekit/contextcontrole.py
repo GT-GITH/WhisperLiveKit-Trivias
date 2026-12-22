@@ -5,8 +5,16 @@ Ontwerp: docs/reviews/2026-12-22-voorstel-contextcontrole.md (fase 0: ...-contex
 
 Uitgangspunten
 --------------
-- Het model SIGNALEERT en STELT VOOR; het verandert nooit tekst. Alleen een expliciete menselijke handeling
-  (overnemen of zelf corrigeren, via de bestaande correctielaag) verandert de geldende tekst.
+- Drie modi per klantomgeving (2026-12-22, ADR-003): uit / advies (standaard: het model signaleert en stelt
+  voor, alleen een menselijke handeling verandert de geldende tekst) / automatisch (elk actueel, geldig gekoppeld
+  voorstel met vervangende tekst wordt in de getoonde tekst toegepast; kritieke wijzigingen blijven een
+  aandachtspunt). De modus staat in run_gestart en geldt per run: een latere configuratiewijziging verandert
+  eerdere uitkomsten (en een vastgestelde versie) niet.
+- Een automatische correctie wordt NOOIT opgeslagen als tekst of als menselijke handeling: ze wordt net als de
+  status bij elke GET afgeleid (annoteer). De machinetekst blijft ongewijzigd; mens > automatisch > machine.
+  Terugdraaien is een menselijk besluit (correctielaag, besluit "teruggedraaid"); daarna past geen enkele run
+  op dat segment nog iets automatisch toe.
+- Het model krijgt nooit automatisch aangepaste tekst te zien (segment_status.tekst_zonder_context).
 - Geen verplicht werk: niets hoeft beoordeeld, beluisterd of afgehandeld te worden; Vaststellen blokkeert niet.
 - Eenheid = beurt (opeenvolgende segmenten van één kanaal). Context = de gemeten variant "omgeving": 3 beurten
   ervoor en 3 erna, alleen van HETZELFDE kanaal (de vertaling van de tolk dient nooit om de verklaring van de
@@ -57,13 +65,19 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from whisperlivekit import context_indeling as ci
 from whisperlivekit.segment_status import (
-    BEOORDELING_NIET, beoordeling, effective_text, is_markering, is_text_segment, machine_text,
+    BEOORDELING_NIET, beoordeling, is_markering, is_text_segment, machine_text, tekst_zonder_context,
 )
 
 logger = logging.getLogger("whisperlivekit.contextcontrole")
 
 RECORDINGS_DIR = Path("recordings")
 MODULE_VERSIE = "context-1"
+MODUS_UIT, MODUS_ADVIES, MODUS_AUTOMATISCH = "uit", "advies", "automatisch"
+MODI = (MODUS_UIT, MODUS_ADVIES, MODUS_AUTOMATISCH)
+# Regel voor automatisch toepassen; verhogen bij elke wijziging (vastgelegd per run).
+# auto-1: elk actueel, geldig gekoppeld, getoond voorstel met vervangende tekst, niet overlappend, op een segment
+# zonder menselijke beslissing en zonder teruggedraaide automatische correctie.
+AUTO_VERSIE = "auto-1"
 BEURTEN_VOOR = BEURTEN_NA = 3
 MAX_MELDINGEN = 5
 
@@ -211,7 +225,7 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, Optional[str]
     for s in segmenten:
         if not is_text_segment(s) or is_markering(s):
             continue
-        tekst = " ".join(effective_text(s).split())
+        tekst = " ".join(tekst_zonder_context(s).split())
         if not tekst:
             continue
         ch = s.get("channel_id") or "default"
@@ -353,7 +367,8 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
              trigger: str, ververs_run_id: Optional[str] = None, tijdlijn_sha256: Optional[str] = None,
              run_id: Optional[str] = None, stop: Callable[[], Optional[str]] = lambda: None,
              pauze: Callable[[], bool] = lambda: False, max_parallel: int = 4,
-             voortgang: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
+             voortgang: Optional[Callable[[int, int], None]] = None,
+             modus: str = MODUS_ADVIES) -> Dict[str, Any]:
     """Eén run, synchroon (de server draait dit in een thread). Per beurt één vraag, maximaal max_parallel
     tegelijk. pauze() -> True: geen nieuwe vragen (lopende maken af). stop() -> reden: afbreken (lopende
     antwoorden worden dan niet meer weggeschreven). Geeft de afsluitende gebeurtenis terug."""
@@ -370,6 +385,7 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
     if not schrijf(session_id, {
             "type": "run_gestart", "run_id": run_id, "trigger": trigger, "ververs_run_id": ververs_run_id,
             "module_versie": MODULE_VERSIE, "prompt_versie": PROMPT_VERSIE, "indeling_versie": ci.VERSIE,
+            "modus": modus, "auto_versie": AUTO_VERSIE if modus == MODUS_AUTOMATISCH else None,
             "variant": {"naam": "omgeving", "beurten_voor": BEURTEN_VOOR, "beurten_na": BEURTEN_NA,
                         "context_bron": "zelfde_kanaal"},
             "taalmodel": taalmodel.herkomst(), "taalmodel_sleutel": sleutel_tm, "tijdlijn_sha256": tijdlijn_sha256,
@@ -481,7 +497,10 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
 
 OPEN, GENEGEERD, OVERGENOMEN, ZELF, VEROUDERD, MISLUKT, GEEN = (
     "open", "genegeerd", "overgenomen", "zelf_gecorrigeerd", "verouderd", "mislukt", "geen")
+AUTOMATISCH, TERUGGEDRAAID = "automatisch", "teruggedraaid"
 BESLUIT_GENEGEERD, BESLUIT_OVERGENOMEN, BESLUIT_ZELF = "genegeerd", "overgenomen", "zelf_gecorrigeerd"
+BESLUIT_TERUGGEDRAAID = "teruggedraaid"
+STATUS_VOLGORDE = [OPEN, AUTOMATISCH, OVERGENOMEN, ZELF, TERUGGEDRAAID, GENEGEERD, VEROUDERD]
 VEROUDERD_TEKST = {
     "tekst": "de herkende tekst is sinds de analyse veranderd",
     "menselijk": "de regel is sinds de analyse door een mens beoordeeld of gecorrigeerd",
@@ -491,15 +510,36 @@ VEROUDERD_TEKST = {
 }
 
 
-def genegeerd(correctie_events: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-    """voorstel_id -> geldende negeer-gebeurtenis (niet ongedaan gemaakt)."""
+def besluiten(correctie_events: List[Dict[str, Any]],
+              besluit: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+    """voorstel_id -> geldende besluit-gebeurtenis (negeren of terugdraaien; niet ongedaan gemaakt)."""
     undone = {e.get("target") for e in correctie_events if e.get("type") == "undo"}
     uit = {}
     for e in correctie_events:
-        if e.get("type") == "contextvoorstel" and e.get("besluit") == BESLUIT_GENEGEERD \
-                and e["event_id"] not in undone:
+        if e.get("type") == "contextvoorstel" and e["event_id"] not in undone \
+                and e.get("besluit") in (BESLUIT_GENEGEERD, BESLUIT_TERUGGEDRAAID) \
+                and (besluit is None or e.get("besluit") == besluit):
             uit[e["voorstel_id"]] = e
     return uit
+
+
+def genegeerd(correctie_events: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    return besluiten(correctie_events, BESLUIT_GENEGEERD)
+
+
+def _automatisch_toepassen(machine: str, kandidaten: List[Dict[str, Any]]) -> Tuple[str, List[Dict[str, Any]]]:
+    """Voorstellen (met stuk.van/tot op de machinetekst) niet-overlappend toepassen, van links naar rechts.
+    -> (nieuwe tekst, toegepaste voorstellen). Een overlappend voorstel blijft een gewoon voorstel."""
+    gekozen, eind = [], -1
+    for v in sorted(kandidaten, key=lambda v: (v["stuk"]["van"], v["stuk"]["tot"])):
+        if v["stuk"]["van"] < eind:
+            continue
+        gekozen.append(v)
+        eind = v["stuk"]["tot"]
+    tekst = machine
+    for v in reversed(gekozen):
+        tekst = tekst[:v["stuk"]["van"]] + v["voorstel"] + tekst[v["stuk"]["tot"]:]
+    return " ".join(tekst.split()), gekozen
 
 
 def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any]],
@@ -521,7 +561,10 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
     for b in bouw_beurten(segmenten, talen):
         for d in b["delen"]:
             beurt_van[(d["channel_id"], d["id"])] = b
-    negeer = genegeerd(correctie_events)
+    besluit = besluiten(correctie_events)
+    # segmenten waarop een automatische correctie is teruggedraaid: daar nooit meer iets automatisch
+    terug = {(e.get("channel_id") or "default", e.get("segment_id"), (e.get("original_text") or "").strip())
+             for e in besluit.values() if e.get("besluit") == BESLUIT_TERUGGEDRAAID}
     for seg in segmenten:
         if not is_text_segment(seg):
             continue
@@ -565,9 +608,10 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
             x["run_id"] = ev["run_id"]
             if ref and ref.get("voorstel_id") == v["voorstel_id"]:
                 x["status"] = OVERGENOMEN if ref.get("besluit") == BESLUIT_OVERGENOMEN else ZELF
-            elif v["voorstel_id"] in negeer:
-                x["status"] = GENEGEERD
-                x["besluit_event_id"] = negeer[v["voorstel_id"]]["event_id"]
+            elif v["voorstel_id"] in besluit:
+                b_ev = besluit[v["voorstel_id"]]
+                x["status"] = TERUGGEDRAAID if b_ev.get("besluit") == BESLUIT_TERUGGEDRAAID else GENEGEERD
+                x["besluit_event_id"] = b_ev["event_id"]
             elif redenen:
                 x["status"] = VEROUDERD
                 x["verouderd"] = [VEROUDERD_TEKST[r] for r in redenen]
@@ -577,10 +621,35 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
                 x["overname_tekst"] = overname_tekst(v)
             elif x["status"] == OPEN and v.get("voorstel") is not None:
                 x["mogelijk_tekst"] = overname_tekst(v)  # alleen tonen ('Mogelijk gezegd'), nooit één klik
+            x["_bron"] = v
             voorstellen.append(x)
-        volgorde = [OPEN, OVERGENOMEN, ZELF, GENEGEERD, VEROUDERD]
-        status = min((x["status"] for x in voorstellen), key=volgorde.index) if voorstellen else GEEN
-        seg["context"] = {"status": status, "voorstellen": voorstellen, "herkomst": herkomst}
+        # Automatisch toepassen (alleen als deze run in modus automatisch draaide)
+        machine = " ".join(machine_text(seg).split())
+        if run.get("modus") == MODUS_AUTOMATISCH and run.get("auto_versie") == AUTO_VERSIE \
+                and (sleutel[0], seg.get("id"), machine) not in terug:
+            kandidaten = [x["_bron"] for x in voorstellen if x["status"] == OPEN and x.get("voorstel") is not None]
+            tekst, gekozen = _automatisch_toepassen(kandidaten[0]["machine_tekst"] if kandidaten else machine,
+                                                    kandidaten)
+            ids = {v["voorstel_id"] for v in gekozen}
+            if gekozen and tekst != machine:
+                kritiek = False
+                for x in voorstellen:
+                    if x["voorstel_id"] in ids:
+                        x["status"] = AUTOMATISCH
+                        x.pop("overname_tekst", None)
+                        x.pop("mogelijk_tekst", None)
+                        kritiek = kritiek or x["categorie"] == ci.KRITIEK
+                seg["context_auto"] = {
+                    "tekst": tekst, "herkend": machine, "voorstellen": sorted(ids), "kritiek": kritiek,
+                    "run_id": ev["run_id"], "modus": MODUS_AUTOMATISCH, "auto_versie": AUTO_VERSIE,
+                    "wijzigingen": [{"voorstel_id": v["voorstel_id"], "herkend": v["stuk"]["tekst"],
+                                     "aangepast": v["voorstel"], "categorie": v["categorie"],
+                                     "soort": v["soort"] or []} for v in gekozen]}
+        for x in voorstellen:
+            x.pop("_bron", None)
+        status = min((x["status"] for x in voorstellen), key=STATUS_VOLGORDE.index) if voorstellen else GEEN
+        seg["context"] = {"status": status, "voorstellen": voorstellen, "herkomst": herkomst,
+                          "modus": run.get("modus") or MODUS_ADVIES}
 
 
 def zoek_voorstel(segmenten: List[Dict[str, Any]], voorstel_id: str) -> Tuple[Optional[Dict[str, Any]],
@@ -606,7 +675,7 @@ def stand(session_id: str) -> Dict[str, Any]:
                  e.get("type") in ("run_klaar", "run_afgebroken", "run_mislukt")), None)
     gedaan = sum(1 for e in evs if e.get("run_id") == rid and e.get("type") in ("beurt_beoordeeld", "beurt_mislukt"))
     uit = {"run_id": rid, "beoordeeld": gedaan, "totaal": run.get("te_beoordelen"), "gestart": run.get("ts"),
-           "taalmodel": run.get("taalmodel")}
+           "taalmodel": run.get("taalmodel"), "modus": run.get("modus") or MODUS_ADVIES}
     if eind is None:
         return {**uit, "status": "bezig"}
     st = {"run_klaar": "klaar", "run_afgebroken": "afgebroken", "run_mislukt": "mislukt"}[eind["type"]]
@@ -617,7 +686,7 @@ def stand(session_id: str) -> Dict[str, Any]:
 def tellingen(segment_statussen: List[Dict[str, Any]]) -> Dict[str, int]:
     """Per voorstel (niet per segment): open / overgenomen / zelf_gecorrigeerd / genegeerd / verouderd; plus
     segmenten waarvan de analyse mislukte."""
-    uit = {k: 0 for k in (OPEN, OVERGENOMEN, ZELF, GENEGEERD, VEROUDERD, MISLUKT)}
+    uit = {k: 0 for k in (OPEN, AUTOMATISCH, OVERGENOMEN, ZELF, TERUGGEDRAAID, GENEGEERD, VEROUDERD, MISLUKT)}
     for st in segment_statussen:
         c = st.get("context") or {}
         if c.get("status") == MISLUKT:
@@ -625,3 +694,72 @@ def tellingen(segment_statussen: List[Dict[str, Any]]) -> Dict[str, int]:
         for v in c.get("voorstellen") or []:
             uit[v["status"]] = uit.get(v["status"], 0) + 1
     return uit
+
+
+# ---------- praktijkrapport (ADR-003) ----------
+
+def praktijkrapport(statussen: List[Dict[str, Any]], correctie_events: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Wat er met automatische contextcorrecties gebeurde, voor de beoordeling in de praktijk.
+
+    statussen = segment_status() van elk tekstsegment (na annoteer). Twee dingen worden apart gehouden:
+    - gebruikersgedrag: wat de medewerker deed (terugdraaien, akkoord, zelf corrigeren, niets);
+    - kwaliteit: ALLEEN wat een mens heeft beoordeeld. Een aanpassing waar niemand iets mee deed is 'niet
+      beoordeeld', nooit 'juist' (niet terugdraaien bewijst niets).
+    Per wijziging met de categorie uit de bestaande indeling (kritiek / naam / betekenis), zodat bestaande en
+    nieuwe fouten later op één ernstschaal tegen de audio gelegd kunnen worden."""
+    undone = {e.get("target") for e in correctie_events if e.get("type") == "undo"}
+    per = {"niet_beoordeeld": [], "teruggedraaid": [], "akkoord_op_aanpassing": [], "gecorrigeerd_naar_herkend": [],
+           "anders_gecorrigeerd": []}
+
+    def rij(w, extra=None):
+        return {"categorie": w.get("categorie"), "soort": w.get("soort") or [], **(extra or {})}
+    for st in statussen:
+        ca = st.get("context_auto")
+        if ca:
+            for w in ca.get("wijzigingen") or []:
+                per["niet_beoordeeld"].append(rij(w, {"aandachtspunt": bool(st.get("aandacht_context"))}))
+    actief_terug = besluiten(correctie_events, BESLUIT_TERUGGEDRAAID)
+    for e in actief_terug.values():
+        for w in (e.get("context_auto") or {}).get("wijzigingen") or []:
+            if w.get("voorstel_id") == e.get("voorstel_id"):
+                per["teruggedraaid"].append(rij(w))
+    # menselijke correcties op een automatisch aangepaste regel (geldend, niet ongedaan gemaakt)
+    from whisperlivekit.corrections import active_corrections  # lokaal: geen importkring
+    for c in active_corrections(correctie_events):
+        if c["event_id"] in undone:
+            continue
+        ca = (c.get("bij_beoordeling") or {}).get("context_auto") or {}
+        if not ca:
+            continue
+        nieuw = " ".join((c.get("new_text") or "").split())
+        soort = ("akkoord_op_aanpassing" if c.get("kind") == "akkoord"
+                 else "gecorrigeerd_naar_herkend" if nieuw == " ".join((ca.get("herkend") or "").split())
+                 else "anders_gecorrigeerd")
+        for w in ca.get("wijzigingen") or []:
+            per[soort].append(rij(w))
+
+    def per_cat(rijen):
+        uit: Dict[str, int] = {}
+        for r in rijen:
+            uit[r["categorie"] or "?"] = uit.get(r["categorie"] or "?", 0) + 1
+        return uit
+    voorstellen = tellingen(statussen)
+    return {
+        "gedrag": {k: {"aantal": len(v), "per_categorie": per_cat(v)} for k, v in per.items()},
+        "kwaliteit_volgens_medewerker": {
+            "juist": len(per["akkoord_op_aanpassing"]),
+            "onjuist": len(per["teruggedraaid"]) + len(per["gecorrigeerd_naar_herkend"]),
+            "deels": len(per["anders_gecorrigeerd"]),
+            "niet_beoordeeld": len(per["niet_beoordeeld"]),
+            "toelichting": ("Alleen wat een mens heeft beluisterd of veranderd telt. Niet terugdraaien is geen "
+                            "bewijs van juistheid. 'Onjuist' en 'deels' zijn het oordeel van de medewerker, geen "
+                            "meting tegen de audio; die volgt in de validatie (ADR-003)."),
+        },
+        "advies": {k: voorstellen.get(k, 0) for k in (OPEN, OVERGENOMEN, ZELF, GENEGEERD, VEROUDERD)},
+        "aandachtspunten": {
+            "totaal": sum(1 for st in statussen if st.get("aandachtspunt")),
+            "context": sum(1 for st in statussen if st.get("aandacht_context")),
+            "automatisch_kritiek": sum(1 for st in statussen
+                                       if st.get("aandacht_context") and (st.get("context_auto") or {}).get("kritiek")),
+        },
+    }

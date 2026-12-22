@@ -264,6 +264,10 @@ def build_manifest(session_id: str, version: int, user: Dict[str, Any],
             "aandacht_context": bool(st.get("aandacht_context")),
             "contextvoorstel_id": ((corr.get("contextvoorstel") or {}).get("voorstel_id")
                                    if corr.get("status") == "toegepast" else None),
+            # automatische contextcorrectie in de vastgestelde tekst: herkend, aangepast, run en regelversie
+            "context_auto": ({k: st["context_auto"].get(k) for k in ("herkend", "tekst", "voorstellen", "kritiek",
+                                                                     "run_id", "auto_versie", "wijzigingen")}
+                             if st.get("context_auto") else None),
         })
     corr_file = corrections_path(session_id)
     manifest = {

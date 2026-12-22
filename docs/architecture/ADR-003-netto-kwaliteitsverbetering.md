@@ -102,6 +102,12 @@ wijziging altijd zichtbaar en terug te draaien te houden.
   geldt voor "elke nieuwe kritieke fout blokkeert de categorie" en "0 wijzigingen in de controleset".
 - Validaties tellen voortaan bestaande en nieuwe fouten op één ernstschaal tegenover de audio, en rapporteren de
   controlelast ernaast.
-- De bestaande uitsluitingen (ontkenning, persoon, getal, naam, woordvorm) blijven voorlopig gelden voor
-  *automatisch* toepassen. De reden is dat hun netto-effect nog niet tegen de audio is gemeten, niet dat ze
-  per definitie verboden zijn. Ze kunnen per categorie worden heroverwogen zodra die meting er is.
+- **Automatische contextcorrectie (besluit opdrachtgever 22-12-2026).** In de modus *automatisch* worden alle
+  actuele, geldig gekoppelde contextvoorstellen met vervangende tekst toegepast, ook als ze over namen,
+  woordvormen, personen, getallen of ontkenningen gaan. Er zijn geen aparte uitsluitingen voor automatisch
+  toepassen. Kritieke wijzigingen (de bestaande indeling: ontkenning, persoon, getal, woordvorm, ongevalideerde
+  taal) blijven herkenbaar als aandachtspunt, zodat de medewerker ze terugluistert. Daarvoor is geen aparte
+  bevestiging nodig. Welke wijziging automatisch is gedaan, blijft herleidbaar en terug te draaien (ADR-001).
+- **Productie.** *Advies* blijft de standaard. De modus *automatisch* wordt in productie pas aangezet na een
+  validatie volgens deze ADR (tegenover de audio, per taalmodel en taal) en na goedkeuring door de
+  opdrachtgever. In een testomgeving kan hij vrij worden aangezet om in de praktijk te beoordelen.

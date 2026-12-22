@@ -352,6 +352,127 @@ def test_momentopname():
     assert C.momentopname_klopt(s, m) == "GEWIJZIGD"
 
 
+# ---------- modus automatisch (ADR-003, 2026-12-22) ----------
+
+def test_automatisch_past_alle_geldige_voorstellen_toe():
+    s = sid()
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    gestart = C.lees(s)[0]
+    assert gestart["modus"] == "automatisch" and gestart["auto_versie"] == C.AUTO_VERSIE
+    st = status(s, gehoor())
+    gewoon = st[("employee", "refresh_2500")]
+    g = S.segment_status(gewoon)
+    # tekst aangepast, machinetekst ongemoeid, geen aandachtspunt, geen vinkje, geen menselijke beoordeling
+    assert g["tekst"] == "Was u niet bang om aangehouden te worden?"
+    assert gewoon["text_final"] == "Was u niet boon om aangehouden te worden?"
+    assert not g["aandachtspunt"] and not g["vinkje"] and g["beoordeling"] == "niet_beoordeeld"
+    assert g["context_auto"]["herkend"] == "Was u niet boon om aangehouden te worden?"
+    assert g["context_auto"]["wijzigingen"][0]["herkend"] == "boon"
+    assert gewoon["context"]["status"] == "automatisch" and gewoon["context"]["modus"] == "automatisch"
+    # kritiek (vardı) en naam (Izmir) ook toegepast; kritiek blijft een aandachtspunt
+    k = S.segment_status(st[("foreign_tr", "refresh_8000")])
+    assert k["tekst"] == "Pasaportum vardı." and k["aandacht_context"] and k["context_auto"]["kritiek"]
+    n = S.segment_status(st[("interpreter", "refresh_11000")])
+    assert n["tekst"] == "Ik ben geboren in Izmir." and not n["aandachtspunt"]
+    assert "overname_tekst" not in gewoon["context"]["voorstellen"][0]
+    # AI krijgt altijd de herkende tekst mee
+    ai = {r["start_ms"]: r for r in S.ai_invoer(list(st.values()))}
+    assert ai[11000]["ai_kenmerk"] == "contextueel_aangepast" and ai[11000]["herkend"] == "Ik ben geboren in Ismeer."
+    assert ai[8000]["ai_kenmerk"] == "technisch_onzeker" and ai[8000]["herkend"] == "Pasaportum yoktu."
+    assert ai[0].get("herkend") is None
+    assert S.tel([S.segment_status(x) for x in st.values() if S.is_text_segment(x)])["context_automatisch"] == 3
+
+
+def test_advies_blijft_gelijk_en_modus_geldt_per_run():
+    s = sid()
+    run(s, gehoor(), tm())  # standaard advies
+    st = status(s, gehoor())
+    assert all("context_auto" not in x for x in st.values())
+    assert st[("employee", "refresh_2500")]["context"]["status"] == "open"
+    # een latere run in automatisch verandert alleen vanaf die run; ook omgekeerd blijft een run wat hij was
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    assert S.effective_text(status(s, gehoor())[("employee", "refresh_2500")]).endswith("bang om aangehouden te worden?")
+    bytes_na_auto = C.momentopname(s)["bytes"]
+    run(s, gehoor(), tm())  # weer advies
+    assert "context_auto" not in status(s, gehoor())[("employee", "refresh_2500")]
+    out, _ = corrections.apply_corrections(gehoor(), [])
+    C.annoteer(out, C.lees(s, bytes_na_auto), [], TALEN)  # bevroren begin (Vaststellen): blijft automatisch
+    assert out[1]["context_auto"]["tekst"] == "Was u niet bang om aangehouden te worden?"
+
+
+def test_model_ziet_nooit_automatische_tekst():
+    s, nep = sid(), NepAdapter()
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    out, _ = corrections.apply_corrections(gehoor(), [])
+    C.annoteer(out, C.lees(s), [], TALEN)
+    run(s, out, tm(nep), modus=C.MODUS_AUTOMATISCH)  # tweede run krijgt geannoteerde segmenten
+    # precies dezelfde vragen als de eerste run (alles hergebruikt): de aanpassingen zaten niet in de invoer
+    assert nep.vragen == []
+    tweede = [e for e in C.lees(s) if e.get("type") == "beurt_beoordeeld"][5:]
+    assert len(tweede) == 5 and all(e.get("hergebruikt_van") for e in tweede)
+    assert status(s, gehoor())[("employee", "refresh_2500")]["context"]["status"] == "automatisch"  # geen verouderd
+
+
+def test_terugdraaien_mens_wint_en_ongedaan_maken():
+    s = sid()
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    x = status(s, gehoor())[("employee", "refresh_2500")]
+    vid = x["context"]["voorstellen"][0]["voorstel_id"]
+    terug = corrections.append_event(s, {
+        "type": "contextvoorstel", "besluit": "teruggedraaid", "voorstel_id": vid, "channel_id": "employee",
+        "segment_id": "refresh_2500", "original_text": x["text_final"], "context_auto": x["context_auto"]})
+    y = status(s, gehoor(), [terug])[("employee", "refresh_2500")]
+    sy = S.segment_status(y)
+    assert sy["tekst"] == x["text_final"] and sy["context_auto"] is None and not sy["aandachtspunt"]
+    assert y["context"]["status"] == "teruggedraaid" and not sy["vinkje"]
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)  # nieuwe run: blijft teruggedraaid
+    assert S.effective_text(status(s, gehoor(), [terug])[("employee", "refresh_2500")]) == x["text_final"]
+    undo = corrections.append_event(s, {"type": "undo", "target": terug["event_id"]})
+    assert S.effective_text(status(s, gehoor(), [terug, undo])[("employee", "refresh_2500")]).endswith("bang om aangehouden te worden?")
+    # akkoord op de automatisch aangepaste tekst: menselijk, tekst blijft de aangepaste
+    ak = _corr(s, gehoor()[1], "Was u niet bang om aangehouden te worden?", kind="akkoord")
+    z = S.segment_status(status(s, gehoor(), [ak])[("employee", "refresh_2500")])
+    assert z["tekst"] == "Was u niet bang om aangehouden te worden?" and z["vinkje"] and z["context_auto"] is None
+    # een eigen correctie wint
+    eigen = _corr(s, gehoor()[1], "Was u niet bezorgd?")
+    assert S.segment_status(status(s, gehoor(), [eigen])[("employee", "refresh_2500")])["tekst"] == "Was u niet bezorgd?"
+
+
+def test_overlappende_voorstellen_een_toegepast():
+    s = sid()
+    antw = dict(ANTWOORDEN)
+    antw["Ik ben geboren in Ismeer."] = ('{"meldingen":[{"stuk":"in Ismeer","voorstel":"in Izmir"},'
+                                         '{"stuk":"Ismeer","voorstel":"Izmir"},{"stuk":"ben","voorstel":"was"}]}')
+    run(s, gehoor(), tm(NepAdapter(antw)), modus=C.MODUS_AUTOMATISCH)
+    x = status(s, gehoor())[("interpreter", "refresh_11000")]
+    assert S.effective_text(x) == "Ik was geboren in Izmir."
+    st = {v["stuk"]["tekst"]: v["status"] for v in x["context"]["voorstellen"]}
+    assert st == {"in Ismeer": "automatisch", "Ismeer": "open", "ben": "automatisch"}, st
+    assert x["context"]["status"] == "open"  # het overlappende voorstel blijft een gewoon voorstel
+
+
+def test_praktijkrapport_gedrag_en_kwaliteit_apart():
+    s = sid()
+    run(s, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    st = status(s, gehoor())
+    a = st[("employee", "refresh_2500")]
+    terug = corrections.append_event(s, {
+        "type": "contextvoorstel", "besluit": "teruggedraaid", "voorstel_id": a["context_auto"]["voorstellen"][0],
+        "channel_id": "employee", "segment_id": "refresh_2500", "original_text": a["text_final"],
+        "context_auto": a["context_auto"]})
+    n = st[("interpreter", "refresh_11000")]
+    ak = _corr(s, gehoor()[4], "Ik ben geboren in Izmir.", kind="akkoord",
+               bij_beoordeling={"context_auto": S.segment_status(n)["context_auto"]})
+    events = [terug, ak]
+    st = status(s, gehoor(), events)
+    r = C.praktijkrapport([S.segment_status(x) for x in st.values() if S.is_text_segment(x)], events)
+    assert r["gedrag"]["teruggedraaid"]["aantal"] == 1 and r["gedrag"]["akkoord_op_aanpassing"]["aantal"] == 1
+    assert r["gedrag"]["niet_beoordeeld"]["aantal"] == 1  # vardı: staat er nog, niemand heeft iets gedaan
+    k = r["kwaliteit_volgens_medewerker"]
+    assert (k["juist"], k["onjuist"], k["niet_beoordeeld"]) == (1, 1, 1)  # niet beoordeeld telt nooit als juist
+    assert r["aandachtspunten"]["automatisch_kritiek"] == 1
+
+
 if __name__ == "__main__":
     n = 0
     for naam, f in list(globals().items()):

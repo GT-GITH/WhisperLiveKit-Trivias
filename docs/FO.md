@@ -296,6 +296,21 @@ spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. O
   automatische terugval naar een externe provider.
 - **Voortgang:** alleen een stille regel in de vaststellingsbalk ("Contextcontrole loopt (x van y)",
   "afgerond", "niet beschikbaar").
+- **Drie modi** (per klantomgeving): *uit*, *advies* (standaard, zoals hierboven) en *automatisch*. Welke
+  modus gold, staat per analyse vast; een latere instelling verandert een eerdere analyse niet.
+- **Automatisch** (sinds 2026-12-23; alleen in een testomgeving tot validatie en akkoord, ADR-003): elk
+  actueel, geldig gekoppeld voorstel met vervangende tekst wordt toegepast, ook bij namen, woordvormen,
+  personen, getallen en ontkenningen. Geen bevestiging nodig. De lijst toont gewoon de aangepaste tekst,
+  zonder icoon; de vaststellingsbalk zegt stil "N regels automatisch aangepast". Het detailvenster toont
+  "Automatisch aangepast op basis van de context" met *Herkend* en *Aangepast* en de knop
+  **Terugdraaien** (daarna "Automatische aanpassing teruggedraaid · Opnieuw toepassen"). Een kritieke
+  aanpassing blijft een aandachtspunt met "Luister deze passage terug". Een menselijke correctie gaat
+  altijd voor; machinetekst en audio blijven ongewijzigd. Verslag: aangepaste tekst plus een bijlage
+  met elke automatische aanpassing (herkend → aangepast). Verandert een open regel doordat de analyse
+  klaar is, dan zegt het detailvenster "Deze regel is intussen aangepast".
+- **Praktijkrapport** (`/context/rapport`): wat medewerkers deden (niet beoordeeld, teruggedraaid,
+  akkoord, gecorrigeerd) los van wat zij als juist of onjuist beoordeelden. Niet terugdraaien telt nooit
+  als juist; de eindbeoordeling volgt ADR-003 tegen de audio.
 
 ---
 

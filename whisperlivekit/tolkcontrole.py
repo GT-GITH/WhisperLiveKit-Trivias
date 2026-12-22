@@ -97,7 +97,13 @@ ONZEKER_UITLEG = ("Tekst tussen ⟦ en ⟧ heeft de spraakherkenning als onzeker
                   "een mens nagekeken; ⟦onverstaanbaar⟧ is spraak waarvan geen betrouwbare tekst is herkend. "
                   "Vul die stukken niet aan en verbeter ze niet. Meld een ontbrekend of toegevoegd stuk ook als "
                   "het in of naast zo'n onzeker stuk ligt; neem het stuk dan letterlijk over zoals het er staat.\n\n")
-PROMPT_VERSIE = hashlib.sha256((KOP + ONZEKER_UITLEG).encode("utf-8")).hexdigest()[:12]
+# Alleen in de vraag als er automatisch aangepaste tekst in het gehoor staat (contextcontrole, modus automatisch):
+# beide lezingen gaan mee, zodat een automatische aanpassing een verschil met de vertaling nooit stil wegneemt.
+CONTEXT_UITLEG = ("Na een stuk tekst staat soms ⟦herkend: …⟧: die regel is automatisch aangepast op basis van de "
+                  "omliggende tekst, en tussen ⟦herkend: ⟧ staat wat de spraakherkenning oorspronkelijk herkende. "
+                  "Het is niet zeker welke van de twee juist is. Meld een ontbrekend of toegevoegd stuk ook als het "
+                  "alleen in een van beide lezingen ontbreekt of is toegevoegd.\n\n")
+PROMPT_VERSIE = hashlib.sha256((KOP + ONZEKER_UITLEG + CONTEXT_UITLEG).encode("utf-8")).hexdigest()[:12]
 ONVERSTAANBAAR = "⟦onverstaanbaar⟧"
 
 _file_lock = threading.Lock()
@@ -155,7 +161,8 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, str]) -> List
         ch = seg["channel_id"]
         # kenmerk uit segment_status.ai_invoer(); ontbreekt het, dan geen markering in de vraag
         deel = {"text": tekst, "onzeker": is_onzeker_voor_ai(seg.get("ai_kenmerk") or ""),
-                "markering": bool(seg.get("markering"))}
+                "markering": bool(seg.get("markering")),
+                "herkend": " ".join(str(seg.get("herkend") or "").split()) or None}
         if beurten and beurten[-1]["channel_id"] == ch:
             b = beurten[-1]
             b["text"] += " " + tekst
@@ -191,8 +198,12 @@ def _prompttekst(b: Dict[str, Any]) -> str:
     ⟦onverstaanbaar⟧. Zonder kenmerken (oudere aanroepers): de platte tekst."""
     if not b.get("delen"):
         return b["text"]
-    return " ".join(ONVERSTAANBAAR if d["markering"] else f"⟦{d['text']}⟧" if d["onzeker"] else d["text"]
-                    for d in b["delen"])
+    def een(d):
+        if d["markering"]:
+            return ONVERSTAANBAAR
+        t = f"⟦{d['text']}⟧" if d["onzeker"] else d["text"]
+        return t + (f" ⟦herkend: {d['herkend']}⟧" if d.get("herkend") else "")
+    return " ".join(een(d) for d in b["delen"])
 
 
 def maak_prompt(beurten: List[Dict[str, Any]]) -> str:
@@ -214,6 +225,8 @@ def maak_prompt(beurten: List[Dict[str, Any]]) -> str:
             kop += ", volgorde t.o.v. de vorige beurt niet zeker"
         regels.append(f"{kop}: {_prompttekst(b)}")
     uitleg = ONZEKER_UITLEG if any(b.get("onzeker") for b in beurten) else ""
+    if any(d.get("herkend") for b in beurten for d in b.get("delen") or []):
+        uitleg += CONTEXT_UITLEG
     return KOP.format(deelnemers=deelnemers) + uitleg + "\n".join(regels) + "\n"
 
 

@@ -191,8 +191,19 @@ ordinary attention point (`segment_status`: `aandacht_context`), never text else
 byte prefix of the context file (`context_bytes`, manifest `context`), verify checks it. UI: detail panel
 only (`contextVoorstelHtml` in app.js), quiet progress in the vaststelling bar. Tests:
 `tests/test_context_indeling.py`, `tests/test_taalmodel.py`, `tests/test_contextcontrole.py`,
-`tests/test_server_contextcontrole.py`; manual/screenshots: `python tests/browser_context_server.py 8766 1.5`.
+`tests/test_server_contextcontrole.py`; manual/screenshots: `python tests/browser_context_server.py 8766 1.5 [automatisch]`.
 API: `docs/API.md`; FO §13.9.
+
+**Modes (since 2026-12-23):** `--context-modus uit|advies|automatisch`, default `advies`; stored per run
+(`run_gestart.modus`, `auto_versie`), so a setting change never alters an earlier run or a vastgesteld
+version. `automatisch` (test environments only until validated + user approval, ADR-003) applies every
+current, validly linked proposal with replacement text — names, woordvorm, persons, numbers, negations
+included — derived per GET in `annoteer` (`seg["context_auto"]`); text order human > automatic > machine
+(`segment_status.effective_text`); the model only ever sees `tekst_zonder_context`. Critical changes stay
+`aandacht_context`. Revert = human decision `teruggedraaid` (`POST .../context/{vid}/terugdraaien`), blocks
+auto on that segment. Practice report `GET .../context/rapport` (behaviour apart from judged quality; not
+reverted ≠ correct). Report appendix + `⟦herkend: …⟧` in the vertaalvergelijking. `init.sh`:
+`CONTEXT_LLM_URL` + `CONTEXT_MODUS` or `$WORKSPACE/.trivias_context_modus`.
 
 ### Technical log
 
@@ -222,6 +233,7 @@ Models are loaded once into `TranscriptionEngine` (singleton per server process)
 | `--llm-provider` | `openai` | `openai` (any OpenAI-compatible endpoint) or `anthropic` (Claude, cloud). |
 | `--llm-extern` | off | Explicit opt-in that the model runs off this machine. **Required for `anthropic`**; recorded per run in the provenance (`extern`). Demo with fictitious hearings only. `init.sh`: `TOLK_LLM=claude` (needs `ANTHROPIC_API_KEY`). |
 | `--context-llm-url` | none | OpenAI-compatible endpoint for the **contextcontrole** (`whisperlivekit/contextcontrole.py`); with no `--context-llm-model` the measured profile `gemma-4-31b-nadenken` is used. Or `--context-config <json>` with provider/endpoint/profiel/model/sleutel_env/intern_netwerk/extern_toegestaan. |
+| `--context-modus` | `advies` | `uit` / `advies` / `automatisch` (contextcontrole). `automatisch` only in a test environment until validated and approved (ADR-003). |
 | `--context-extern-toegestaan` | off | Customer-environment opt-in for an endpoint off this machine/intern network (`--context-intern-netwerk` lists internal hosts/CIDRs). Without it such an endpoint is refused; never a fallback. |
 
 ## Docs

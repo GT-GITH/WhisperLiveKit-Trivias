@@ -396,6 +396,11 @@ def parse_args():
                                 "toegestaan. Standaard uit; zonder deze keuze weigert een extern endpoint.")
     ctx_group.add_argument("--context-max-parallel", type=int, default=None, dest="context_max_parallel",
                            help="Maximaal aantal gelijktijdige vragen (standaard uit het profiel, anders 4).")
+    ctx_group.add_argument("--context-modus", type=str, default=None, dest="context_modus",
+                           choices=["uit", "advies", "automatisch"],
+                           help="Contextcontrole per omgeving: uit, advies (standaard: alleen voorstellen) of automatisch "
+                                "(voorstellen worden toegepast; alleen voor beoordeling in een testomgeving, tot validatie "
+                                "volgens ADR-003). Ook als 'modus' in --context-config.")
     ctx_group.add_argument("--context-niet-pauzeren", action="store_true", default=False,
                            dest="context_niet_pauzeren",
                            help="Ook vragen stellen tijdens een opname of Ververs (standaard: pauzeren, zodat "

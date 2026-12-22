@@ -149,6 +149,44 @@ behaves exactly as without it.
   there is never an automatic fallback to another provider. Only the local (OpenAI-compatible) adapter is
   built; Anthropic/OpenAI/customer-platform adapters exist in the design only.
 
+#### Mode `automatisch` (since 2026-12-23; test environments until validated, ADR-003)
+
+`--context-modus uit|advies|automatisch` (default `advies`; `init.sh`: `CONTEXT_MODUS` or
+`$WORKSPACE/.trivias_context_modus`). The mode is recorded **per run** in `run_gestart` (`modus`,
+`auto_versie`: `auto-1`), so changing the setting never changes the effect of an earlier run.
+
+- **What is applied**: in a run with `modus: automatisch` every current, validly linked proposal with a
+  replacement text (`categorie` betekenis, naam or kritiek; notation-only, signalering and unplaceable
+  remarks never) is applied to the machine text, names, word forms, persons, numbers and negations
+  included. Overlapping proposals: left to right, an overlapping one is skipped (stays visible, status
+  `open`). No extra model questions, no extra rules. The model only ever sees the machine text (or a
+  human correction), never automatically adjusted text.
+- **Order of text**: human correction > automatic context correction > machine text. `text_final` /
+  `text_batch` in the files never change; the adjusted text is derived per GET.
+- **Per segment** (`status` of `GET .../transcript`): `tekst` = adjusted text; `context_auto: {tekst,
+  herkend, voorstellen, kritiek, run_id, modus, auto_versie, wijzigingen: [{voorstel_id, herkend,
+  aangepast, categorie, soort}]}` (null when not applied, reverted, or after any human decision on the
+  segment); `context.status: automatisch`; proposal status `automatisch`. An automatic change with a
+  `kritiek` proposal stays an attention point (`aandacht_context`); no confirmation is required.
+- **Revert**: `POST /sessions/{id}/context/{voorstel_id}/terugdraaien` `{expected_text}` → correction-layer
+  event `{type: contextvoorstel, besluit: teruggedraaid, original_text, context_auto}`; 409 when the
+  shown text changed or the change is no longer current. The recognised text applies again and nothing
+  on that segment is adjusted automatically any more (status `teruggedraaid`; no ✓). Undo via
+  `/corrections/{event_id}/undo`. A correction or `akkoord` on the segment stores what was automatically
+  shown in `bij_beoordeling.context_auto`.
+- **Practice report**: `GET /sessions/{id}/context/rapport` → `{modus, run_id, taalmodel, gedrag:
+  {niet_beoordeeld, teruggedraaid, akkoord_op_aanpassing, gecorrigeerd_naar_herkend, anders_gecorrigeerd}
+  (each {aantal, per_categorie}), kwaliteit_volgens_medewerker: {juist, onjuist, deels, niet_beoordeeld,
+  toelichting}, advies, aandachtspunten}`. Counts only, no text. "Not reverted" is never counted as correct.
+- **Elsewhere**: report, translation and AI use the adjusted text. The report gets a cover line and an
+  appendix "automatische aanpassingen op basis van de context" (time, speaker, recognised, adjusted);
+  `ai_invoer()` gives `ai_kenmerk: contextueel_aangepast` plus `herkend`, and the vertaalvergelijking
+  puts `⟦herkend: …⟧` after such a part (with an explanation line that is only added when present, so the
+  measured prompt is unchanged otherwise). A finished automatic run makes an earlier report stale.
+- **Vaststellen**: the manifest stores `context_auto` per segment and `modus`/`auto_versie` per run; the
+  vastgesteld version reads only the frozen prefix of the context file, so a new model, setting or run
+  cannot change it.
+
 ### Stop vs. connection loss, and resuming (Trivias)
 
 - **Stop** = an empty binary message. The server finalizes the session (last batch window, WAV closed), sends `{"type": "ready_to_stop"}` and then **closes the WebSocket itself**. Once every channel of the session has stopped this way, the server runs "Ververs" (full rebuild from the WAV) automatically; poll `GET /sessions/{id}/refresh_status` → `{"status": "idle|running|done|failed", "trigger": "manual|auto_after_stop", "started_at", "finished_at", "duration_s", "error"}`. A manual `POST /sessions/{id}/refresh_transcript` while one is running returns **409** `{"status": "running"}`. Disable the automatic run with `TRIVIAS_AUTO_REFRESH=0`.
