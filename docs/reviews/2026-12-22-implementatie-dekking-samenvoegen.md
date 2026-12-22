@@ -65,17 +65,41 @@ het stuk 9,80–9,94 s valt erbuiten. Of daar echt "Evet" klinkt of dat het mode
 verzinselpatroon) is uit de signalen niet te beslissen. Het fragment (8,0–11,5 s) is aan de
 gebruiker voorgelegd; staat lokaal buiten Git in `…/eigen_zachte_spraak_f880180d/evet/`.
 
+**Uitkomst na beluisteren door de gebruiker:** op 9,3–10,0 s is alleen harde muziek te horen, geen
+"Evet". Het tweede "Evet." in de oude uitvoer was dus een verzinsel van de tweede luisterronde; dat
+het nu ontbreekt is een verbetering, geen verlies. Er valt geen spraak buiten een terugluisterbaar
+fragment.
+
 ## E2E
 
-(ingevuld na afloop)
+Echte server op de pod, realtime, 12 scenario's (de Turkse gehoren, tolk tr/ar/fa, nl, muziek,
+live YouTube), met de automatische verwerking na Stop. De eerste poging viel na 20 min weg doordat
+ik de server met een tijdslimiet had gestart (afgesloten om 17:57:48, geen fout in de code); de
+overige scenario's zijn daarna opnieuw gedraaid (rapporten `tests/e2e/results/20261222-174045` en
+`…-181140` op de pod).
+
+- Elk scenario kreeg na Stop automatisch zijn definitieve transcript (`trigger: auto_after_stop`,
+  nergens de noodgreep "handmatig uitgevoerd"); alle 17 kanalen hebben `coverage` met versie
+  `dekking-samen-1` in de herkomst. Daarmee is ook de automatische route met dezelfde logica
+  aangetoond.
+- Definitief transcript: **0 gemiste uitingen** in alle scenario's. live_tr_youtube: incrementeel 1/60
+  gemist ("Kız Kulesi"), definitief 0/60 (teruggevonden als aandacht).
+- Ten opzichte van de (oudere) basislijn: in muziek_tr staat in de muziek een verzonnen
+  "Hoşçakalın." op 7,7 s, in het incrementele én het definitieve transcript; in het definitieve als
+  aandachtspunt (tweede luisterronde), niet automatisch geaccepteerd. De overige gemelde
+  basislijnverschillen zitten in het ongewijzigde incrementele pad of in tijdstempels (ts_max
+  gehoor_tr_3kanaal) en hangen niet met deze wijziging samen.
+- live_tr_youtube definitief: 3 aandachtsregels zonder referentie ("Evet." 8,3 s, "Aynen." 294,8 s,
+  "Peki." 296,1 s), alle aandacht; het eerdere tweede "Evet." (muziek) is weg.
 
 ## Resterende beperkingen
 
 - Een spraakflits die korter is dan 0,1 s spraak en buiten bestaande tekst valt, wordt door de
   beveiliging bewust niet als "niet afgedekt" gezien (drempel uit de validatie).
 - Het aandachtspunt dekt het oorspronkelijke tweede-luisterstuk; het afspeelvenster voegt 250 ms toe.
-  Spraak die net vóór het stuk begint (zoals mogelijk "Evet" op 9,8 s) hoort men dan alleen via de
-  gewone speler, niet via Afspelen in het detailvenster.
+  Spraak die net vóór het stuk begint, hoort men dan alleen via de gewone speler, niet via Afspelen
+  in het detailvenster. In de gemeten gevallen kwam dit niet voor (het "Evet"-twijfelgeval bleek
+  muziek).
 - Bestaande sessies veranderen pas bij een nieuwe Ververs; hun oude transcript heeft `kwaliteit-1`
   en geen `coverage`-herkomst.
 - Live en het incrementele transcript missen zachte spraak nog steeds op dezelfde manier; dat is
