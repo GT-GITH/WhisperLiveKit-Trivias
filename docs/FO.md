@@ -289,7 +289,8 @@ spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. O
   het voorstel; Negeren sluit alleen het contextpunt en is geen akkoord (een technisch aandachtspunt blijft
   open, geen ✓). Een voorstel vervalt alleen door iets op de regel zelf (andere herkende tekst,
   taal, indeling of een menselijke beslissing); de server weigert een vervallen voorstel.
-- **Voorstellen blijven staan** (sinds 2026-12-25, modus advies) als de medewerker een andere regel verbetert.
+- **Voorstellen blijven staan** (sinds 2026-12-25, modus advies) als de medewerker een andere regel verbetert, en
+  ook een tweede voorstel op dezelfde regel zolang dat stuk tekst er nog staat (✓ pas als alles is afgehandeld).
   Een nieuwe analyse start alleen na Ververs, niet na een correctie. In modus automatisch blijft een
   veranderde context wel gelden als reden om te vervallen en opnieuw te analyseren.
 - **Elders:** open voorstellen komen nooit als tekst in verslag, vertaling, vertaalvergelijking of AI; een

@@ -3627,6 +3627,7 @@ function gotoAandachtspunt(dir) {
 // blijft de medewerker op dezelfde regel.
 function naAfhandelen(lineId, ch) {
   if (!detailViaNavigatie) return;
+  if (findPlaybackLine(lineId, ch)?.status?.aandacht_context) return; // nog een voorstel op deze regel: blijven staan
   const open = aandachtspunten();
   if (!open.length) { closeSegmentDetail(); return; }
   const ms = getStartMs(findPlaybackLine(lineId, ch) || {}) || 0;
@@ -3883,7 +3884,7 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   panel.setAttribute("aria-label", "Details van deze regel");
   const ctxHtml = (detailIntussenAangepast ? `<div class="seg-detail-status aandacht">Deze regel is intussen aangepast.</div>` : "")
     + (ctxAuto.length ? contextAutoHtml(st.context_auto, ctxAuto, machineTekst, kan) : "")
-    + ctxOpen.map(cv => contextVoorstelHtml(cv, machineTekst, kan)).join("")
+    + ctxOpen.map(cv => contextVoorstelHtml(cv, applied ? current : machineTekst, kan)).join("")
     + ctxTerug.slice(0, 1).map(cv => `<div class="seg-detail-status">Automatische aanpassing teruggedraaid${kan && cv.besluit_event_id
       ? ` · <button type="button" class="link-button" data-ctx-undo="${escapeHtml(cv.besluit_event_id)}">Opnieuw toepassen</button>` : ""}</div>`).join("")
     + ctxGenegeerd.map(cv => `<div class="seg-detail-status">Voorstel genegeerd${kan && cv.besluit_event_id

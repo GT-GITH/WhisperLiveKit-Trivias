@@ -369,6 +369,53 @@ def test_verouderd_per_toets_en_besluiten():
     assert status(s, gehoor(), [neg, undo])[("employee", "refresh_2500")]["context"]["status"] == "open"
 
 
+def test_twee_voorstellen_op_een_regel():
+    """Eén van de twee behandelen laat het andere staan, geplaatst op de verbeterde tekst; ongedaan maken klopt."""
+    regel = "Met wie woon je nu in Eskiseer?"
+    segs = lambda: [seg("employee", 0, regel)]  # noqa: E731
+    s = sid()
+    run(s, segs(), tm(NepAdapter({regel: '{"meldingen":[{"stuk":"woon je nu","voorstel":"woonde u toen"},'
+                                         '{"stuk":"Eskiseer","voorstel":"Eskişehir"}]}'})))
+    k = ("employee", "refresh_0")
+    een, twee = status(s, segs())[k]["context"]["voorstellen"]
+    ref = lambda v, b="overgenomen": {"voorstel_id": v["voorstel_id"], "context_run_id": "x", "besluit": b}  # noqa: E731
+    e1 = _corr(s, segs()[0], "Met wie woonde u toen in Eskiseer?", contextvoorstel=ref(een))
+    x = status(s, segs(), [e1])[k]
+    v1, v2 = x["context"]["voorstellen"]
+    assert (v1["status"], v2["status"], x["context"]["status"]) == ("overgenomen", "open", "open"), x["context"]
+    tekst = "Met wie woonde u toen in Eskiseer?"
+    assert tekst[v2["stuk"]["van"]:v2["stuk"]["tot"]] == "Eskiseer"
+    assert (v2.get("overname_tekst") or v2.get("mogelijk_tekst")) == "Met wie woonde u toen in Eskişehir?"
+    st = S.segment_status(x)
+    assert st["aandachtspunt"] and st["aandacht_context"] and not st["vinkje"] and st["tekst"] == tekst
+    assert S.ai_kenmerk(st) == S.AI_ONZEKER
+    # het tweede ook: klaar, beide als overgenomen herleidbaar
+    e2 = _corr(s, segs()[0], "Met wie woonde u toen in Eskişehir?", contextvoorstel=ref(twee), supersedes=e1["event_id"])
+    x = status(s, segs(), [e1, e2])[k]
+    assert [v["status"] for v in x["context"]["voorstellen"]] == ["overgenomen", "overgenomen"]
+    assert S.segment_status(x)["vinkje"] and not S.segment_status(x)["aandachtspunt"]
+    # de tweede ongedaan maken: het tweede voorstel staat weer open, het eerste blijft overgenomen
+    undo = corrections.append_event(s, {"type": "undo", "target": e2["event_id"]})
+    x = status(s, segs(), [e1, e2, undo])[k]
+    assert [v["status"] for v in x["context"]["voorstellen"]] == ["overgenomen", "open"]
+    # het tweede negeren sluit de regel ook
+    neg = corrections.append_event(s, {"type": "contextvoorstel", "besluit": "genegeerd", "voorstel_id": twee["voorstel_id"]})
+    st = S.segment_status(status(s, segs(), [e1, neg])[k])
+    assert st["vinkje"] and not st["aandachtspunt"]
+    # zelf beide tegelijk verbeterd, "tekst klopt" en "geen spraak": niets blijft open
+    beide = _corr(s, segs()[0], "Met wie woonde u in Eskişehir?", contextvoorstel=ref(een, "zelf_gecorrigeerd"))
+    akk = _corr(s, segs()[0], regel, kind="akkoord")
+    stil = _corr(s, segs()[0], "", kind="geen_spraak")
+    for e in (beide, akk, stil):
+        x = status(s, segs(), [e])[k]
+        assert "open" not in [v["status"] for v in x["context"]["voorstellen"]], (e["kind"], x["context"])
+        assert S.segment_status(x)["vinkje"]
+    # staat het stuk er na de verbetering twee keer (of als deel van een ander woord), dan niet te plaatsen
+    for t in ("Eskiseer, ik bedoel Eskiseer?", "Woonde u in Eskiseeroord?"):
+        x = status(s, segs(), [_corr(s, segs()[0], t)])[k]
+        assert x["context"]["voorstellen"][1]["status"] == "verouderd", t
+
+
 def test_negeren_blijft_na_nieuwe_run_en_is_geen_akkoord():
     s = sid()
     run(s, gehoor(), tm())

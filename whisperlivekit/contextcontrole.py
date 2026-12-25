@@ -552,6 +552,16 @@ def _automatisch_toepassen(machine: str, kandidaten: List[Dict[str, Any]]) -> Tu
     return " ".join(tekst.split()), gekozen
 
 
+def _op_verbeterde_tekst(v: Dict[str, Any], tekst: str) -> Optional[Dict[str, Any]]:
+    """Hetzelfde voorstel, geplaatst op een door de medewerker verbeterde regel. Alleen als het aangewezen stuk
+    er nog precies één keer als los stuk in staat; anders None (dan is het al meegenomen of niet te plaatsen)."""
+    stuk = v["stuk"]["tekst"]
+    plekken = [m.start() for m in re.finditer(r"(?<!\w)" + re.escape(stuk) + r"(?!\w)", tekst)]
+    if len(plekken) != 1 or v.get("over_segmentgrens"):
+        return None
+    return {**v, "machine_tekst": tekst, "stuk": {"tekst": stuk, "van": plekken[0], "tot": plekken[0] + len(stuk)}}
+
+
 def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any]],
              correctie_events: List[Dict[str, Any]], talen: Dict[str, Optional[str]]) -> None:
     """Zet seg["context"] op elk tekstsegment waarvoor een contextanalyse bestaat (in place). segmenten = na
@@ -572,6 +582,7 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
         for d in b["delen"]:
             beurt_van[(d["channel_id"], d["id"])] = b
     besluit = besluiten(correctie_events)
+    ongedaan = {e.get("target") for e in correctie_events if e.get("type") == "undo"}
     # segmenten waarop een automatische correctie is teruggedraaid: daar nooit meer iets automatisch
     terug = {(e.get("channel_id") or "default", e.get("segment_id"), (e.get("original_text") or "").strip())
              for e in besluit.values() if e.get("besluit") == BESLUIT_TERUGGEDRAAID}
@@ -608,32 +619,48 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
         if b is not None and b.get("taal") != ev.get("taal"):
             redenen.append("taal")
         corr = seg.get("correction") or {}
-        ref = corr.get("contextvoorstel") if corr.get("status") == "toegepast" else None
+        # besluiten over voorstellen in de hele keten van correcties op deze regel (twee voorstellen op één regel
+        # geven twee correcties na elkaar)
+        keten = (corr.get("chain") or [corr.get("event_id")]) if corr.get("status") == "toegepast" else []
+        # tot en met de geldende correctie: wat daarna kwam is ongedaan gemaakt
+        keten = set(keten[:keten.index(corr.get("event_id")) + 1] if corr.get("event_id") in keten else keten)
+        refs = {e["contextvoorstel"]["voorstel_id"]: e["contextvoorstel"].get("besluit") for e in correctie_events
+                if e.get("event_id") in keten and e["event_id"] not in ongedaan and e.get("contextvoorstel")}
+        # Verbeterde de medewerker de regel, dan blijft een ander advies staan zolang het aangewezen stuk er nog
+        # staat. "Tekst klopt" en "geen spraak" gaan over de hele regel: dan vervalt het wel.
+        verbeterd = " ".join((seg.get("text_corrected") or "").split()) \
+            if corr.get("status") == "toegepast" and not corr.get("kind") and run.get("modus") != MODUS_AUTOMATISCH else ""
         voorstellen = []
         for v in ev.get("voorstellen") or []:
             if v["segment_id"] != seg.get("id") or v["channel_id"] != sleutel[0] or not v["getoond"]:
                 continue
             x = {k: v.get(k) for k in ("voorstel_id", "categorie", "soort", "overneembaar", "stuk", "voorstel",
                                        "over_segmentgrens")}
+            bron, waarom = v, redenen
+            if verbeterd and redenen == ["menselijk"] and v["voorstel_id"] not in refs:
+                op_nieuw = _op_verbeterde_tekst(v, verbeterd)
+                if op_nieuw is not None:
+                    bron, waarom = op_nieuw, []
+                    x["stuk"] = op_nieuw["stuk"]
             x["kop"] = ci.KOP.get(v["categorie"])
             x["uitleg"] = ci.UITLEG.get(v["categorie"])
             x["soort_tekst"] = ci.soort_tekst(v["soort"] or [])
             x["run_id"] = ev["run_id"]
-            if ref and ref.get("voorstel_id") == v["voorstel_id"]:
-                x["status"] = OVERGENOMEN if ref.get("besluit") == BESLUIT_OVERGENOMEN else ZELF
+            if v["voorstel_id"] in refs:
+                x["status"] = OVERGENOMEN if refs[v["voorstel_id"]] == BESLUIT_OVERGENOMEN else ZELF
             elif v["voorstel_id"] in besluit:
                 b_ev = besluit[v["voorstel_id"]]
                 x["status"] = TERUGGEDRAAID if b_ev.get("besluit") == BESLUIT_TERUGGEDRAAID else GENEGEERD
                 x["besluit_event_id"] = b_ev["event_id"]
-            elif redenen or (context_anders and (run.get("modus") == MODUS_AUTOMATISCH or v.get("over_segmentgrens"))):
+            elif waarom or (context_anders and (run.get("modus") == MODUS_AUTOMATISCH or v.get("over_segmentgrens"))):
                 x["status"] = VEROUDERD
-                x["verouderd"] = [VEROUDERD_TEKST[r] for r in redenen + ["context"] * context_anders]
+                x["verouderd"] = [VEROUDERD_TEKST[r] for r in waarom + ["context"] * context_anders]
             else:
                 x["status"] = OPEN
             if x["status"] == OPEN and v["overneembaar"]:
-                x["overname_tekst"] = overname_tekst(v)
+                x["overname_tekst"] = overname_tekst(bron)
             elif x["status"] == OPEN and v.get("voorstel") is not None:
-                x["mogelijk_tekst"] = overname_tekst(v)  # alleen tonen ('Mogelijk gezegd'), nooit één klik
+                x["mogelijk_tekst"] = overname_tekst(bron)  # alleen tonen ('Mogelijk gezegd'), nooit één klik
             x["_bron"] = v
             voorstellen.append(x)
         # Automatisch toepassen (alleen als deze run in modus automatisch draaide)

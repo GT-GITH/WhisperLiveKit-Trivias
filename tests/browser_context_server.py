@@ -32,7 +32,7 @@ B.KANALEN.update({
         (9000, 11800, "Was u niet boon om aangehouden te worden?", GOED),
         (20000, 22500, "Waar bent u geboren?", GOED),
         (28000, 30500, "Had u een paspoort bij u?", GOED),
-        (37000, 39500, "Dank u wel. We gaan verder.", GOED),
+        (37000, 39500, "Met wie woon je nu in Eskiseer?", GOED),
     ]),
     "interpreter": ("nl", [
         (3000, 5500, "Size bugün yolculuğunuz hakkında sorular soracağım.", GOED),
@@ -53,6 +53,8 @@ B.KANALEN.update({
 B.ANTWOORDEN.clear()
 B.ANTWOORDEN.update({
     "Was u niet boon om aangehouden te worden?": '{"meldingen":[{"stuk":"boon","voorstel":"bang"}]}',
+    "Met wie woon je nu in Eskiseer?": '{"meldingen":[{"stuk":"woon je nu","voorstel":"woonden wij toen"},'
+                                       '{"stuk":"Eskiseer","voorstel":"Eskişehir"}]}',
     "Ik ben geboren in Ismeer.": '{"meldingen":[{"stuk":"Ismeer","voorstel":"Izmir"}]}',
     "Çok korktum, gitmedim.": '{"meldingen":[{"stuk":"gitmedim","voorstel":"gitmedin"}]}',
     "Pasaportum yoktu.": '{"meldingen":[{"stuk":"yoktu","voorstel":"vardı"}]}',

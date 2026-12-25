@@ -242,7 +242,8 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
     ctx = seg.get("context") if isinstance(seg.get("context"), dict) else None
     auto = context_auto(seg) if beo == BEOORDELING_NIET else None
     context_open = (bool(ctx) and (ctx.get("status") == CONTEXT_OPEN or bool(auto and auto.get("kritiek")))
-                    and beo == BEOORDELING_NIET and definitief)
+                    # ook op een verbeterde regel: een tweede voorstel over een ander stuk van die regel
+                    and beo in (BEOORDELING_NIET, BEOORDELING_GECORRIGEERD) and definitief)
     aandachtspunt = technisch or context_open
     if beo == BEOORDELING_CONFLICT:
         uitleg = UITLEG[BEOORDELING_CONFLICT]
@@ -273,14 +274,15 @@ def segment_status(seg: Dict[str, Any]) -> Dict[str, Any]:
         "context_auto": auto,
         # uitleg blijft ook na beoordeling beschikbaar (de technische bevinding verdwijnt niet)
         "uitleg": uitleg,
-        "vinkje": menselijk,
+        # pas een vinkje als er op deze regel niets meer openstaat
+        "vinkje": menselijk and not context_open,
     }
 
 
 def ai_kenmerk(status: Dict[str, Any]) -> str:
     """Eén van zes kenmerken voor bovenliggende AI. Menselijk gaat voor technisch; een automatische
     contextcorrectie (door niemand beoordeeld) heeft een eigen kenmerk."""
-    if status["beoordeling"] == BEOORDELING_GECORRIGEERD:
+    if status["beoordeling"] == BEOORDELING_GECORRIGEERD and not status.get("aandacht_context"):
         return AI_GECORRIGEERD
     if status["beoordeling"] == BEOORDELING_AKKOORD:
         return AI_BEVESTIGD

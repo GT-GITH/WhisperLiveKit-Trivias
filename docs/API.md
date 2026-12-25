@@ -139,7 +139,9 @@ behaves exactly as without it.
 - **Stale**: a proposal lapses (`verouderd` with reasons) when the recognised text of its own segment, the
   turn grouping, the language or a human decision on that segment changed. A change in the surrounding text
   only makes it lapse in mode `automatisch`, or when the proposal crosses a segment boundary; an advice stays
-  until the employee handles it or a Ververs brings a new analysis.
+  until the employee handles it or a Ververs brings a new analysis. A second proposal on a segment the employee
+  corrected stays open while its piece still occurs exactly once in the corrected text (`stuk`, `overname_tekst`
+  then refer to that text); `akkoord` and `geen_spraak` close the whole segment. No ✓ while one is open.
 - **Effect elsewhere**: only accepted or own corrections change the text. Open proposals never reach the
   report, translation, vertaalvergelijking or AI as text; an open context point gives `[controleer de
   audio]` in the report and `ai_kenmerk: technisch_onzeker` plus `context_signaal` (category only) in
