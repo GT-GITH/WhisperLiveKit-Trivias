@@ -126,6 +126,13 @@ def test_pause_marker_only_above_threshold():
     assert "benadering" not in pause_lines[0].lower() or "afgeleid" in pause_lines[0].lower(), (
         "pauze-annotatie moet zichzelf expliciet als afgeleid/benaderd labelen, niet als harde detectie"
     )
+    segments = [
+        {"channel_id": "employee", "start_ms": 0, "end_ms": 30000, "text_final": "Lange uitleg."},
+        {"channel_id": "foreign_ar", "start_ms": 5000, "end_ms": 6000, "text_final": "Ja."},
+        {"channel_id": "employee", "start_ms": 31000, "end_ms": 32000, "text_final": "Vervolg."},
+    ]
+    body = [p.text for p in _body_paragraphs(build_gehoorverslag_docx("sess-5b", segments))]
+    assert not any(t.startswith("Opmerking rapporteur") for t in body), "geen gat: de lange uitleg liep door"
     print("OK test_pause_marker_only_above_threshold")
 
 

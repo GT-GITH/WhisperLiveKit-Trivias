@@ -329,7 +329,8 @@ def _render_flat_body(
         _render_segment(document, seg, begin)
         if start_ms is not None:
             end_ms = seg.get("sessie_end_ms") if "sessie_end_ms" in seg else seg.get("end_ms")
-            prev_end_ms = end_ms if end_ms is not None else start_ms
+            # het laatste einde tot nu toe: een lange beurt loopt door onder een kort antwoord van een ander
+            prev_end_ms = max(prev_end_ms or 0, end_ms if end_ms is not None else start_ms)
     for g in gebeurtenissen[gi:]:
         _add_styled_paragraph(document, g["tekst"], italic=True)
 

@@ -134,7 +134,7 @@ function kop(d) { const dv = new DataView(d.buffer, d.byteOffset); return [dv.ge
   assert.ok(b > 0 && e > b, "afspeelhulp niet gevonden");
   const c = { Set, Number, Math, Infinity };
   vm.createContext(c);
-  vm.runInContext(app.slice(b, e) + "\nthis.api = { overgeslagenTussen, sprongMelding };", c);
+  vm.runInContext(app.slice(b, e) + "\nthis.api = { overgeslagenTussen, sprongMelding, stukkenZonderTekst };", c);
   const fmt = (ms) => `${String(Math.floor(ms / 60000)).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
   const rol = (ch) => ({ employee: "Medewerker", interpreter: "Tolk" })[ch];
   // tolk: 20 s audio weg op 30-50 s; medewerker niets; pauze 60-100 s
@@ -160,6 +160,14 @@ function kop(d) { const dv = new DataView(d.buffer, d.byteOffset); return [dv.ge
   assert.ok(m2.includes("Pauze 40 s bij 01:00"), m2);
   // sprong naar het einde (geen volgend stuk)
   assert.ok(c.api.sprongMelding(tl, ["interpreter"], 29000, Infinity, rol, fmt).includes("Audio ontbreekt"));
+  // Lang stuk zonder tekst: alleen als niemand een regel heeft en er geen pauze/onderbreking in valt.
+  const r = (a, b) => ({ start_ms: a, end_ms: b });
+  const zt = (t, x) => JSON.stringify(c.api.stukkenZonderTekst(t, x));
+  const leeg = { pauzes: [], kanalen: {} };
+  assert.strictEqual(zt(leeg, [r(0, 5000), r(15000, 16000), r(25999, 27000)]), '[{"van":5000,"tot":15000}]');
+  assert.strictEqual(zt(leeg, [r(0, 30000), r(5000, 6000), r(31000, 32000)]), "[]", "lange beurt loopt door onder een kort antwoord");
+  const p0 = tl.pauzes[0];
+  assert.strictEqual(zt({ pauzes: [p0], kanalen: {} }, [r(0, p0.sessie_van_ms - 1000), r(p0.sessie_tot_ms + 1000, p0.sessie_tot_ms + 2000)]), "[]", "de pauze heeft al een regel");
   // opgenomen stilte (gewoon 'opgenomen') wordt nooit genoemd
   assert.strictEqual(c.api.overgeslagenTussen(tl, ["employee"], 1000, 59000).length, 0);
   console.log("OK   afspelen: elke sprong noemt overgeslagen pauzes en technische onderbrekingen van de gekozen kanalen");

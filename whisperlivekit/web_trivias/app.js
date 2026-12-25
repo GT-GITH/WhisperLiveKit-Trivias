@@ -2854,6 +2854,23 @@ function sprongMelding(tl, kanalen, vanMs, totMs, rolVan, formatMs) {
     : `${vakTekst(rolVan(o.ch), o.vak)} bij ${formatMs(o.van)}`);
   return delen.length ? `Overgeslagen: ${delen.join("; ")}.` : "";
 }
+
+// Lange stukken waarin bij geen enkele spreker een regel staat terwijl de opname doorliep (user
+// 2026-12-25). Zelfde regel en grens als in het verslag (gehoorverslag.py): valt er een pauze of
+// onderbreking in, dan staat die er al en komt er geen regel "zonder tekst" bij.
+const ZONDER_TEKST_MS = 10000;
+function stukkenZonderTekst(tl, regels) {
+  const uit = [];
+  let eind = null;
+  for (const r of regels.filter(r => Number.isFinite(r.start_ms)).sort((a, b) => a.start_ms - b.start_ms)) {
+    if (eind !== null && r.start_ms - eind >= ZONDER_TEKST_MS
+        && !overgeslagenTussen(tl, Object.keys(tl?.kanalen || {}), eind, r.start_ms).length) {
+      uit.push({ van: eind, tot: r.start_ms });
+    }
+    eind = Math.max(eind ?? 0, Number.isFinite(r.end_ms) ? r.end_ms : r.start_ms);
+  }
+  return uit;
+}
 // --- einde afspeelhulp
 
 // Tijdens afspelen in een stilte van de gekozen sprekers (of in een pauze): spring naar het
@@ -3074,7 +3091,8 @@ function renderPlaybackFiltered() {
 
 // Pauzes en onderbrekingen als eigen regel op hun plek in het transcript (sessietijd), los van
 // de sprekersregels: een pauze geldt voor de hele sessie, een onderbreking per kanaal (gelijke
-// onderbrekingen van meerdere kanalen op één regel). Opgenomen stilte krijgt geen regel.
+// onderbrekingen van meerdere kanalen op één regel). Een lang stuk zonder tekst krijgt een regel met
+// een afspeelknop: informatie, geen aandachtspunt.
 function plaatsTijdlijnMarkeringen(lines) {
   if (!liveTranscriptDiv) return;
   liveTranscriptDiv.querySelectorAll(".tijdlijn-markering").forEach(e => e.remove());
@@ -3103,12 +3121,25 @@ function plaatsTijdlijnMarkeringen(lines) {
     const tekst = tijdasVakTekst(actief[0], v).split(" · ").slice(1).join(" · ");
     items.push({ ms, soort: v.soort, tekst: `${rollen.join(", ")} · ${tekst} (${formatMs(v.sessie_van_ms)}–${formatMs(v.sessie_tot_ms)})` });
   }
+  for (const s of stukkenZonderTekst(tl, playbackLines.flatMap(l => playbackSentenceMap.get(l.id) || [l]))) {
+    items.push({ ms: s.tot, soort: "zonder-tekst", stuk: s,
+      tekst: `${duurTekst(s.tot - s.van)} zonder tekst (${formatMs(s.van)}–${formatMs(s.tot)}) · de opname liep door` });
+  }
   const segs = [...liveTranscriptDiv.querySelectorAll(".seg[data-start-ms]")];
   for (const it of items.sort((a, b) => a.ms - b.ms)) {
     const div = document.createElement("div");
     div.className = `tijdlijn-markering markering-${it.soort}`;
     div.setAttribute("role", "note");
     div.textContent = it.tekst;
+    if (it.stuk) {
+      const knop = document.createElement("button");
+      knop.type = "button";
+      knop.textContent = AFSPELEN_LABEL;
+      // alle kanalen samen: het gaat erom of er iemand iets zei
+      knop.addEventListener("click", () => speelFragment(knop,
+        `/audio-mix/${encodeURIComponent(currentSessionId)}?channels=${playbackChannels.map(encodeURIComponent).join(",")}&start_ms=${Math.round(it.stuk.van)}&end_ms=${Math.round(it.stuk.tot)}&tijd=sessie`));
+      div.appendChild(knop);
+    }
     const na = segs.find(e => +e.dataset.startMs >= it.ms);
     if (na) na.before(div); else (segs[segs.length - 1] || liveTranscriptDiv.lastElementChild)?.after(div);
   }
@@ -3714,6 +3745,22 @@ function stopEditorFragment() {
   if (editorFragmentButton) { editorFragmentButton.textContent = AFSPELEN_LABEL; editorFragmentButton = null; }
 }
 
+// Eén stuk afspelen en dan stoppen; nog een klik op de knop stopt ook.
+function speelFragment(knop, url) {
+  const zelfde = editorFragmentButton === knop;
+  stopEditorFragment();
+  if (zelfde) return;
+  document.getElementById("playbackAudioPlayer")?.pause();
+  const audio = new Audio(url);
+  const klaar = () => { if (editorFragmentAudio === audio) stopEditorFragment(); };
+  editorFragmentAudio = audio;
+  editorFragmentButton = knop;
+  knop.textContent = "■ Stop";
+  audio.addEventListener("ended", klaar);
+  audio.addEventListener("error", klaar);
+  audio.play().catch(klaar);
+}
+
 // Vertalen kan bij elke daarvoor in aanmerking komende definitieve regel, los van de
 // automatische controle. Niet: live/voorlopig, markering, "geen spraak", onderbreking, en de
 // kanalen die per ontwerp Nederlands zijn (medewerker, advocaat).
@@ -3868,17 +3915,8 @@ function buildSegmentDetail(segEl, line, { editor = false }) {
   // microfoon getoetst), met wat marge -- en dan stoppen (user 2026-12-06).
   const listenBtn = panel.querySelector("[data-act=listen]");
   on("listen", () => {
-    if (editorFragmentAudio && !editorFragmentAudio.paused) { stopEditorFragment(); return; }
-    stopEditorFragment();
-    document.getElementById("playbackAudioPlayer")?.pause();
     const k0 = line.k_start_ms ?? line.start_ms ?? 0, k1 = line.k_end_ms ?? line.end_ms ?? k0;
-    const audio = new Audio(`/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${Math.max(0, k0 - FRAGMENT_MARGIN_MS)}&end_ms=${(k1 || k0) + FRAGMENT_MARGIN_MS}`);
-    editorFragmentAudio = audio;
-    editorFragmentButton = listenBtn;
-    listenBtn.textContent = "■ Stop";
-    audio.addEventListener("ended", stopEditorFragment);
-    audio.addEventListener("error", stopEditorFragment);
-    audio.play().catch(stopEditorFragment);
+    speelFragment(listenBtn, `/audio/${encodeURIComponent(currentSessionId)}/${encodeURIComponent(line.channelId)}?start_ms=${Math.max(0, k0 - FRAGMENT_MARGIN_MS)}&end_ms=${(k1 || k0) + FRAGMENT_MARGIN_MS}`);
   });
   const openEditor = () => { ed.classList.remove("hidden"); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); };
   on("edit", openEditor);

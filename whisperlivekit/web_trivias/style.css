@@ -2169,6 +2169,10 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 }
 .seg-time-onbekend { color: #7a2e00; }
 .tijdlijn-markering {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin: 6px 0;
   padding: 4px 10px;
   font-size: 0.85em;
@@ -2177,7 +2181,18 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   border-left: 3px solid rgba(110, 110, 110, 0.5);
   background: rgba(110, 110, 110, 0.08);
 }
-.tijdlijn-markering:not(.markering-pauze) { border-left-color: rgba(180, 40, 40, 0.7); }
+.tijdlijn-markering button {
+  flex: none;
+  padding: 1px 8px;
+  font: inherit;
+  font-style: normal;
+  color: var(--accent-strong);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tijdlijn-markering:not(.markering-pauze):not(.markering-zonder-tekst) { border-left-color: rgba(180, 40, 40, 0.7); }
 
 .playback-timeline-segment.seg-playing {
   opacity: 1;
