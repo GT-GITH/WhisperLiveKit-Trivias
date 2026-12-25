@@ -4,6 +4,10 @@ Doel: de automatische modus (`--context-modus automatisch`, 8ffdfcb) voor het ee
 echte (gesynthetiseerde en menselijke) spraak door de hele app halen, zonder de gebruiker. Alleen tellingen en
 patronen; datasetteksten en transcripten staan niet in Git (`tests/e2e/results/proef-automatisch/`).
 
+> **Gecorrigeerd op 2026-12-25.** De eerste conclusie ("inhoudelijk netto positief") was te gunstig. Zij telde alleen
+> woordfouten: een fout die in een andere, ernstigere fout veranderde, stond daardoor als "gelijk" (6 keer) of zelfs als verbetering (2 keer). Alle 49 aanpassingen
+> zijn opnieuw op betekenis nagelopen; zie "Herbeoordeling op betekenis" en de nieuwe conclusie.
+
 ## Opzet
 
 - Pod L40S 46 GB (US-IL-1, $1,09/u, ±2,3 u, ±$2,50), na afloop verwijderd.
@@ -47,6 +51,29 @@ Alle 4 "verder" zijn in categorie betekenis en hebben hetzelfde patroon: een **j
 gangbaar woord wordt vervangen door een gangbaarder synoniem** (gehoor→verhoor, opkomen→opdagen,
 hoormedewerker→gehoormedewerker, "vandaar"→"vanaf daar").
 
+### Herbeoordeling op betekenis (2026-12-25)
+Dezelfde 49 aanpassingen, stuk voor stuk naast het script gelegd (door Claude, niet beluisterd):
+
+| | aantal | waarvan zonder aandachtspunt |
+|---|---|---|
+| betekenis van het script hersteld | 37 | 21 |
+| fout vervangen door een andere fout | 8 | 6 |
+| goede tekst verslechterd | 4 | 4 |
+| **totaal** | **49** | **31** |
+
+**12 van de 49 aanpassingen (1 op de 4) zijn dus fout, en 10 daarvan gaven geen aandachtspunt.** Voorbeelden:
+
+| Script | Herkend | Automatisch gemaakt |
+|---|---|---|
+| Gülenbeweging | groelenbeweging | guerrillabeweging |
+| Eskişehir | Esquiché | Turkije |
+| Kayseri | K-serie | Turkije |
+| Darbe girişiminden (na de couppoging) | Davet işiminden | Devlet işinden (na het overheidswerk) |
+| Molaya (een pauze) | olaya | tutanağa (het verslag) |
+
+Dit is schadelijker dan de oorspronkelijke fout: "groelenbeweging" valt een lezer op, "guerrillabeweging" niet.
+Alle 8 aangepaste namen stonden zonder aandachtspunt, want de categorie naam geldt niet als kritiek.
+
 ### Echte stemmen (FLEURS) — referentie = wat de spreker voorlas
 9 automatische aanpassingen in 4 scenario's (nl_basis: 0):
 - 7 herstellen een verstaanfout (o.a. Turkse woordvormen, eigennamen, een Nederlands woord);
@@ -59,12 +86,15 @@ Niet bruikbaar in deze proef: de testgehoren zijn op de pod opnieuw gesynthetise
 15 fragmenten anders verstond en 5 nu al goed. Het oordeel van de gebruiker hoort bij de oude audio. Voor een
 audio-oordeel moeten dezelfde WAV's opnieuw door de keten (of nieuwe fragmenten beluisterd worden).
 
-## Conclusie (netto, ADR-003)
+## Conclusie (netto, ADR-003; herzien 2026-12-25)
 - Technisch: de automatische modus werkt end-to-end met een lokaal model op één L40S naast de ASR, stabiel,
   met hergebruik, pauzeren, vaststellen/verify en verslagbijlage.
-- Inhoudelijk netto positief op beide sets (Piper: 35 beter / 4 slechter; echte stemmen: 7–8 beter / 2 slechter),
-  kritieke wijzigingen blijven aandachtspunt zoals bedoeld.
-- **Terugkerend patroon** (6 van de 6 nieuwe afwijkingen): normalisatie van correct verstaan woordgebruik naar
-  een gangbaarder woord. Volgens ADR-003 sluit een terugkerend patroon die subcategorie uit; voorstel aan de
-  gebruiker om dit te bespreken (geen nieuwe regel zonder overleg).
-- Open: lange beurten (> ±2 min) laten de beurt mislukken; audio-oordeel op dezelfde WAV's ontbreekt nog.
+- Inhoudelijk: er wordt meer hersteld (37) dan fout gemaakt (12), maar 10 van die 12 fouten staan ongemerkt in de tekst en
+  een deel is ernstiger dan de oorspronkelijke fout. **Automatisch toepassen met dit model is daarmee niet verantwoord.**
+- **Twee terugkerende patronen**, niet één:
+  1. een onherkenbaar woord wordt een gangbaar, aannemelijk maar verkeerd woord (vooral namen en kernbegrippen);
+  2. een juist verstaan woord wordt een gangbaarder synoniem (gehoor→verhoor, opkomen→opdagen).
+- Als **advies** blijven de voorstellen bruikbaar: de medewerker ziet herkende tekst en voorstel naast elkaar en luistert terug.
+- De standaard blijft `advies`. Automatisch opnieuw overwegen heeft pas zin met een sterker lokaal model, en na akkoord.
+- Lange beurten lieten de beurt mislukken; opgelost in 226e8e4 (stukken van hooguit 250 tekens).
+- Open: een oordeel op de audio zelf ontbreekt nog.
