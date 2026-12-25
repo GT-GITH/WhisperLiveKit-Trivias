@@ -1175,6 +1175,7 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   background: var(--bg-subtle);
   border-radius: 4px;
 }
+.doc-view .seg-translation-error { grid-column: 3 / span 2; margin: 2px 0 4px 0; font-style: normal; }
 .doc-translation-tag {
   display: inline-block;
   margin-right: 8px;

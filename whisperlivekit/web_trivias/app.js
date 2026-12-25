@@ -3765,6 +3765,7 @@ function speelFragment(knop, url) {
 // automatische controle. Niet: live/voorlopig, markering, "geen spraak", onderbreking, en de
 // kanalen die per ontwerp Nederlands zijn (medewerker, advocaat).
 function isTranslatable(item, roleId, isNoSpeech) {
+  if (currentUser?.vertalen === false) return false; // vertalen staat op deze server niet aan: geen knop die niets doet
   if (!item || isNoSpeech || roleId === "employee" || roleId === "lawyer") return false;
   if ((item.state || "FINAL").toUpperCase() === "LIVE" || String(item.id || "").startsWith("gap_")) return false;
   if (isPlaybackMode) return !!item.status?.definitief && !item.status?.markering;

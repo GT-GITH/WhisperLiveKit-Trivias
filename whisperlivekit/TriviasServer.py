@@ -573,7 +573,8 @@ async def me(request: Request):
     if not user:
         return user
     # Of de tolkcontrole kan draaien, en of het taalmodel EXTERN is (banner in de UI).
-    return {**user, "tolkcontrole": {"beschikbaar": tolk_llm is not None,
+    return {**user, "vertalen": nllb_backend is not None,  # uit: de UI toont geen vertaalknoppen
+            "tolkcontrole": {"beschikbaar": tolk_llm is not None,
                                      **(tolk_llm.beschrijving() if tolk_llm else {})}}
 
 
@@ -3041,7 +3042,7 @@ async def translate_segment(payload: TranslateRequest):
     eerder precies de onbetrouwbare vertalingen die deze herbouw moest
     oplossen) -- duidelijke foutmelding i.p.v. stil verkeerd vertalen."""
     if nllb_backend is None:
-        return JSONResponse({"error": "vertaalfunctie niet geconfigureerd (geen --nllb-model)"}, status_code=503)
+        return JSONResponse({"error": "Vertalen staat op deze server niet aan"}, status_code=503)
 
     channel_id = payload.channel_id or ""
     if channel_id.startswith("foreign_"):
@@ -3055,8 +3056,7 @@ async def translate_segment(payload: TranslateRequest):
         )
         if not source_language:
             return JSONResponse(
-                {"error": "brontaal van dit kanaal niet bekend (geen vreemdeling-kanaal in deze sessie "
-                          "gevonden, en geen taalpaar geconfigureerd) -- vertalen niet mogelijk"},
+                {"error": "Vertalen kan hier niet: voor dit kanaal is geen tweede taal ingesteld"},
                 status_code=502,
             )
         # Brontaal hier is een gok (taal van de vreemdeling in dezelfde sessie),
@@ -3069,7 +3069,7 @@ async def translate_segment(payload: TranslateRequest):
 
     translation = translate_text(payload.text, source_language, nllb_backend)
     if translation is None:
-        return JSONResponse({"error": "vertalen mislukt"}, status_code=502)
+        return JSONResponse({"error": "Vertalen mislukt"}, status_code=502)
 
     return JSONResponse({"translation": translation})
 

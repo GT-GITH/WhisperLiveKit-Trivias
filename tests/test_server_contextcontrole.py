@@ -410,6 +410,12 @@ def test_voorstellen_zichtbaar_tijdens_de_run_en_herbeoordeling_gemeld():
     assert st4["run_id"] != st["run_id"] and st4["trigger"] == "na_correctie"
 
 
+def test_vertalen_uit_geen_knop_en_gewone_melding():
+    assert S.nllb_backend is None and client.get("/me").json()["vertalen"] is False
+    r = client.post("/translate", json={"text": "Merhaba", "channel_id": "foreign_tr", "session_id": None})
+    assert r.status_code == 503 and "--" not in r.json()["error"], r.text
+
+
 def test_vaststellen_niet_geblokkeerd_en_bevroren():
     zet_model(NepAdapter())
     sid = maak_sessie(7)
