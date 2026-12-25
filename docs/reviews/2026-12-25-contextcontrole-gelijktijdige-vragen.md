@@ -23,3 +23,7 @@ opname bestaat wel. Gemeten met losse stukken audio, niet met een volledige live
 
 **Afhankelijk van de hardware.** 13 geldt voor deze kaart, dit model en deze verdeling van het geheugen. Op andere
 hardware opnieuw meten en instellen met `--context-max-parallel` of `max_parallel` in `--context-config`.
+
+**Eindproef met de gebouwde versie** (43 beurten van een testgehoor, 13 tegelijk): 101 s, 0 mislukt, de eerste
+voorstellen na 24 s, 42 van de 43 beurten klaar na 66 s; de laatste vraag duurde nog ruim een halve minuut. De getoonde
+resttijd was in het begin ongeveer de helft te laag (47 s getoond, 84 s echt): het blijft een grove schatting.

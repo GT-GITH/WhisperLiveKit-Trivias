@@ -183,6 +183,7 @@ function kop(d) { const dv = new DataView(d.buffer, d.byteOffset); return [dv.ge
   const t = (st, open = 0, auto = 0) => { const x = c.f({ aan: true, ...st }, open, auto); return x && `${x.bezig ? "*" : ""}${x.kop} | ${x.rest}`; };
   assert.strictEqual(t({ status: "bezig", beoordeeld: 2, totaal: 6, nog_ongeveer_s: 95 }, 3),
     "*Contextcontrole bezig | 2 van 6 stukken klaar · 3 voorstellen te bekijken · nog ongeveer 2 minuten");
+  assert.strictEqual(t({ status: "bezig", beoordeeld: 5, totaal: 6, nog_ongeveer_s: 17 }), "*Contextcontrole bezig | 5 van 6 stukken klaar · nog ongeveer 1 minuut");
   assert.strictEqual(t({ status: "bezig", beoordeeld: 0, totaal: 6, nog_ongeveer_s: null }), "*Contextcontrole bezig | 0 van 6 stukken klaar");
   assert.strictEqual(t({ status: "bezig", beoordeeld: 1, totaal: 9, gepauzeerd: true }),
     "Contextcontrole gepauzeerd | gaat verder na de opname of Ververs · 1 van 9 stukken klaar");

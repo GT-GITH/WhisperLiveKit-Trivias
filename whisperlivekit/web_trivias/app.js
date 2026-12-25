@@ -4106,8 +4106,7 @@ function medewerkerBezigInTranscript() {
 
 function nogOngeveerTekst(s) {
   if (!Number.isFinite(s)) return "";
-  if (s < 60) return "nog minder dan een minuut";
-  const m = Math.round(s / 60);
+  const m = Math.max(1, Math.round(s / 60)); // nooit "bijna klaar": de laatste vraag kan ruim een minuut duren
   if (m < 90) return `nog ongeveer ${m} ${m === 1 ? "minuut" : "minuten"}`;
   return `nog ongeveer ${(Math.round(m / 30) / 2).toLocaleString("nl-NL")} uur`;
 }
