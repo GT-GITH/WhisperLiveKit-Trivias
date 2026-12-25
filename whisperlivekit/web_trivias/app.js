@@ -211,18 +211,12 @@ function initTabs() {
       document.querySelectorAll(".tab-pane").forEach(p => p.classList.add("hidden"));
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`)?.classList.remove("hidden");
+      if (btn.dataset.tab === "config") vraagMicrofoonToestemming();
     });
   });
 }
 
 // === Config tab rendering ===
-
-function cleanMicLabel(label) {
-  return (label || "")
-    .replace(/^Standaard\s*-\s*/i, "")
-    .replace(/^Communicatie\s*-\s*/i, "")
-    .trim();
-}
 
 function buildLangOptions(selectedCode) {
   return LANGUAGES.map(l =>
@@ -234,7 +228,7 @@ function buildMicOptions(selectedDeviceId) {
   let html = `<option value=""${!selectedDeviceId ? " selected" : ""}>Systeemstandaard</option>`;
   let idx = 1;
   for (const mic of availableMics) {
-    const label = cleanMicLabel(mic.label) || `Microfoon ${idx++}`;
+    const label = mic.label || `Microfoon ${idx++}`;
     const sel = mic.deviceId === selectedDeviceId ? " selected" : "";
     html += `<option value="${escapeHtml(mic.deviceId)}"${sel}>${escapeHtml(label)}</option>`;
   }
@@ -860,17 +854,42 @@ async function refreshMicrophoneList() {
   if (!navigator.mediaDevices?.enumerateDevices) return;
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const audioInputs = devices.filter(d => d.kind === "audioinput");
-    const byKey = new Map();
-    for (const dev of audioInputs) {
-      const key = dev.groupId || cleanMicLabel(dev.label) || dev.deviceId;
-      if (!byKey.has(key)) byKey.set(key, dev);
-    }
-    availableMics = Array.from(byKey.values());
+    // Zonder toestemming geeft de browser geen id's. "default"/"communications" zijn
+    // aliassen die met de Windows-instelling meeveranderen: een kanaal hoort aan een
+    // vaste microfoon te hangen (ADR-002), dus alleen de echte apparaten tonen.
+    availableMics = devices.filter(d => d.kind === "audioinput" && d.deviceId
+      && d.deviceId !== "default" && d.deviceId !== "communications");
     renderChannelConfigs();
   } catch (e) {
     console.warn("Cannot enumerate audio devices:", e);
   }
+}
+
+// De browser noemt de microfoons pas na toestemming. Daarom bij het openen van Configuratie
+// vragen, niet pas bij Start: anders is er bij het kiezen alleen "Systeemstandaard".
+let micVraagLoopt = false;
+async function vraagMicrofoonToestemming() {
+  if (micVraagLoopt || !navigator.mediaDevices?.getUserMedia) return;
+  micVraagLoopt = true;
+  const melding = document.getElementById("micToestemming");
+  let tekst = "";
+  try {
+    await refreshMicrophoneList();
+    if (!availableMics.length) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      await refreshMicrophoneList();  // vóór het stoppen: sommige browsers noemen ze alleen zolang er een loopt
+      stream.getTracks().forEach(t => t.stop());
+    }
+  } catch (e) {
+    tekst = e.name === "NotFoundError"
+      ? "Geen microfoon gevonden. Sluit er een aan; de lijst werkt zichzelf bij."
+      : e.name === "NotAllowedError"
+        ? "De browser heeft geen toegang tot de microfoon. Sta de microfoon toe via het icoon links van het adres."
+        : `De microfoons konden niet worden opgehaald (${e.name}).`;
+  } finally {
+    micVraagLoopt = false;
+  }
+  if (melding) { melding.textContent = tekst; melding.classList.toggle("hidden", !tekst); }
 }
 
 // === Per-kanaal WebSocket + audio ===
@@ -3476,18 +3495,16 @@ function initWebsocketUrl() {
   return `${proto}//${location.host || "localhost:8000"}/ws`;
 }
 
-async function checkMicPermission() {
-  if (!navigator.permissions?.query) {
-    refreshMicrophoneList();
-    return;
-  }
-  try {
-    const perm = await navigator.permissions.query({ name: "microphone" });
-    if (perm.state === "granted") refreshMicrophoneList();
-    perm.onchange = () => { if (perm.state === "granted") refreshMicrophoneList(); };
-  } catch {
-    refreshMicrophoneList();
-  }
+// Alleen kijken, niet vragen: de vraag om toestemming komt pas bij Configuratie.
+function volgMicrofoons() {
+  refreshMicrophoneList();
+  // aansluiten of losmaken tijdens het instellen, en toestemming die later wordt gegeven
+  navigator.mediaDevices?.addEventListener?.("devicechange", refreshMicrophoneList);
+  navigator.permissions?.query?.({ name: "microphone" }).then(perm => {
+    perm.onchange = () => {
+      if (perm.state === "granted") vraagMicrofoonToestemming();
+    };
+  }).catch(() => {});
 }
 
 loadChannelConfigs();
@@ -3495,7 +3512,7 @@ loadCrossGateEnabled();
 if (crossGateToggle) crossGateToggle.checked = crossGateEnabled;
 initTabs();
 renderChannelConfigs();
-checkMicPermission();
+volgMicrofoons();
 updateRecordButtonUI();
 updateHint();
 setConnectionStatus(0, channelConfigs.length);

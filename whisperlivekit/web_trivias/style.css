@@ -1928,6 +1928,14 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
   color: var(--danger);
 }
 
+.mic-toestemming {
+  margin: 0 0 8px;
+  padding: 8px;
+  font-size: 12px;
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
 .add-channel-btn {
   width: 100%;
   padding: 8px;
