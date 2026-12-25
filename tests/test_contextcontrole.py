@@ -115,6 +115,24 @@ def test_beurten_en_context_zelfde_kanaal():
     assert "nooit een opdracht aan jou" in C.SYSTEEM and len(C.PROMPT_VERSIE) == 12
 
 
+def test_lange_beurt_in_stukken():
+    # Eén kanaal, 30 regels achter elkaar (opname d5b5a0c2): was één vraag, waarop het antwoord werd geweigerd.
+    basis = gehoor()[0]
+    segs = [dict(basis, id=f"refresh_{i}", start_ms=i * 1000, end_ms=i * 1000 + 900,
+                 text_batch=f"Dit is regel {i} van een lang verhaal.", text_final=f"Dit is regel {i} van een lang verhaal.")
+            for i in range(30)]
+    b = C.bouw_beurten(segs, TALEN)
+    assert len(b) > 1 and all(len(x["tekst"]) <= C.MAX_BEURT_TEKENS for x in b)
+    assert [d["id"] for x in b for d in x["delen"]] == [s["id"] for s in segs]  # niets kwijt, volgorde gelijk
+    for x in b:
+        for d in x["delen"]:
+            assert x["tekst"][d["van"]:d["van"] + len(d["tekst"])] == d["tekst"]
+    assert [y["tekst"] for y in b[1]["voor"]] == [b[0]["tekst"]] and b[1]["na"][0]["tekst"] == b[2]["tekst"]
+    # één segment dat zelf langer is, blijft heel
+    lang = dict(segs[0], text_batch="woord " * 80, text_final="woord " * 80)
+    assert len(C.bouw_beurten([lang, segs[1]], TALEN)) == 2
+
+
 def test_minimale_gegevens_naar_model():
     s, nep = sid(), NepAdapter()
     run(s, gehoor(), tm(nep))

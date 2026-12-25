@@ -142,6 +142,8 @@ behaves exactly as without it.
   sha256}, runs, tellingen}` and per segment `context_status, aandacht_context, contextvoorstel_id`; a
   vastgesteld version reads only that prefix of the context file, so a later analysis cannot change it;
   `GET /verify` reports `context: ok|GEWIJZIGD|ontbreekt`.
+- **Long turns** (one speaker without interruption, > 250 characters) are asked in pieces of whole segments,
+  each with the pieces around it as context; ordinary turns stay whole.
 - **Storage**: append-only `recordings/session_<id>.context.jsonl` (`run_gestart`, `beurt_beoordeeld`,
   `beurt_mislukt`, `run_klaar|run_mislukt|run_afgebroken`), deleted with the session; after deletion
   nothing more is written.

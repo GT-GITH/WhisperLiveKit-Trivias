@@ -50,6 +50,25 @@ def test_segments_updated_in_place():
     assert segs[0].end == 1.55 and segs[1].start == 1.75 and segs[1].end == 2.0 and segs[2].start == 5
 
 
+def test_word_before_pause_stays_with_its_speech():
+    # Gemeten (opname d5b5a0c2): "Goedemorgen" klinkt 7,2-7,9 s, dan een pauze, dan "ik ben de".
+    out = wt.refine([(8.56, 9.12), (9.12, 9.68), (9.68, 9.96)], [(0.0, 7.23), (7.97, 9.7)], closes=[True, False, False])
+    assert abs(out[0][0] - 7.18) < 0.01 and abs(out[0][1] - 8.02) < 0.01 and abs(out[1][0] - 9.65) < 0.01, out
+    # "thuis ontvangen. | Askerlik | celbini evde"
+    out = wt.refine([(135.5, 136.02), (136.02, 136.42), (137.89, 139.29), (139.29, 140.69), (140.69, 142.49)],
+                    [(136.7, 137.6), (138.5, 140.35)], closes=[False, True, False, False, False])
+    assert abs(out[2][0] - 137.55) < 0.01 and abs(out[2][1] - 138.55) < 0.01 and out[3][0] >= 140.29, out
+
+
+def test_missed_speech_stays_visible():
+    # 4 s spraak zonder tekst is geen "Ja": niet eroverheen leggen, de dekkingscontrole moet hem zien.
+    out = wt.refine([(6.2, 6.6), (8.0, 8.5)], [(0.0, 1.0), (5.0, 7.9)])
+    assert out[0][0] > 5.0, out
+    # Spraak die al tekst heeft, krijgt er geen woord bij.
+    out = wt.refine([(1.0, 1.7), (2.6, 3.0), (3.9, 4.5)], [(0.0, 1.1), (1.9, 3.8)])
+    assert out[1][0] > 1.9, out
+
+
 if __name__ == "__main__":
     tests = [v for k, v in list(globals().items()) if k.startswith("test_")]
     for t in tests:

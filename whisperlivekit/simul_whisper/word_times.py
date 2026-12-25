@@ -8,6 +8,9 @@ Twee correcties, gemeten tegen een onafhankelijk uitlijnmodel (Engels, Nederland
 1. LEAD_S: de woordtijden van faster-whisper liggen vast te vroeg (mediaan 0,14-0,24 s).
 2. Ziet de spraakdetectie een pauze bij een woordgrens, dan eindigt het woord ervoor waar
    de pauze begint en begint het woord erna waar hij eindigt.
+3. Zet faster-whisper een woord in de pauze ná de spraak waar het bij hoort ("Goedemorgen" ... "ik
+   ben"), dan gaat het terug naar die spraak. Doorschuiven tot na de pauze (stap 2) liet die spraak
+   zonder tekst achter, waarna de dekkingscontrole hem nog een keer uitschreef (user 2026-12-25).
 Tekst en volgorde veranderen nooit. Niet gemeten voor Arabisch, Farsi en finetunes.
 
 Puur numpy; getest in tests/test_word_times.py.
@@ -29,6 +32,10 @@ CLOSE_MATCH_S = 0.6  # ... en zoveel als die grens een regel of zin afsluit
 MAX_PUSH_S = 1.0    # ligt een woord verder in een pauze dan dit, dan niet verschuiven
 EDGE_S = 0.05       # marge zodat een zachte eerste of laatste klank niet wegvalt
 MIN_WORD_S = 0.06
+# Stap 3 alleen als de spraak bij de woorden past. Veel langere spraak zonder tekst kan gemiste spraak zijn:
+# die moet de dekkingscontrole blijven zien.
+ISLAND_MIN_S = 0.3
+ISLAND_EXTRA_S = 0.5
 
 
 def levels_db(audio: np.ndarray, n_frames: int) -> np.ndarray:
@@ -73,7 +80,9 @@ def refine(words: Sequence[Tuple[float, float]], quiet: Sequence[Tuple[float, fl
     reach = np.full(n + 1, MATCH_S)
     if closes is not None:
         reach[1:][np.asarray(closes, bool)] = close_match_s
+    voice_from = 0.0  # einde van de vorige pauze: [voice_from, p] is de spraak vóór deze pauze
     for p, q in quiet:
+        q_prev, voice_from = voice_from, q
         dist = np.minimum(np.abs(ends - p), np.abs(starts - p))
         k = int(np.argmin(dist / reach))
         if dist[k] <= reach[k]:
@@ -81,6 +90,19 @@ def refine(words: Sequence[Tuple[float, float]], quiet: Sequence[Tuple[float, fl
                 out[k - 1][1] = p + EDGE_S
         else:
             k = int(np.searchsorted(starts, p))
+        # Woorden die ruim vóór het einde van de pauze ophouden, terwijl de spraak ervoor geen tekst heeft.
+        m = k
+        while m < n and out[m][1] <= q - MATCH_S:
+            m += 1
+        spoken = sum(b - a for a, b in out[k:m])
+        if (m > k and ISLAND_MIN_S <= p - q_prev <= spoken + ISLAND_EXTRA_S
+                and (k == 0 or out[k - 1][1] <= q_prev + EDGE_S)):
+            t, scale = max(0.0, q_prev - EDGE_S), (p - q_prev + 2 * EDGE_S) / spoken
+            for j in range(k, m):
+                dur = (out[j][1] - out[j][0]) * scale
+                out[j][0], out[j][1] = t, t + dur
+                t += dur
+            k = m
         # Wat erna komt, begint niet in de pauze.
         for j in range(k, n):
             start = q - EDGE_S + (j - k) * MIN_WORD_S

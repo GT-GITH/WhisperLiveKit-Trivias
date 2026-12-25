@@ -71,7 +71,7 @@ from whisperlivekit.segment_status import (
 logger = logging.getLogger("whisperlivekit.contextcontrole")
 
 RECORDINGS_DIR = Path("recordings")
-MODULE_VERSIE = "context-1"
+MODULE_VERSIE = "context-2"  # 2: lange beurten in stukken
 MODUS_UIT, MODUS_ADVIES, MODUS_AUTOMATISCH = "uit", "advies", "automatisch"
 MODI = (MODUS_UIT, MODUS_ADVIES, MODUS_AUTOMATISCH)
 # Regel voor automatisch toepassen; verhogen bij elke wijziging (vastgelegd per run).
@@ -80,6 +80,10 @@ MODI = (MODUS_UIT, MODUS_ADVIES, MODUS_AUTOMATISCH)
 AUTO_VERSIE = "auto-1"
 BEURTEN_VOOR = BEURTEN_NA = 3
 MAX_MELDINGEN = 5
+# Het model is gemeten op korte uitingen met een paar zinnen eromheen. Praat iemand lang door, dan is de hele
+# opname van dat kanaal één beurt; die gaat in stukken van hooguit zoveel tekens (hele segmenten). In de
+# testgehoren was de langste beurt 248 tekens: gewone beurten blijven dus heel.
+MAX_BEURT_TEKENS = 250
 
 # De gemeten opdracht (tests/e2e/context_experiment.py, SYSTEEM + bericht(variant="omgeving")), met één regel
 # erbij die zegt dat de tekst data is en geen opdracht (voorstel §7b). Elke wijziging = nieuwe promptversie.
@@ -217,7 +221,7 @@ def rol(channel_id: Optional[str]) -> str:
 
 def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, Optional[str]]) -> List[Dict[str, Any]]:
     """Segmenten (na apply_corrections, in sessievolgorde) -> beurten. Opeenvolgende segmenten van één kanaal
-    vormen een beurt; markeringen en segmenten zonder geldende tekst ("geen spraak") doen niet mee.
+    vormen een beurt, een lange beurt meerdere (MAX_BEURT_TEKENS); markeringen en segmenten zonder geldende tekst ("geen spraak") doen niet mee.
 
     De tolk spreekt per beurt een van twee talen: na een beurt in de vreemde taal Nederlands, anders de vreemde
     taal (zoals tolkcontrole.bouw_beurten)."""
@@ -232,7 +236,8 @@ def bouw_beurten(segmenten: List[Dict[str, Any]], talen: Dict[str, Optional[str]
         deel = {"id": s.get("id"), "channel_id": ch, "start_ms": s.get("start_ms"), "end_ms": s.get("end_ms"),
                 "tekst": tekst, "machine": " ".join(machine_text(s).split()),
                 "beschermd": beoordeling(s) != BEOORDELING_NIET}
-        if beurten and beurten[-1]["channel_id"] == ch:
+        if (beurten and beurten[-1]["channel_id"] == ch
+                and len(beurten[-1]["tekst"]) + 1 + len(tekst) <= MAX_BEURT_TEKENS):
             b = beurten[-1]
             deel["van"] = len(b["tekst"]) + 1
             b["tekst"] += " " + tekst
@@ -386,7 +391,7 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
             "type": "run_gestart", "run_id": run_id, "trigger": trigger, "ververs_run_id": ververs_run_id,
             "module_versie": MODULE_VERSIE, "prompt_versie": PROMPT_VERSIE, "indeling_versie": ci.VERSIE,
             "modus": modus, "auto_versie": AUTO_VERSIE if modus == MODUS_AUTOMATISCH else None,
-            "variant": {"naam": "omgeving", "beurten_voor": BEURTEN_VOOR, "beurten_na": BEURTEN_NA,
+            "variant": {"naam": "omgeving", "beurten_voor": BEURTEN_VOOR, "beurten_na": BEURTEN_NA, "max_beurt_tekens": MAX_BEURT_TEKENS,
                         "context_bron": "zelfde_kanaal"},
             "taalmodel": taalmodel.herkomst(), "taalmodel_sleutel": sleutel_tm, "tijdlijn_sha256": tijdlijn_sha256,
             "te_beoordelen": len(taken), "overgeslagen": {"beschermd": len(beurten) - len(taken)}}):
