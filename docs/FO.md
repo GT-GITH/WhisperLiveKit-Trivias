@@ -287,8 +287,11 @@ spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. O
   tekst. Technische herkomst (model, revisie, promptversie, run, contextbeurten) ingeklapt.
 - **Beslissingen** staan alleen in de correctielaag. Overnemen = een gewone correctie met verwijzing naar
   het voorstel; Negeren sluit alleen het contextpunt en is geen akkoord (een technisch aandachtspunt blijft
-  open, geen ✓). Een voorstel vervalt zodra tekst, context, taal, indeling of een menselijke beslissing
-  verandert; de server weigert een vervallen voorstel.
+  open, geen ✓). Een voorstel vervalt alleen door iets op de regel zelf (andere herkende tekst,
+  taal, indeling of een menselijke beslissing); de server weigert een vervallen voorstel.
+- **Voorstellen blijven staan** (sinds 2026-12-25, modus advies) als de medewerker een andere regel verbetert.
+  Een nieuwe analyse start alleen na Ververs, niet na een correctie. In modus automatisch blijft een
+  veranderde context wel gelden als reden om te vervallen en opnieuw te analyseren.
 - **Elders:** open voorstellen komen nooit als tekst in verslag, vertaling, vertaalvergelijking of AI; een
   open contextpunt geeft "[controleer de audio]" in het verslag. Een correctie na het maken van het verslag
   maakt het verslag verouderd.
@@ -296,7 +299,7 @@ spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. O
   automatische terugval naar een externe provider.
 - **Voortgang** (sinds 2026-12-25): één regel direct boven het transcript, die bij scrollen in beeld blijft:
   bezig (met draaiend teken, "x van y stukken klaar", aantal voorstellen en een grove schatting van de
-  resterende tijd), gepauzeerd tijdens opname of Ververs, opnieuw bezig na een correctie, klaar, of niet
+  resterende tijd), gepauzeerd tijdens opname of Ververs, klaar, of niet
   gelukt met reden. De schatting verschijnt pas na drie beantwoorde vragen.
 - **Voorstellen verschijnen zodra een stuk klaar is**, niet pas aan het eind. Het scherm wordt niet
   bijgewerkt terwijl de medewerker typt, een fragment beluistert of tekst selecteert.

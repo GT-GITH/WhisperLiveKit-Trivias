@@ -2172,9 +2172,11 @@ async def add_correction(session_id: str, request: Request):
 
 
 def _context_na_correctie(session_id: str) -> None:
-    """Een correctie verandert de context van buurbeurten: na een stille periode opnieuw analyseren (alleen
-    veranderde vragen gaan naar het model; de rest wordt hergebruikt)."""
-    if context_taalmodel is not None and contextcontrole.pad(session_id).exists():
+    """Alleen in modus automatisch: een correctie verandert de context van buurbeurten, dus na een stille periode
+    opnieuw analyseren (alleen veranderde vragen gaan naar het model). In modus advies blijven de voorstellen
+    staan tot de medewerker ze behandelt; een nieuwe analyse komt dan alleen na Ververs. Opnieuw vragen gaf daar
+    andere antwoorden op dezelfde regels, waardoor goede voorstellen verdwenen (gemeten 2026-12-25)."""
+    if context_taalmodel is not None and _context_inst["modus"] == contextcontrole.MODUS_AUTOMATISCH and contextcontrole.pad(session_id).exists():
         _context_aanvragen(session_id, "na_correctie", vertraging=_context_inst["herbeoordeel_na_s"])
 
 

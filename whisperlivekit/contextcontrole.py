@@ -592,7 +592,10 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
         # waarop de analyse berustte vs. nu
         oude_seg = next((s for s in ev["segmenten"] if s["id"] == seg.get("id")), {})
         b = beurt_van.get(sleutel)
-        redenen = []
+        # Een voorstel vervalt door iets op de regel zelf. Verandert alleen de omliggende tekst (de medewerker
+        # verbeterde een regel ernaast), dan blijft een advies staan: de medewerker beslist, en het mag niet
+        # onder de handen verdwijnen. Uitzonderingen: automatisch toepassen, en een voorstel over een regelgrens.
+        redenen, context_anders = [], False
         if oude_seg.get("machine_sha256") != _kort(" ".join(machine_text(seg).split())):
             redenen.append("tekst")
         if beoordeling(seg) != BEOORDELING_NIET:
@@ -601,7 +604,7 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
             redenen.append("indeling")
         elif b["beurt_sha256"] != ev.get("beurt_sha256") or \
                 b["context_sha256"] != (ev.get("context") or {}).get("sha256"):
-            redenen.append("context")
+            context_anders = True
         if b is not None and b.get("taal") != ev.get("taal"):
             redenen.append("taal")
         corr = seg.get("correction") or {}
@@ -622,9 +625,9 @@ def annoteer(segmenten: List[Dict[str, Any]], context_events: List[Dict[str, Any
                 b_ev = besluit[v["voorstel_id"]]
                 x["status"] = TERUGGEDRAAID if b_ev.get("besluit") == BESLUIT_TERUGGEDRAAID else GENEGEERD
                 x["besluit_event_id"] = b_ev["event_id"]
-            elif redenen:
+            elif redenen or (context_anders and (run.get("modus") == MODUS_AUTOMATISCH or v.get("over_segmentgrens"))):
                 x["status"] = VEROUDERD
-                x["verouderd"] = [VEROUDERD_TEKST[r] for r in redenen]
+                x["verouderd"] = [VEROUDERD_TEKST[r] for r in redenen + ["context"] * context_anders]
             else:
                 x["status"] = OPEN
             if x["status"] == OPEN and v["overneembaar"]:

@@ -183,7 +183,7 @@ only the local OpenAI-compatible adapter is built; `profielen.json` holds the me
 thinking profile). Off unless `--context-llm-url`/`--context-config` is set; external endpoints are refused
 unless `--context-extern-toegestaan` (no fallback, ever). Starts by itself after every successful Ververs
 (`_run_refresh` → `_context_aanvragen`), one background worker, pauses while any channel streams or a
-Ververs runs, re-queues after corrections (only changed questions go to the model). Append-only
+Ververs runs. In `advies` proposals stay open until handled and only Ververs re-analyses; only in `automatisch` a correction makes neighbours stale and re-queues. Append-only
 `recordings/session_<id>.context.jsonl`; decisions only in `corrections.jsonl` (`contextvoorstel` on a
 correction, event type `contextvoorstel` besluit `genegeerd`); status derived per GET
 (`contextcontrole.annoteer` in `_corrected_transcript`), a stale proposal is refused. An open proposal is an

@@ -334,9 +334,20 @@ def test_verouderd_per_toets_en_besluiten():
     segs[1]["text_final"] = "Was u niet bang om aangehouden te worden?"
     v = status(s, segs)[("employee", "refresh_2500")]["context"]["voorstellen"][0]
     assert v["status"] == "verouderd" and "herkende tekst" in v["verouderd"][0], v
-    # context: een buurbeurt van dezelfde spreker is gecorrigeerd
+    # context: een buurbeurt van dezelfde spreker is gecorrigeerd -> een advies blijft gewoon staan
     ev = _corr(s, gehoor()[5], "Dank u wel, tot ziens.")
-    v = status(s, gehoor(), [ev])[("employee", "refresh_2500")]["context"]["voorstellen"][0]
+    x = status(s, gehoor(), [ev])[("employee", "refresh_2500")]
+    assert x["context"]["voorstellen"][0]["status"] == "open" and S.segment_status(x)["aandachtspunt"], x["context"]
+    # ... ook als de regel ernaast in DEZELFDE beurt is verbeterd
+    zelfde = gehoor()[0]
+    assert zelfde["channel_id"] == "employee"
+    ev = _corr(s, zelfde, "Een verbeterde eerste regel.")
+    assert status(s, gehoor(), [ev])[("employee", "refresh_2500")]["context"]["status"] == "open"
+    # ... maar in modus automatisch niet: daar wordt niets toegepast op grond van oude context
+    s2 = sid()
+    run(s2, gehoor(), tm(), modus=C.MODUS_AUTOMATISCH)
+    ev = _corr(s2, gehoor()[5], "Dank u wel, tot ziens.")
+    v = status(s2, gehoor(), [ev])[("employee", "refresh_2500")]["context"]["voorstellen"][0]
     assert v["status"] == "verouderd" and any("omliggende" in r for r in v["verouderd"]), v
     # taal
     talen = dict(TALEN, employee="en")

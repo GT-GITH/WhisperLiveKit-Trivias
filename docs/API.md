@@ -101,7 +101,7 @@ behaves exactly as without it.
 
 - **Starts by itself** after every successful Ververs (manual and automatic after Stop), in the background
   (one worker per server; recording, live and Ververs go first: no new model questions while a channel is
-  streaming or a Ververs runs). After a correction or undo the session is re-queued after a quiet period;
+  streaming or a Ververs runs). In mode `automatisch` only (since 2026-12-25), a correction or undo re-queues the session after a quiet period;
   only questions whose input changed go to the model (`vraag_sleutel` = model key + prompt version +
   question; a reused answer is logged as `hergebruikt_van`). A new Ververs, Vaststellen, deletion or
   switching the module off stops a running analysis. Never started from the client.
@@ -136,8 +136,10 @@ behaves exactly as without it.
   `{type: contextvoorstel, besluit: genegeerd}`. Not an akkoord: a technical attention point on the same
   segment stays open, no ✓. Undo via `POST /sessions/{id}/corrections/{event_id}/undo`. The `voorstel_id`
   is content-addressed, so the decision survives later runs.
-- **Stale**: a proposal lapses (`verouderd` with reasons) when the recognised text, the turn grouping, the
-  surrounding text of the same speaker, the language or a human decision on the segment changed.
+- **Stale**: a proposal lapses (`verouderd` with reasons) when the recognised text of its own segment, the
+  turn grouping, the language or a human decision on that segment changed. A change in the surrounding text
+  only makes it lapse in mode `automatisch`, or when the proposal crosses a segment boundary; an advice stays
+  until the employee handles it or a Ververs brings a new analysis.
 - **Effect elsewhere**: only accepted or own corrections change the text. Open proposals never reach the
   report, translation, vertaalvergelijking or AI as text; an open context point gives `[controleer de
   audio]` in the report and `ai_kenmerk: technisch_onzeker` plus `context_signaal` (category only) in

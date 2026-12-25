@@ -310,8 +310,47 @@ def test_overnemen_negeren_zelf_corrigeren_en_verouderd():
     wacht(sid)
 
 
-def test_correctie_herbeoordeelt_buren_zonder_dubbel_werk():
+def test_correctie_laat_andere_voorstellen_staan():
+    """Modus advies: een punt behandelen laat de andere punten ongemoeid en stelt geen nieuwe vragen."""
     nep = zet_model(NepAdapter())
+    sid = maak_sessie(41)
+    ververs(sid)
+    run_id = wacht(sid)["run_id"]
+    n = len(nep.vragen)
+    r = client.post(f"/sessions/{sid}/corrections", json={
+        "channel_id": "interpreter", "segment_id": "refresh_3500",
+        "expected_text": "Gözaltına alınmaktan korkmadınız mı?", "new_text": "Tutuklanmaktan korkmadınız mı?"})
+    assert r.status_code == 200, r.text
+    r = client.post(f"/sessions/{sid}/corrections", json={
+        "channel_id": "employee", "segment_id": "refresh_13000", "expected_text": "Dank u wel.",
+        "new_text": "Dank u wel, tot ziens."})
+    assert r.status_code == 200, r.text
+    for _ in range(2):  # meteen, en ook na de tijd waarin vroeger een hercontrole begon (0,2 s)
+        t = transcript(sid)
+        for sleutel in (("employee", "refresh_0"), ("interpreter", "refresh_10000"), ("foreign_tr", "refresh_6500")):
+            assert t[sleutel]["status"]["context"]["status"] == "open", sleutel
+        time.sleep(0.6)
+    st = stand(sid)
+    assert st["status"] == "klaar" and st["run_id"] == run_id and not st.get("opnieuw_gepland") and len(nep.vragen) == n
+    # en het voorstel is daarna nog gewoon over te nemen
+    v = t[("interpreter", "refresh_10000")]["status"]["context"]["voorstellen"][0]
+    r = client.post(f"/sessions/{sid}/corrections", json={
+        "channel_id": "interpreter", "segment_id": "refresh_10000", "expected_text": "Ik ben geboren in Ismeer.",
+        "new_text": v.get("overname_tekst") or v["mogelijk_tekst"], "contextvoorstel_id": v["voorstel_id"],
+        "besluit": "overgenomen" if v["overneembaar"] else "zelf_gecorrigeerd"})
+    assert r.status_code == 200, r.text
+
+
+def test_automatisch_correctie_herbeoordeelt_buren_zonder_dubbel_werk():
+    nep = zet_model(NepAdapter())
+    S._context_inst["modus"] = "automatisch"
+    try:
+        _herbeoordeling(nep)
+    finally:
+        S._context_inst["modus"] = "advies"
+
+
+def _herbeoordeling(nep):
     sid = maak_sessie(4)
     ververs(sid)
     wacht(sid)
@@ -389,6 +428,7 @@ def test_voorstellen_zichtbaar_tijdens_de_run_en_herbeoordeling_gemeld():
     st = wacht(sid)
     assert st["voorstellen"] == 3 and not st.get("opnieuw_gepland")
     S._context_inst["herbeoordeel_na_s"] = 1.0
+    S._context_inst["modus"] = "automatisch"
     r = client.post(f"/sessions/{sid}/corrections", json={
         "channel_id": "employee", "segment_id": "refresh_0",
         "expected_text": "Was u niet boon om aangehouden te worden?",
@@ -407,6 +447,7 @@ def test_voorstellen_zichtbaar_tijdens_de_run_en_herbeoordeling_gemeld():
         if st4["status"] == "klaar" and st4["run_id"] != st["run_id"]:
             break
         time.sleep(0.05)
+    S._context_inst["modus"] = "advies"
     assert st4["run_id"] != st["run_id"] and st4["trigger"] == "na_correctie"
 
 
