@@ -268,6 +268,37 @@ def test_pauze_en_afbreken():
     assert C.open_runs(s) == []
 
 
+def test_voortgang_schatting_en_hergebruik_eerst():
+    """Voorstellen tellen mee zodra een stuk klaar is; een schatting pas na drie echte antwoorden; wat al
+    beantwoord was komt bij een volgende run als eerste terug."""
+    s = sid()
+    gezien = []
+    orig = C.schrijf
+
+    def schrijf(session_id, ev):
+        uit = orig(session_id, ev)
+        gezien.append((ev["type"], bool(ev.get("hergebruikt_van")), C.stand(session_id)))
+        return uit
+    C.schrijf = schrijf
+    try:
+        run(s, gehoor(), tm(), max_parallel=1)
+        eerste = [st for t, _h, st in gezien if t == "beurt_beoordeeld"]
+        assert [st["beoordeeld"] for st in eerste] == [1, 2, 3, 4, 5]
+        assert eerste[0]["status"] == "bezig" and max(st["voorstellen"] for st in eerste[:-1]) > 0
+        assert [st["nog_ongeveer_s"] is None for st in eerste] == [True, True, False, False, True]
+        gezien.clear()
+        anders = gehoor()
+        anders[0]["text_final"] = anders[0]["text_batch"] = "Een heel andere eerste zin van de medewerker."
+        run(s, anders, tm(), max_parallel=1)
+        hergebruikt = [h for t, h, _st in gezien if t == "beurt_beoordeeld"]
+        assert any(hergebruikt) and not all(hergebruikt)
+        assert hergebruikt == sorted(hergebruikt, reverse=True), hergebruikt
+    finally:
+        C.schrijf = orig
+    assert C._nog_ongeveer_s({"max_parallel": 10}, [{"duur_s": 60.0}] * 3, 103) == 660
+    assert C._nog_ongeveer_s({}, [{"duur_s": 0.0, "hergebruikt_van": "x"}] * 9, 20) is None
+
+
 def test_verwijderd_schrijft_niets_meer():
     s, wacht = sid(), threading.Event()
     nep = NepAdapter(wacht=wacht)

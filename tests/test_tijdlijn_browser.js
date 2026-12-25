@@ -172,3 +172,25 @@ function kop(d) { const dv = new DataView(d.buffer, d.byteOffset); return [dv.ge
   assert.strictEqual(c.api.overgeslagenTussen(tl, ["employee"], 1000, 59000).length, 0);
   console.log("OK   afspelen: elke sprong noemt overgeslagen pauzes en technische onderbrekingen van de gekozen kanalen");
 }
+
+// ---------------------------------------------------------------- app.js (voortgang contextcontrole)
+{
+  const a = app.indexOf("function nogOngeveerTekst"), b = app.indexOf("function renderContextVoortgang");
+  const c = {};
+  vm.createContext(c);
+  vm.runInContext('const contextLoopt = st => !!st && (st.status === "bezig" || st.status === "wachtrij");\n' +
+    app.slice(a, b) + "\nthis.f = contextVoortgangTekst;", c);
+  const t = (st, open = 0, auto = 0) => { const x = c.f({ aan: true, ...st }, open, auto); return x && `${x.bezig ? "*" : ""}${x.kop} | ${x.rest}`; };
+  assert.strictEqual(t({ status: "bezig", beoordeeld: 2, totaal: 6, nog_ongeveer_s: 95 }, 3),
+    "*Contextcontrole bezig | 2 van 6 stukken klaar · 3 voorstellen te bekijken · nog ongeveer 2 minuten");
+  assert.strictEqual(t({ status: "bezig", beoordeeld: 0, totaal: 6, nog_ongeveer_s: null }), "*Contextcontrole bezig | 0 van 6 stukken klaar");
+  assert.strictEqual(t({ status: "bezig", beoordeeld: 1, totaal: 9, gepauzeerd: true }),
+    "Contextcontrole gepauzeerd | gaat verder na de opname of Ververs · 1 van 9 stukken klaar");
+  assert.strictEqual(t({ status: "bezig", trigger: "na_correctie", beoordeeld: 1, totaal: 6 }), "*Contextcontrole kijkt opnieuw na een correctie | 1 van 6 stukken klaar");
+  assert.strictEqual(t({ status: "klaar" }, 1), "Contextcontrole klaar | 1 voorstel te bekijken");
+  assert.strictEqual(t({ status: "klaar", mislukt_beurten: 2 }), "Contextcontrole klaar | geen open voorstellen · 2 stukken niet gelukt");
+  assert.strictEqual(t({ status: "mislukt", fout: "geen antwoord", opnieuw_gepland: true }),
+    "Contextcontrole niet gelukt | geen antwoord · wordt later vanzelf opnieuw geprobeerd");
+  assert.strictEqual(c.f({ aan: false, status: "uit" }, 0, 0), null);
+  console.log("OK   app.js: voortgang van de contextcontrole in gewone taal");
+}

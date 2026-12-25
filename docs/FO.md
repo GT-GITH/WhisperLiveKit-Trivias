@@ -294,14 +294,18 @@ spreker en wijst plekken aan waar mogelijk iets anders is gezegd dan er staat. O
   maakt het verslag verouderd.
 - **Externe verwerking** staat standaard uit en kan alleen per klantomgeving worden toegestaan; nooit een
   automatische terugval naar een externe provider.
-- **Voortgang:** alleen een stille regel in de vaststellingsbalk ("Contextcontrole loopt (x van y)",
-  "afgerond", "niet beschikbaar").
+- **Voortgang** (sinds 2026-12-25): één regel direct boven het transcript, die bij scrollen in beeld blijft:
+  bezig (met draaiend teken, "x van y stukken klaar", aantal voorstellen en een grove schatting van de
+  resterende tijd), gepauzeerd tijdens opname of Ververs, opnieuw bezig na een correctie, klaar, of niet
+  gelukt met reden. De schatting verschijnt pas na drie beantwoorde vragen.
+- **Voorstellen verschijnen zodra een stuk klaar is**, niet pas aan het eind. Het scherm wordt niet
+  bijgewerkt terwijl de medewerker typt, een fragment beluistert of tekst selecteert.
 - **Drie modi** (per klantomgeving): *uit*, *advies* (standaard, zoals hierboven) en *automatisch*. Welke
   modus gold, staat per analyse vast; een latere instelling verandert een eerdere analyse niet.
 - **Automatisch** (sinds 2026-12-23; alleen in een testomgeving tot validatie en akkoord, ADR-003): elk
   actueel, geldig gekoppeld voorstel met vervangende tekst wordt toegepast, ook bij namen, woordvormen,
   personen, getallen en ontkenningen. Geen bevestiging nodig. De lijst toont gewoon de aangepaste tekst,
-  zonder icoon; de vaststellingsbalk zegt stil "N regels automatisch aangepast". Het detailvenster toont
+  zonder icoon; de voortgangsregel zegt "N regels automatisch aangepast". Het detailvenster toont
   "Automatisch aangepast op basis van de context" met *Herkend* en *Aangepast* en de knop
   **Terugdraaien** (daarna "Automatische aanpassing teruggedraaid · Opnieuw toepassen"). Een kritieke
   aanpassing blijft een aandachtspunt met "Luister deze passage terug". Een menselijke correctie gaat

@@ -142,6 +142,9 @@ def test_sleutel_hergebruik_hangt_aan_instellingen():
     ka = T.bouw({"provider": "lokaal", "endpoint": "http://127.0.0.1:1/v1", "profiel": "a"}, profielen=p).sleutel()
     kb = T.bouw({"provider": "lokaal", "endpoint": "http://127.0.0.1:1/v1", "profiel": "b"}, profielen=p).sleutel()
     ka2 = T.bouw({"provider": "lokaal", "endpoint": "http://127.0.0.1:2/v1", "profiel": "a"}, profielen=p).sleutel()
+    sneller = {k: {**v, "max_parallel": 99} for k, v in p.items()}
+    assert ka == T.bouw({"provider": "lokaal", "endpoint": "http://127.0.0.1:1/v1", "profiel": "a"},
+                        profielen=sneller).sleutel()  # aantal tegelijk verandert geen antwoord
     assert ka != kb and ka == ka2
 
 

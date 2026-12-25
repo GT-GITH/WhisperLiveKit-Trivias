@@ -4057,49 +4057,96 @@ function contextTechHtml(ctx) {
     <dt>Contextrun</dt><dd>${escapeHtml(h.run_id || "")}${h.prompt_versie ? ` · prompt ${escapeHtml(h.prompt_versie)}` : ""}${h.indeling_versie ? ` · ${escapeHtml(h.indeling_versie)}` : ""}</dd>`;
 }
 
-// Voortgang: alleen een stille regel in de vaststellingsbalk. Nooit wachten, nooit verplicht.
+// Voortgang: één regel boven het transcript, die bij scrollen in beeld blijft. Nooit wachten, nooit verplicht.
 let contextStand = null;
 let contextPoll = null;
+let contextGeladen = null; // welke uitkomst staat er op het scherm (run + aantal voorstellen + klaar/bezig)
+const contextLoopt = st => !!st && (st.status === "bezig" || st.status === "wachtrij");
+const contextUitkomst = st => `${st.run_id}|${st.voorstellen || 0}|${st.status}`;
 async function laadContextStand(sessionId = currentSessionId) {
   if (!sessionId) return;
   clearTimeout(contextPoll);
-  let st = null;
+  let st = null, bereikt = false;
   try {
     const res = await fetch(`/sessions/${encodeURIComponent(sessionId)}/context`);
-    st = res.ok ? await res.json() : null;
-  } catch { st = null; }
+    if (res.ok) { st = await res.json(); bereikt = true; }
+  } catch { /* server even niet bereikbaar: hieronder opnieuw proberen als er iets liep */ }
   if (sessionId !== currentSessionId || !isPlaybackMode) return;
-  const was = contextStand?.status;
-  const runWas = contextStand?.run_id;
-  contextStand = st;
-  renderVaststellingBar();
-  const loopt = st && (st.status === "bezig" || st.status === "wachtrij");
-  if (loopt) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
-  // net klaar (of nieuwe uitkomst): aandachtspunten verversen, maar niet midden in een correctie
-  if (st && was && (was === "bezig" || was === "wachtrij") && !loopt || (st?.run_id && runWas && st.run_id !== runWas && !loopt)) {
-    const bezigMetTypen = liveTranscriptDiv?.querySelector(".seg-detail .seg-editor:not(.hidden)");
-    if (bezigMetTypen) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
-    else reloadPlaybackCorrections();
+  const was = contextStand;
+  if (!bereikt && was) {
+    if (contextLoopt(was) || was.opnieuw_gepland) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
+    return;
   }
+  contextStand = st;
+  renderContextVoortgang();
+  if (!st) return;
+  if (contextLoopt(st) || st.opnieuw_gepland) contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
+  // Nieuwe voorstellen verschijnen zodra een stuk klaar is, maar niet terwijl de medewerker in het
+  // transcript bezig is: dan een volgende keer. Zonder iets nieuws wordt het transcript niet opnieuw getekend.
+  // Net geladen transcript: dat klopt al, behalve als er intussen nog stukken klaarkomen (dan één keer nakijken).
+  if (!was) { contextGeladen = contextLoopt(st) ? null : contextUitkomst(st); }
+  const nieuw = contextUitkomst(st) !== contextGeladen && (st.voorstellen || !contextLoopt(st));
+  if (!nieuw) return;
+  if (medewerkerBezigInTranscript()) {
+    clearTimeout(contextPoll);
+    contextPoll = setTimeout(() => laadContextStand(sessionId), 3000);
+    return;
+  }
+  contextGeladen = contextUitkomst(st);
+  reloadPlaybackCorrections();
 }
 
-function contextStandHtml() {
-  const st = contextStand;
-  if (!st || !st.aan || playbackVaststelling?.status === "vastgesteld") return "";
-  if (st.status === "bezig" || st.status === "wachtrij") {
-    const n = st.totaal ? ` (${st.beoordeeld || 0} van ${st.totaal})` : "";
-    const wacht = st.gepauzeerd ? " · wacht op opname" : "";
-    return ` · <span class="context-stand" title="Loopt op de achtergrond; u hoeft hier niet op te wachten">Contextcontrole loopt${n}${wacht}</span>`;
+// Typen, een fragment beluisteren of tekst selecteren: dan het transcript niet onder de handen vandaan tekenen.
+function medewerkerBezigInTranscript() {
+  if (liveTranscriptDiv?.querySelector(".seg-detail .seg-editor:not(.hidden)")) return true;
+  if (editorFragmentAudio && !editorFragmentAudio.paused && !editorFragmentAudio.ended) return true;
+  const sel = window.getSelection?.();
+  return !!sel && !sel.isCollapsed && !!liveTranscriptDiv?.contains(sel.anchorNode);
+}
+
+function nogOngeveerTekst(s) {
+  if (!Number.isFinite(s)) return "";
+  if (s < 60) return "nog minder dan een minuut";
+  const m = Math.round(s / 60);
+  if (m < 90) return `nog ongeveer ${m} ${m === 1 ? "minuut" : "minuten"}`;
+  return `nog ongeveer ${(Math.round(m / 30) / 2).toLocaleString("nl-NL")} uur`;
+}
+
+// -> {bezig, kop, rest} of null (niets te melden). open = open voorstellen die nu op het scherm staan.
+function contextVoortgangTekst(st, open, automatisch) {
+  if (!st || !st.aan) return null;
+  const voorstellen = open ? `${open} ${open === 1 ? "voorstel" : "voorstellen"} te bekijken` : "";
+  const rij = (...x) => x.filter(Boolean).join(" · ");
+  if (contextLoopt(st)) {
+    const klaar = st.totaal ? `${st.beoordeeld || 0} van ${st.totaal} stukken klaar` : "";
+    if (st.gepauzeerd) return { bezig: false, kop: "Contextcontrole gepauzeerd", rest: rij("gaat verder na de opname of Ververs", klaar, voorstellen) };
+    if (st.status === "wachtrij") return { bezig: true, kop: "Contextcontrole begint zo", rest: voorstellen };
+    if (st.trigger === "na_correctie") return { bezig: true, kop: "Contextcontrole kijkt opnieuw na een correctie", rest: rij(klaar, voorstellen, nogOngeveerTekst(st.nog_ongeveer_s)) };
+    return { bezig: true, kop: "Contextcontrole bezig", rest: rij(klaar, voorstellen, nogOngeveerTekst(st.nog_ongeveer_s)) };
   }
   if (st.status === "mislukt") {
-    return ` · <span class="context-stand" title="${escapeHtml(st.fout || "")}">Contextcontrole niet beschikbaar</span>`;
+    return { bezig: false, kop: "Contextcontrole niet gelukt", rest: rij(st.fout, st.opnieuw_gepland ? "wordt later vanzelf opnieuw geprobeerd" : "") };
   }
   if (st.status === "klaar") {
-    const n = (playbackLines || []).filter(l => l?.status?.context_auto).length;
-    const auto = n ? ` · ${n} ${n === 1 ? "regel" : "regels"} automatisch aangepast` : "";
-    return ` · <span class="context-stand"${n ? ' title="Op basis van de context; herkend en aangepast staan in het detailvenster van de regel"' : ""}>Contextcontrole afgerond${auto}</span>`;
+    const mislukt = st.mislukt_beurten ? `${st.mislukt_beurten} ${st.mislukt_beurten === 1 ? "stuk" : "stukken"} niet gelukt` : "";
+    const auto = automatisch ? `${automatisch} ${automatisch === 1 ? "regel" : "regels"} automatisch aangepast` : "";
+    return { bezig: false, kop: "Contextcontrole klaar", rest: rij(voorstellen || (auto ? "" : "geen open voorstellen"), auto, mislukt,
+      st.opnieuw_gepland ? "kijkt zo opnieuw na een correctie" : "") };
   }
-  return "";
+  return null;
+}
+
+function renderContextVoortgang() {
+  const el = document.getElementById("contextVoortgang");
+  if (!el) return;
+  const items = isPlaybackMode && currentSessionId ? allPlaybackItems() : [];
+  const open = items.reduce((n, l) => n + (l.status?.context?.voorstellen || []).filter(v => v.status === "open").length, 0);
+  const t = isPlaybackMode && currentSessionId && playbackVaststelling?.status !== "vastgesteld"
+    ? contextVoortgangTekst(contextStand, open, items.filter(l => l.status?.context_auto).length) : null;
+  el.classList.toggle("hidden", !t);
+  el.classList.toggle("bezig", !!t?.bezig);
+  const html = t ? `${t.bezig ? '<span class="context-draaier" aria-hidden="true"></span>' : ""}<strong>${escapeHtml(t.kop)}</strong>${t.rest ? `<span>${escapeHtml(t.rest)}</span>` : ""}` : "";
+  if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; el.title = t?.rest || ""; } // de draaier niet telkens opnieuw starten
 }
 
 // Wat een correctie inhoudt, als leesbare tekst (geschiedenis en conflicten).
@@ -4173,6 +4220,7 @@ function formatIso(ts) {
 
 // --- vaststellen ---
 function renderVaststellingBar() {
+  renderContextVoortgang();
   const bar = document.getElementById("vaststellingBar");
   if (!bar) return;
   if (!(isPlaybackMode && currentSessionId)) { bar.classList.add("hidden"); return; }
@@ -4199,7 +4247,6 @@ function renderVaststellingBar() {
   if (playbackVerversVerouderd && vs.status !== "vastgesteld") {
     statusEl.innerHTML += ` · <span class="vaststelling-pill heropend" title="${escapeHtml(playbackVerversVerouderd)}">Transcript verouderd: opnieuw Ververs</span>`;
   }
-  statusEl.innerHTML += contextStandHtml();
   const cEl = document.getElementById("vaststellingConflicts");
   cEl.textContent = loose ? `${loose} losse correctie(s) met conflict` : "";
   cEl.classList.toggle("hidden", !loose);

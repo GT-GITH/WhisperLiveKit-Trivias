@@ -357,6 +357,59 @@ def test_pauze_tijdens_opname():
     assert len(nep.vragen) == 5
 
 
+def test_voorstellen_zichtbaar_tijdens_de_run_en_herbeoordeling_gemeld():
+    """Zodra één stuk klaar is staat het voorstel in het transcript, terwijl de rest nog loopt; na een
+    correctie zegt de stand dat er opnieuw gekeken wordt, en nooit met de cijfers van de vorige run."""
+    class EenVrij(NepAdapter):
+        def vraag(self, opdracht):
+            if not opdracht.bericht.endswith("Pasaportum yoktu."):
+                assert self.verder.wait(30)
+            tekst = opdracht.bericht.rsplit("TE BEOORDELEN TEKST:\n", 1)[1]
+            return T.Antwoord(tekst=ANTWOORDEN.get(tekst, '{"meldingen":[]}'), model_antwoordde="nep-1",
+                              verbruik=None, duur_s=0.01)
+    nep = zet_model(EenVrij())
+    nep.verder.clear()
+    oud = S._context_inst["max_parallel"]
+    S._context_inst["max_parallel"] = 5
+    sid = maak_sessie(61)
+    try:
+        ververs(sid)
+        for _ in range(200):
+            st = stand(sid)
+            if st.get("beoordeeld"):
+                break
+            time.sleep(0.05)
+        assert st["status"] == "bezig" and (st["beoordeeld"], st["totaal"], st["voorstellen"]) == (1, 5, 1), st
+        assert ctx(sid, "foreign_tr", "refresh_6500")["context"]["status"] == "open"
+        assert "context" not in transcript(sid)[("employee", "refresh_0")]["status"] or \
+            not transcript(sid)[("employee", "refresh_0")]["status"].get("context")
+    finally:
+        nep.verder.set()
+        S._context_inst["max_parallel"] = oud
+    st = wacht(sid)
+    assert st["voorstellen"] == 3 and not st.get("opnieuw_gepland")
+    S._context_inst["herbeoordeel_na_s"] = 1.0
+    r = client.post(f"/sessions/{sid}/corrections", json={
+        "channel_id": "employee", "segment_id": "refresh_0",
+        "expected_text": "Was u niet boon om aangehouden te worden?",
+        "new_text": "Was u niet bang om aangehouden te worden?"})
+    assert r.status_code == 200, r.text
+    st2 = stand(sid)
+    assert st2["status"] == "klaar" and st2["opnieuw_gepland"], st2
+    S._context_lopend[sid] = "voorbereiden"
+    try:
+        st3 = stand(sid)
+        assert st3["status"] == "bezig" and "totaal" not in st3 and "voorstellen" not in st3, st3
+    finally:
+        S._context_lopend.pop(sid, None)
+    for _ in range(200):
+        st4 = stand(sid)
+        if st4["status"] == "klaar" and st4["run_id"] != st["run_id"]:
+            break
+        time.sleep(0.05)
+    assert st4["run_id"] != st["run_id"] and st4["trigger"] == "na_correctie"
+
+
 def test_vaststellen_niet_geblokkeerd_en_bevroren():
     zet_model(NepAdapter())
     sid = maak_sessie(7)

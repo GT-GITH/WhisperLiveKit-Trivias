@@ -291,6 +291,9 @@
               <input id="playbackVolume" class="playback-volume" type="range" min="0" max="1" value="1" step="0.05" title="Volume">
             </div>
           </div>
+          <!-- Voortgang van de contextcontrole: blijft zichtbaar bij scrollen, nooit iets om op te wachten.
+               Zie renderContextVoortgang() in app.js. -->
+          <div id="contextVoortgang" class="context-voortgang hidden" role="status"></div>
           <div id="liveTranscript" class="transcript-box">
             <div class="empty-state">
               <svg class="icon empty-state-icon"><use href="#icon-mic"></use></svg>

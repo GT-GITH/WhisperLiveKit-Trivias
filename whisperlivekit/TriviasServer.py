@@ -2642,12 +2642,19 @@ async def context_stand(session_id: str):
     st["aan"] = context_taalmodel is not None
     st["modus_omgeving"] = _context_inst["modus"] if context_taalmodel is not None else contextcontrole.MODUS_UIT
     if session_id in _context_lopend:
+        if _context_lopend[session_id] != st.get("run_id"):
+            # de nieuwe run heeft nog niets geschreven: nooit de cijfers van de vorige laten zien
+            for k in ("beoordeeld", "totaal", "voorstellen", "nog_ongeveer_s", "trigger"):
+                st.pop(k, None)
         st["status"] = "bezig"
         st["gepauzeerd"] = _context_pauze()
     elif session_id in _context_in_wachtrij:
+        for k in ("beoordeeld", "totaal", "voorstellen", "nog_ongeveer_s", "trigger"):
+            st.pop(k, None)
         st["status"] = "wachtrij"
-    elif session_id in _context_timers and st.get("status") == "mislukt":
-        st["opnieuw_gepland"] = True
+        st["gepauzeerd"] = _context_pauze()
+    elif session_id in _context_timers:
+        st["opnieuw_gepland"] = True  # na een fout, of na een correctie (dan is de vorige uitkomst nog 'klaar')
     if not st["aan"] and st.get("status") in ("geen", None):
         st["status"] = "uit"
     return st

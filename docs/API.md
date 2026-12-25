@@ -113,8 +113,13 @@ behaves exactly as without it.
   quoted piece cannot be placed exactly once in the turn is kept but not shown; an unreadable answer is a
   failure, never "no remarks".
 - **`GET /sessions/{id}/context`** → `{status: uit|geen|wachtrij|bezig|klaar|mislukt|afgebroken, aan,
-  run_id, beoordeeld, totaal, gepauzeerd?, fout?, reden?, taalmodel: {provider, adapter,
-  verwerkingswijze, extern, model, revisie, profiel, instellingen}}`. No URL or key, ever.
+  run_id, trigger, beoordeeld, totaal, voorstellen, nog_ongeveer_s?, gepauzeerd?, opnieuw_gepland?, fout?,
+  reden?, taalmodel: {provider, adapter,
+  verwerkingswijze, extern, model, revisie, profiel, instellingen}}`. No URL or key, ever. `voorstellen`
+  counts the shown proposals of this run so far: each answered turn is in the transcript response
+  immediately, so the UI reloads when this number changes. `nog_ongeveer_s` is a rough estimate, null until
+  three questions were answered by the model. `opnieuw_gepland`: a re-check after a correction (status still
+  `klaar`) or a retry after a failure is waiting. Already answered questions come first in a re-check.
 - **Derived per segment** in `status.context` of `GET /sessions/{id}/transcript?channel_id=all`:
   `{status: open|genegeerd|overgenomen|zelf_gecorrigeerd|verouderd|mislukt|geen, voorstellen: [{voorstel_id,
   categorie: betekenis|naam|kritiek|signalering, soort, overneembaar, stuk: {tekst, van, tot}, voorstel,

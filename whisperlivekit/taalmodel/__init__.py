@@ -103,7 +103,9 @@ class Taalmodel:
                 "verwerkingswijze": self.adapter.verwerkingswijze, "extern": self.extern,
                 "model": self.inst.model, "revisie": self.inst.instellingen.get("revisie"),
                 "profiel": self.inst.profiel,
-                "instellingen": {k: v for k, v in self.inst.instellingen.items() if k not in ("revisie", "gemeten")}}
+                # max_parallel hoort bij de hardware, niet bij het antwoord (staat per run in run_gestart)
+                "instellingen": {k: v for k, v in self.inst.instellingen.items()
+                                 if k not in ("revisie", "gemeten", "max_parallel")}}
 
     def sleutel(self) -> str:
         """Alles van deze aansluiting dat een antwoord kan beïnvloeden: voor hergebruik van antwoorden."""

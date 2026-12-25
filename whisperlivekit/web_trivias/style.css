@@ -951,7 +951,21 @@ body:not(.perm-report-export):not(.perm-report-export_vastgesteld) #gehoorversla
 .ctx-auto { border-left-color: var(--border-strong); }
 .ctx-auto .ctx-kop { color: var(--text-muted); }
 .ctx-auto .ctx-regel mark { background: var(--bg-subtle); }
-.context-stand { color: var(--text-soft); font-size: 12px; }
+/* voortgang van de contextcontrole: direct boven het transcript, blijft staan bij scrollen. Altijd precies één
+   regel hoog: anders verschuift het transcript (en de knop onder de muis) als de tekst korter of langer wordt */
+.context-voortgang {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; margin: 0 0 8px; font-size: 13px; white-space: nowrap; color: var(--text-muted);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-elevated, #fff);
+}
+.context-voortgang.hidden { display: none; }
+.context-voortgang strong { color: var(--text); font-weight: 600; flex: none; }
+.context-voortgang span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.context-voortgang.bezig { border-color: var(--accent); }
+.context-draaier {
+  width: 13px; height: 13px; flex: none; border-radius: 50%;
+  border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: icon-spin 1s linear infinite;
+}
 .link-button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
 .seg-editor-orig { font-size: 12px; color: var(--text-soft); }
 .seg-editor textarea, .seg-editor input {

@@ -8,7 +8,7 @@
   "top_k": 64,
   "max_tokens": 7400,
   "context_venster": 8192,
-  "max_parallel": 4,
+  "max_parallel": 13,
   "denkdeel_verwijderen": "</think>",
   "gemeten": "docs/reviews/2026-12-21-meting-onprem-context.md"
  }

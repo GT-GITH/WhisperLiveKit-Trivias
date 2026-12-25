@@ -394,6 +394,7 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
             "variant": {"naam": "omgeving", "beurten_voor": BEURTEN_VOOR, "beurten_na": BEURTEN_NA, "max_beurt_tekens": MAX_BEURT_TEKENS,
                         "context_bron": "zelfde_kanaal"},
             "taalmodel": taalmodel.herkomst(), "taalmodel_sleutel": sleutel_tm, "tijdlijn_sha256": tijdlijn_sha256,
+            "max_parallel": max(1, int(max_parallel)),
             "te_beoordelen": len(taken), "overgeslagen": {"beschermd": len(beurten) - len(taken)}}):
         return {"type": "run_afgebroken", "run_id": run_id, "reden": "verwijderd"}
     tel = {"beoordeeld": 0, "mislukt": 0, "hergebruikt": 0, "voorstellen": 0, "getoond": 0}
@@ -442,6 +443,9 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
             uit["antwoord"] = antwoord
         return uit
 
+    # Eerst wat al beantwoord is (kost niets), dan de rest in gespreksvolgorde: een eerder voorstel hoeft niet
+    # te wachten op trage nieuwe vragen. Het vraagnummer blijft dat van de plaats in het gehoor.
+    volgorde = sorted(range(len(taken)), key=lambda i: vraag_sleutel(sleutel_tm, vraag_van(taken[i])) not in eerder)
     reden = None
     gedaan = 0
     with ThreadPoolExecutor(max(1, int(max_parallel))) as pool:
@@ -452,7 +456,8 @@ def voer_uit(session_id: str, segmenten: List[Dict[str, Any]], talen: Dict[str, 
             if reden:
                 break
             while volgende < len(taken) and len(lopend) < max(1, int(max_parallel)) and not pauze():
-                lopend.add(pool.submit(verwerk, volgende + 1, taken[volgende]))
+                i = volgorde[volgende]
+                lopend.add(pool.submit(verwerk, i + 1, taken[i]))
                 volgende += 1
             if not lopend:
                 time.sleep(0.5)  # gepauzeerd: niets in de lucht
@@ -669,6 +674,21 @@ def zoek_voorstel(segmenten: List[Dict[str, Any]], voorstel_id: str) -> Tuple[Op
 
 # ---------- voortgang voor de UI ----------
 
+MIN_VOOR_SCHATTING = 3
+
+
+def _nog_ongeveer_s(run: Dict[str, Any], antwoorden: List[Dict[str, Any]], totaal: int) -> Optional[int]:
+    """Grove schatting van de resterende tijd, uit de duur van de vragen die het model in deze run al
+    beantwoordde. None zolang dat er te weinig zijn: dan liever niets dan een verzonnen getal."""
+    duren = [e["duur_s"] for e in antwoorden if e.get("duur_s") and not e.get("hergebruikt_van")]
+    rest = totaal - len(antwoorden)
+    if len(duren) < MIN_VOOR_SCHATTING or rest <= 0:
+        return None
+    gemiddeld = sum(duren) / len(duren)
+    # de laatste vragen lopen niet meer gelijk op: daarom één gemiddelde vraag extra
+    return round(rest * gemiddeld / (run.get("max_parallel") or 1) + gemiddeld)
+
+
 def stand(session_id: str) -> Dict[str, Any]:
     """Laatste run: {status: geen|bezig|klaar|mislukt|afgebroken, run_id, beoordeeld, totaal, fout}."""
     evs = lees(session_id)
@@ -678,11 +698,14 @@ def stand(session_id: str) -> Dict[str, Any]:
     rid = run["run_id"]
     eind = next((e for e in reversed(evs) if e.get("run_id") == rid and
                  e.get("type") in ("run_klaar", "run_afgebroken", "run_mislukt")), None)
-    gedaan = sum(1 for e in evs if e.get("run_id") == rid and e.get("type") in ("beurt_beoordeeld", "beurt_mislukt"))
-    uit = {"run_id": rid, "beoordeeld": gedaan, "totaal": run.get("te_beoordelen"), "gestart": run.get("ts"),
+    antwoorden = [e for e in evs if e.get("run_id") == rid and e.get("type") in ("beurt_beoordeeld", "beurt_mislukt")]
+    uit = {"run_id": rid, "trigger": run.get("trigger"), "beoordeeld": len(antwoorden),
+           # aantal getoonde voorstellen tot nu toe: verandert dit, dan heeft het scherm iets nieuws te tonen
+           "voorstellen": sum(1 for e in antwoorden for v in e.get("voorstellen") or [] if v.get("getoond")), "totaal": run.get("te_beoordelen"), "gestart": run.get("ts"),
            "taalmodel": run.get("taalmodel"), "modus": run.get("modus") or MODUS_ADVIES}
     if eind is None:
-        return {**uit, "status": "bezig"}
+        return {**uit, "status": "bezig",
+                "nog_ongeveer_s": _nog_ongeveer_s(run, antwoorden, run.get("te_beoordelen") or 0)}
     st = {"run_klaar": "klaar", "run_afgebroken": "afgebroken", "run_mislukt": "mislukt"}[eind["type"]]
     return {**uit, "status": st, "fout": eind.get("fout"), "reden": eind.get("reden"), "klaar": eind.get("ts"),
             "mislukt_beurten": eind.get("mislukt")}
